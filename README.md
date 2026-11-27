@@ -16,6 +16,10 @@ npm test
 npm run build
 ```
 
+## Deployment
+
+The `main` branch deploys automatically to GitHub Pages after tests pass. In the repository's **Settings > Pages**, set the build and deployment source to **GitHub Actions**. The site will be available at <https://chapmanoo.github.io/NeonCircuit/>.
+
 ## Playable Content
 
 - All 21 originally proposed skills plus Crypto-mining, with activities through level 99
