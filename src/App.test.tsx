@@ -25,6 +25,23 @@ async function openApp() {
 }
 
 describe('progression interface', () => {
+  it('updates the running supply clock as time passes and hides it for resource-free jobs', async () => {
+    await openApp()
+    expect(screen.queryByText(/SUPPLY CLOCK/)).toBeNull()
+    act(() => {
+      const state = useGameStore.getState().state
+      useGameStore.setState({ state: { ...state, activeActivityId: 'smelt_scrap', activityProgressMs: 2000, inventory: { scrap_metal: 12 } } })
+    })
+    expect(screen.getByText(/~16s until inputs run short \(3 actions\)/)).toBeDefined()
+    act(() => { useGameStore.getState().tick(2000) })
+    expect(screen.getByText(/~14s until inputs run short \(3 actions\)/)).toBeDefined()
+    act(() => { useGameStore.getState().tick(4000) })
+    expect(screen.getByText(/~10s until inputs run short \(2 actions\)/)).toBeDefined()
+    act(() => { useGameStore.getState().tick(12000) })
+    expect(screen.queryByText(/SUPPLY CLOCK/)).toBeNull()
+    expect(useGameStore.getState().state.activeActivityId).toBe('relay_chain')
+  })
+
   it('shows and charges the Procurement-discounted rental rate', async () => {
     await openApp()
     act(() => {

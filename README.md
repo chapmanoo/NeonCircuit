@@ -29,6 +29,7 @@ The `main` branch deploys automatically to GitHub Pages after tests pass. In the
 - Pulsecoin (PLS), a fictional cryptocurrency used for item selling
 - Eight resource-free blockchains with deliberately modest Pulsecoin income
 - Activity mastery, next-unlock guidance and searchable skill activities
+- Live supply-clock estimates for running jobs with per-action material or currency costs
 - Compact Skills overview showing all skill levels together, with shortcuts to browse each skill
 - Renewable salvage, ore, data and cultures feeding seven production skills
 - Weapons, armour, production tools, cyberdecks, drones, implants and medical supplies
@@ -57,6 +58,8 @@ Open **Quests** for the guided route. Available leads appear first; choose **All
 5. Equip it through Inventory or Equipment for 10% shorter Scavenging actions.
 
 Activities repeat until stopped or their requirements are no longer met. Running out of materials or Pulsecoin automatically switches you to your highest currently available Crypto-mining blockchain, including during offline progress. Manual stops, full storage and missing equipment do not trigger this switch. Recipe cards list per-action costs, owned inputs and outputs. Restock and manually restart the original recipe when ready.
+
+The running gig's supply clock estimates how long its current materials and currency will last at the current action speed, accounting for progress and guaranteed returns. Mastery, random drops, contract rewards, full storage and expiring gear can change the result or interrupt a job sooner. Combat consumption varies with the fight and has no reliable supply countdown.
 
 ## Progress Beyond the Starter Loop
 

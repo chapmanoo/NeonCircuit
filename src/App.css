@@ -25,6 +25,8 @@ main { min-width: 0; }
 .action-meta { display: flex; justify-content: space-between; align-items: start; }
 .action-panel h2 { margin: 5px 0 8px; font-size: 20px; }
 .action-panel p { color: #91a1a7; font-size: 13px; }
+.action-panel .supply-estimate { color: var(--cyan); line-height: 1.5; }
+.action-panel .supply-estimate small { color: #91a1a7; letter-spacing: normal; font-size: 11px; }
 .stop-button { color: #e0a4b6; border: 1px solid #704653; background: transparent; padding: 8px 14px; font-size: 10px; letter-spacing: 1px; }
 .progress-track { height: 5px; background: #1d282d; margin-top: 18px; overflow: hidden; }
 .progress-track div { height: 100%; background: linear-gradient(90deg, var(--cyan-dim), var(--cyan)); box-shadow: 0 0 10px rgba(100,219,232,.5); transition: width .2s linear; }

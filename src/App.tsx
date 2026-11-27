@@ -12,6 +12,7 @@ import { saveGame } from './engine/persistence'
 import { WikiPage } from './features/wiki/WikiPage'
 import { ActivityModifiers } from './domain/ActivityModifiers'
 import { ActivityRequirements } from './domain/ActivityRequirements'
+import { ActivitySupplyEstimate } from './domain/ActivitySupplyEstimate'
 import { ActivityResources } from './features/skills/ActivityResources'
 import { EquipmentPage } from './features/equipment/EquipmentPage'
 import { EquipmentItem } from './domain/EquipmentItem'
@@ -35,6 +36,7 @@ import { InstallationBays } from './domain/InstallationBays'
 
 const activityModifiers = new ActivityModifiers()
 const activityRequirements = new ActivityRequirements()
+const activitySupplyEstimate = new ActivitySupplyEstimate()
 const combatSimulation = new CombatSimulation()
 
 function App() {
@@ -79,6 +81,7 @@ function App() {
   const skill = state.skills[selectedSkillId]
   const active = state.activeActivityId ? activities[state.activeActivityId] : null
   const activeDuration = active ? activityModifiers.resolveDuration(active, state) : null
+  const supplyEstimate = active ? activitySupplyEstimate.estimate(active, state) : null
   const progress = activeDuration ? Math.min(100, (state.activityProgressMs / activeDuration.durationMs) * 100) : 0
   const inventoryUsed = inventorySlotsUsed(state)
   const expansion = new InventoryExpansion(state)
@@ -192,6 +195,15 @@ function App() {
                     {active.currencyReward > 0 && ` / +${active.currencyReward} ${currency.symbol}`}
                   </p>
                   {!(active instanceof CombatActivityDefinition) && <ActivityResources activity={active} inventory={state.inventory} balance={state.credits} onItemClick={openItem} />}
+                  {supplyEstimate && <p className="supply-estimate">
+                    {Number.isFinite(supplyEstimate.remainingMs)
+                      ? `SUPPLY CLOCK // ~${ActivitySupplyEstimate.formatTime(supplyEstimate.remainingMs)} until inputs run short (${supplyEstimate.actions.toLocaleString()} actions)`
+                      : 'SUPPLY CLOCK // No net input drain at current rates'}
+                    <br /><small>Estimate at current speed and stock. Mastery, drops, rewards, full storage or expiring gear can change it or stop the gig sooner.</small>
+                  </p>}
+                  {active instanceof CombatActivityDefinition && <p className="supply-estimate">
+                    SUPPLY CLOCK // Combat use varies with the fight; ammo, patches and stims have no reliable countdown.
+                  </p>}
                   {activeDuration && activeDuration.sources.length > 0 && (
                     <p className="reward-line">Rig bonuses: {activeDuration.reductionPercent}% shorter actions
                       {' ('}{activeDuration.sources.map((source) => source.name).join(', ')}{')'}
