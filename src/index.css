@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Neon Circuit Display";
+  src: url("./assets/neon-circuit-display.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   font-family: Inter, "Segoe UI", system-ui, sans-serif;
   color: #d7e2e7;

@@ -42,6 +42,7 @@ The `main` branch deploys automatically to GitHub Pages after tests pass. In the
 - Timestamp-based offline progression
 - IndexedDB saves with JSON import/export
 - Responsive cyberpunk interface
+- Original pixel display typography for headings and navigation, with the original typeface available under **Settings > Display Typeface**; the choice is saved with your operator
 - Hand-drawn pixel-grid SVG icons for every item, activity and skill, shared across gameplay and wiki
 - Animated pixel action stage showing the operator rummaging, hammering, hacking, mining blocks or fighting, with themed settings, particle effects, reward floats and combat HP/damage readouts over a parallax neon-city backdrop (reduced-motion aware)
 
@@ -64,6 +65,8 @@ Use **Browse skills / combat** to switch between gathering, production, utility 
 Wiki activity articles include **Open in [skill]** (or **Open in Combat**) to return to the matching action card, including locked activities. This only navigates: choose **DEPLOY** or **ENGAGE** when ready to replace your current activity.
 
 Pixel-art corner badges numbered 1-8 identify district tiers, not your skill level. Activity icons also carry a small skill/action marker; item and enemy families use distinct silhouettes.
+
+The display font is generated from its pixel glyphs with `python tools\build-neon-font.py` (requires the Python `fonttools` package); the generated font is included in the repository.
 
 Extract ores and collect local salvage, then refine alloys and assemble circuits. Fabrication produces weapons, ammunition, armour and workstations; Electronics supplies energy cells and cyberdecks. Biocultivation feeds Pharmacology and Cybernetics. Programming supplies hacking software, while Robotics builds drones for Operations. Later districts unlock at levels 10, 25, 40, 55, 70, 85 and 99.
 

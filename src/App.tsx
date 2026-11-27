@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import './effects.css'
+import brandMark from './assets/neon-circuit.svg'
 import { activities } from './content/activities'
 import { items } from './content/items'
 import { skills } from './content/skills'
@@ -139,10 +140,10 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell font-${state.fontStyle ?? 'circuit'}`}>
       <CityBackdrop />
       <aside className="sidebar">
-        <div className="brand"><span>NC</span><strong>NEON//CIRCUIT</strong></div>
+        <div className="brand"><img src={brandMark} alt="" width="38" height="38" /><strong>NEON//CIRCUIT</strong></div>
         <nav>
           {(['overview', 'skills', 'quests', 'combat', 'inventory', 'equipment', 'wiki', 'settings'] as const).map((tab) => (
             <button className={store.activeTab === tab ? 'nav-item active' : 'nav-item'} key={tab} onClick={() => { if (tab === 'combat') selectSkill('close_quarters'); store.setTab(tab) }}>
@@ -404,6 +405,17 @@ function App() {
             <section>
               <div className="page-heading"><div><small>OPERATOR CONFIG // BIOS</small><h1>System</h1></div></div>
               <div className="settings-grid">
+                <article>
+                  <h3>Display Typeface</h3>
+                  <p>Choose your deck's lettering. Circuit uses pixel-built headings; Classic restores the original interface type.</p>
+                  <label htmlFor="font-style">Typeface</label>
+                  <select id="font-style" value={state.fontStyle ?? 'circuit'} onChange={(event) => {
+                    if (event.target.value === 'circuit' || event.target.value === 'classic') store.setFontStyle(event.target.value)
+                  }}>
+                    <option value="circuit">Circuit - pixel display</option>
+                    <option value="classic">Classic - original</option>
+                  </select>
+                </article>
                 <article><h3>Save Management</h3><p>Your operator's memory is cached on this deck (IndexedDB) and synced automatically.</p><button onClick={exportSave}>BURN SAVE SHARD</button></article>
                 <article><h3>Import Save</h3><p>Slot in an exported JSON save shard.</p><input aria-label="Import save" type="file" accept="application/json" onChange={(event) => event.target.files?.[0] && void importSave(event.target.files[0])} /></article>
                 <article><h3>Reset Progress</h3><p>Wipe this operator's memory and start fresh from the gutter.</p><button className="danger" onClick={() => window.confirm('Flatline this operator? All progression will be wiped.') && store.reset()}>WIPE OPERATOR</button></article>

@@ -22,6 +22,16 @@ describe('progression engine', () => {
     expect(state.activeActivityId).toBe('abandoned_alleyways')
   })
 
+  it('restores display preferences and upgrades saves without them', () => {
+    const state = createInitialState(0)
+    state.fontStyle = 'classic'
+    expect(upgradePlayerState(state).fontStyle).toBe('classic')
+    delete state.fontStyle
+    expect(upgradePlayerState(state).fontStyle).toBe('circuit')
+    const invalidSave = JSON.parse(JSON.stringify({ ...state, fontStyle: 'invalid' })) as typeof state
+    expect(() => upgradePlayerState(invalidSave)).toThrow('Invalid saved font style')
+  })
+
   describe('Crypto-mining and cross-skill mastery', () => {
     it('recovers currency from zero with no items, and works with full inventory', () => {
       const state = createInitialState(0)

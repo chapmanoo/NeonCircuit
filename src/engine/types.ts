@@ -1,6 +1,7 @@
 import type { EquipmentSlot } from '../domain/EquipmentItem'
 
 export type Rng = () => number
+export type FontStyle = 'circuit' | 'classic'
 
 export interface SkillState {
   level: number
@@ -28,6 +29,7 @@ export interface CombatState {
 
 export interface PlayerState {
   schemaVersion: 1
+  fontStyle?: FontStyle
   credits: number
   inventory: Record<string, number>
   /** Number of item-stack slots. Legacy saves without `inventoryModel` stored a unit capacity instead. */

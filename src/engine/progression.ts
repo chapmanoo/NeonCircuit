@@ -28,6 +28,7 @@ export function addExperience(state: PlayerState, skillId: string, amount: numbe
 export function createInitialState(now: number = Date.now()): PlayerState {
   const state: PlayerState = {
     schemaVersion: 1,
+    fontStyle: 'circuit',
     credits: 50,
     inventory: {},
     inventoryCapacity: InventoryExpansion.startingSlots,
@@ -54,7 +55,9 @@ export function createInitialState(now: number = Date.now()): PlayerState {
 
 export function upgradePlayerState(state: PlayerState): PlayerState {
   if (state.schemaVersion !== 1) throw new Error('Unsupported save version')
+  if (state.fontStyle !== undefined && state.fontStyle !== 'circuit' && state.fontStyle !== 'classic') throw new Error('Invalid saved font style')
   const upgraded = { ...state, skills: { ...state.skills }, activityMastery: { ...state.activityMastery }, equipment: { ...state.equipment },
+    fontStyle: state.fontStyle ?? 'circuit',
     weaponState: state.weaponState ? { ...state.weaponState } : null,
     itemCharges: Object.fromEntries(Object.entries(state.itemCharges ?? {}).map(([id, charges]) => [id, [...charges]])),
     combat: { ...initialCombatState(), ...state.combat } }

@@ -6,6 +6,7 @@ import { useGameStore } from './app/gameStore'
 import { createInitialState } from './engine/progression'
 import { skills } from './content/skills'
 import { items } from './content/items'
+import { saveGame } from './engine/persistence'
 
 vi.mock('./engine/persistence', () => ({
   loadGame: vi.fn(async () => null),
@@ -23,6 +24,21 @@ async function openApp() {
 }
 
 describe('progression interface', () => {
+  it('switches and saves the display typeface without changing game progress', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'settings' }))
+    const typeface = screen.getByRole('combobox', { name: 'Typeface' })
+    expect(typeface).toHaveProperty('value', 'circuit')
+    const credits = useGameStore.getState().state.credits
+    fireEvent.change(typeface, { target: { value: 'classic' } })
+    expect(document.querySelector('.app-shell')?.classList.contains('font-classic')).toBe(true)
+    expect(useGameStore.getState().state.credits).toBe(credits)
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ fontStyle: 'classic' }))
+    fireEvent.change(typeface, { target: { value: 'circuit' } })
+    expect(document.querySelector('.app-shell')?.classList.contains('font-circuit')).toBe(true)
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ fontStyle: 'circuit' }))
+  })
+
   it('sells any amount of an item across its stacks from the sell panel', async () => {
     await openApp()
     act(() => {

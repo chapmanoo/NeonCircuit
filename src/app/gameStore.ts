@@ -7,7 +7,7 @@ import {
   upgradePlayerState,
 } from '../engine/progression'
 import { loadGame, saveGame } from '../engine/persistence'
-import type { PlayerState, SimulationSummary } from '../engine/types'
+import type { FontStyle, PlayerState, SimulationSummary } from '../engine/types'
 import type { CommandResult } from '../engine/types'
 import { ActivityRequirements } from '../domain/ActivityRequirements'
 import { Equipment } from '../domain/Equipment'
@@ -37,6 +37,7 @@ interface GameStore {
   unequipItem: (slot: EquipmentSlot) => void
   rentGear: (itemId: string, hours: number) => void
   setTab: (tab: GameStore['activeTab']) => void
+  setFontStyle: (fontStyle: FontStyle) => void
   hydrate: () => Promise<void>
   tick: (elapsedMs: number) => SimulationSummary | null
   startActivity: (activityId: string) => void
@@ -84,6 +85,11 @@ export const useGameStore = create<GameStore>((set, get) => {
   notice: null,
   dismissNotice: () => set({ notice: null }),
   setTab: (activeTab) => set({ activeTab }),
+  setFontStyle: (fontStyle) => {
+    const state = { ...get().state, fontStyle }
+    set({ state })
+    persist(state)
+  },
 
   hydrate: async () => {
     try {
