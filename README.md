@@ -1,2 +1,68 @@
-# NeonCircuit
-A browser-based cyberpunk idle RPG built with React, TypeScript, and Vite. Gather, craft, automate, and fight your way through a neon-soaked world with quests, equipment, offline progression, and pixel-art visuals.
+# Neon Circuit
+
+A browser-based cyberpunk idle RPG built with React, TypeScript and Vite.
+
+## Development
+
+```powershell
+npm install
+npm run dev
+```
+
+## Validation
+
+```powershell
+npm test
+npm run build
+```
+
+## Playable Content
+
+- All 21 originally proposed skills plus Crypto-mining, with activities through level 99
+- Automation, a passive farming-style skill: build grow-vats, server racks and leach rigs into up to seven bays, pay upkeep per cycle, and collect hours later (timers run offline)
+- Activity selection and automatic action completion
+- Inventory capacity and item rarity
+- Pulsecoin (PLS), a fictional cryptocurrency used for item selling
+- Eight resource-free blockchains with deliberately modest Pulsecoin income
+- Activity mastery, next-unlock guidance and searchable skill activities
+- Compact Skills overview showing all skill levels together, with shortcuts to browse each skill
+- Renewable salvage, ore, data and cultures feeding seven production skills
+- Weapons, armour, production tools, cyberdecks, drones, implants and medical supplies
+- 32 enemy encounters with type-specific defence, signed flat armour and a clear Melee > Ballistic > Tech > Melee counter cycle
+- Four distinct same-tier weapon roles, damage-derived XP, reloads and identical charged-weapon replacements
+- Configurable automatic healing and renewable timed combat pharmaceuticals
+- 17 fixer contracts guiding starter production, combat preparation and district clearance through level 99
+- Automatic one-time PLS and related-skill XP task rewards, with persistent online/offline milestones
+- Hacking, infiltration, supplier purchases, contact contracts and drone businesses
+- Inventory search, category filters, 99,999-unit stacks, purchasable storage slots and a bulk sell panel
+- Timestamp-based offline progression
+- IndexedDB saves with JSON import/export
+- Responsive cyberpunk interface
+- Hand-drawn pixel-grid SVG icons for every item, activity and skill, shared across gameplay and wiki
+- Animated pixel action stage showing the operator rummaging, hammering, hacking, mining blocks or fighting, with themed settings, particle effects, reward floats and combat HP/damage readouts over a parallax neon-city backdrop (reduced-motion aware)
+
+## Craft Your First Tool
+
+Open **Quests** for the guided route. Available leads appear first; choose **All contracts** to inspect the full progression ladder. The fixer board tracks gathering, production and equipped gear, recommends combat preparation, and awards modest one-time PLS and related XP. The overview highlights your next contract. Activity leads navigate without changing your running job; press **DEPLOY** yourself when ready.
+
+1. Gather at least 15 Scrap Metal through Scavenging.
+2. Select Refining: smelt 3 Alloy Ingots (12 scrap), then reclaim 2 Copper Wire (3 scrap). Stop after the desired number of actions.
+3. Select Electronics: assemble 1 Circuit Board using 1 ingot and 2 wire.
+4. Select Fabrication: make 1 Salvage Multitool using the remaining 2 ingots, 1 circuit and 5 PLS.
+5. Equip it through Inventory or Equipment for 10% shorter Scavenging actions.
+
+Activities repeat until stopped or their requirements are no longer met. Running out of materials or Pulsecoin automatically switches you to your highest currently available Crypto-mining blockchain, including during offline progress. Manual stops, full storage and missing equipment do not trigger this switch. Recipe cards list per-action costs, owned inputs and outputs. Restock and manually restart the original recipe when ready.
+
+## Progress Beyond the Starter Loop
+
+Use **Browse skills / combat** to switch between gathering, production, utility and combat, or open **Combat** directly. The progression panel shows your next unlock; enable **Show locked activities** to inspect the complete ladder. Missing-input guides jump to the relevant producer, and item links open wiki source/use articles.
+
+Wiki activity articles include **Open in [skill]** (or **Open in Combat**) to return to the matching action card, including locked activities. This only navigates: choose **DEPLOY** or **ENGAGE** when ready to replace your current activity.
+
+Pixel-art corner badges numbered 1-8 identify district tiers, not your skill level. Activity icons also carry a small skill/action marker; item and enemy families use distinct silhouettes.
+
+Extract ores and collect local salvage, then refine alloys and assemble circuits. Fabrication produces weapons, ammunition, armour and workstations; Electronics supplies energy cells and cyberdecks. Biocultivation feeds Pharmacology and Cybernetics. Programming supplies hacking software, while Robotics builds drones for Operations. Later districts unlock at levels 10, 25, 40, 55, 70, 85 and 99.
+
+Choose an enemy in **Combat**. Your equipped weapon determines Close Quarters, Ballistics or Tech Warfare XP, awarded immediately from actual damage. Avoided and mitigated damage trains Defence; battle damage trains Vitality. Loot and mastery require victory. Start level-1 encounters unarmed or manufacture weapons and armour; higher enemies reward counter-style setups.
+
+In **Combat readiness**, select crafted medicine, configure the healing threshold (1-95%), and choose Overclock or Aegis. Pharmaceutical doses renew on expiry while fighting; empty stock continues combat without a boost. Magazines reload matching inventory ammo/energy automatically, and charged weapons cycle only through usable identical copies. Required healing or weapon supplies running out triggers Crypto-mining. Defeat stops combat; stop your activity and rest for free before returning.

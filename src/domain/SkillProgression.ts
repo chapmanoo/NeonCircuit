@@ -1,0 +1,36 @@
+import type { PlayerState } from '../engine/types'
+import { skillRegistry } from '../content/skills'
+
+export class SkillProgression {
+  private readonly state: PlayerState
+
+  constructor(state: PlayerState) {
+    this.state = state
+  }
+
+  experienceRequired(level: number): number {
+    return Math.floor(20 * level * (1 + level * 0.08))
+  }
+
+  addExperience(skillId: string, amount: number): number {
+    if (!Number.isFinite(amount) || amount < 0) return 0
+    const skill = this.state.skills[skillId]
+    if (!skill) return 0
+    const maximumLevel = skillRegistry.get(skillId)?.maximumLevel
+    if (!maximumLevel) throw new Error(`Unknown progression skill: ${skillId}`)
+    if (skill.level >= maximumLevel) {
+      skill.experience = 0
+      return 0
+    }
+
+    let levelsGained = 0
+    skill.experience += amount
+    while (skill.experience >= this.experienceRequired(skill.level) && skill.level < maximumLevel) {
+      skill.experience -= this.experienceRequired(skill.level)
+      skill.level += 1
+      levelsGained += 1
+    }
+    if (skill.level === maximumLevel) skill.experience = 0
+    return levelsGained
+  }
+}

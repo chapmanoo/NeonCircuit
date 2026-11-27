@@ -1,0 +1,122 @@
+import { items } from '../../content/items'
+import { skills } from '../../content/skills'
+import { currency } from '../../content/currency'
+import { Equipment } from '../../domain/Equipment'
+import { EquipmentItem, equipmentSlots } from '../../domain/EquipmentItem'
+import type { EquipmentSlot } from '../../domain/EquipmentItem'
+import { GearRental } from '../../domain/GearRental'
+import type { PlayerState } from '../../engine/types'
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { PixelIcon } from '../shared/PixelIcon'
+
+interface EquipmentPageProps {
+  state: PlayerState
+  onEquip: (id: string) => void
+  onUnequip: (slot: EquipmentSlot) => void
+  onRent: (id: string, hours: number) => void
+}
+
+const leaseClock = (ms: number) => {
+  const minutes = Math.max(0, Math.ceil(ms / 60000))
+  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`
+}
+
+export function EquipmentPage({ state, onEquip, onUnequip, onRent }: EquipmentPageProps) {
+  const [showLocked, setShowLocked] = useState(false)
+  const [slotFilter, setSlotFilter] = useState('all')
+  const now = state.lastUpdatedAt
+  const equipment = new Equipment(state)
+  const rental = new GearRental(state)
+  const leased = GearRental.leasedItemIds(state)
+  const allGear = Object.values(items).filter((item): item is EquipmentItem => item instanceof EquipmentItem)
+    .filter((item) => slotFilter === 'all' || item.slot === slotFilter)
+  const owns = (item: EquipmentItem) => (state.inventory[item.id] ?? 0) > 0 || (state.equipment?.[item.slot] === item.id && !leased.has(item.id))
+  const lockerGear = allGear.filter(owns)
+  const catalogueGear = allGear.filter((item) => !owns(item))
+    .map((item) => ({ item, check: rental.check(item.id, GearRental.terms[0], now) }))
+    .filter(({ item }) => showLocked || rental.isOffered(item.id))
+  return (
+    <section>
+      <div className="page-heading"><div><small>OPERATOR LOADOUT // CHROME & KIT</small><h1>Equipment</h1></div></div>
+      <p className="skill-description">Weapons, armour, tools, cyberdecks, drones and implants come off your own workbench, or short-term from the rental desk. Swapping moves the old piece back to your locker. Only slotted gear does anything; action-time cuts top out at 50%.</p>
+      <div className="equipment-slots">
+        {equipmentSlots.map((slot) => {
+          const itemId = state.equipment?.[slot]
+          const lease = rental.lease(slot)
+          return (
+            <article className="equipment-slot" key={slot}>
+              <small>{slot.toUpperCase()} SLOT{lease && ` // LEASED ${leaseClock(lease.expiresAt - now)} LEFT`}</small>
+              <h2 className="icon-heading">{itemId && <PixelIcon kind="item" id={itemId} size={48} />}{itemId ? items[itemId].name : 'Empty socket'}</h2>
+              <button disabled={!itemId} onClick={() => onUnequip(slot)}>{lease ? 'RETURN TO DESK' : 'MOVE TO LOCKER'}</button>
+            </article>
+          )
+        })}
+      </div>
+      <div className="progression-controls">
+        <label>Slot<select aria-label="Filter equipment slot" value={slotFilter} onChange={(event) => setSlotFilter(event.target.value)}>
+          <option value="all">All slots</option>
+          {equipmentSlots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+        </select></label>
+      </div>
+      <h2>Gear locker</h2>
+      <div className="equipment-grid">
+        {lockerGear.length === 0 && <p className="empty">No gear for this socket in your locker. Build some on your workbench, or lease it from the catalogue below.</p>}
+        {lockerGear.map((item) => {
+          const check = equipment.checkEquip(item.id)
+          const equipped = state.equipment?.[item.slot] === item.id
+          return (
+            <GearCard key={item.id} item={item}>
+              <p>Copies in locker: {state.inventory[item.id] ?? 0}</p>
+              <button disabled={!check.success} onClick={() => onEquip(item.id)}>{equipped ? 'SLOTTED' : 'SLOT IN'}</button>
+              {!check.success && !equipped && <p>{check.message}</p>}
+            </GearCard>
+          )
+        })}
+      </div>
+      <h2>Gear catalogue</h2>
+      <p className="skill-description">The rental desk leases gear you are cleared to wield but cannot build yet. Fees are steep and paid up front: {GearRental.feeMultiplierPerHour}x the gear's value per hour (minimum {GearRental.minimumFeePerHour} {currency.symbol}). Leased gear never enters your stash, cannot be fenced, does not count toward contracts and goes back to the desk when the lease runs out, even while you are offline.</p>
+      <div className="progression-controls">
+        <label className="checkbox-control"><input type="checkbox" checked={showLocked} onChange={(event) => setShowLocked(event.target.checked)} />Show gear the desk will not lease you yet</label>
+      </div>
+      <div className="equipment-grid">
+        {catalogueGear.length === 0 && <p className="empty">Nothing on the desk for this socket right now. Level your combat and support skills to unlock better leases.</p>}
+        {catalogueGear.map(({ item, check }) => {
+          const slotLease = rental.lease(item.slot)
+          const lease = slotLease?.itemId === item.id ? slotLease : null
+          return (
+            <GearCard key={item.id} item={item}>
+              <p>Lease: {GearRental.feePerHour(item).toLocaleString()} {currency.symbol} per hour{lease && ` · ${leaseClock(lease.expiresAt - now)} left`}</p>
+              <div className="lease-actions">
+                {GearRental.terms.map((hours) => {
+                  const term = rental.check(item.id, hours, now)
+                  return <button key={hours} disabled={!term.success} onClick={() => onRent(item.id, hours)}>
+                    {lease ? 'EXTEND' : 'LEASE'} {hours}H · {rental.fee(item.id, hours).toLocaleString()} {currency.symbol}
+                  </button>
+                })}
+              </div>
+              {!check.success && <p>{check.message}</p>}
+            </GearCard>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+function GearCard({ item, children }: { item: EquipmentItem; children: ReactNode }) {
+  return (
+    <article className="equipment-card">
+      <small>{item.rarity.toUpperCase()} / {item.slot.toUpperCase()}</small>
+      <h3 className="icon-heading"><PixelIcon kind="item" id={item.id} size={48} />{item.name}</h3>
+      <p>{item.description}</p>
+      {item.weapon && <p>{item.weapon.role}
+        {' '}Base attack interval: {(item.weapon.attackIntervalMs ?? 2500) / 1000}s.
+        {' '}Positive flat armour penetration: {item.weapon.armourPenetrationPercent ?? 0}%.</p>}
+      <p>Requires {item.requirements.map((requirement) => `${skills[requirement.skillId].name} level ${requirement.level}`).join(', ')}</p>
+      <ul>{item.modifiers.map((modifier) => <li key={modifier.skillId}>{modifier.durationReductionPercent}% shorter {skills[modifier.skillId].name} actions</li>)}</ul>
+      <ul>{Object.entries(item.combatStats).map(([stat, value]) => <li key={stat}>{stat.replace(/([A-Z])/g, ' $1')}: {stat === 'accuracy' ? `${Math.round(value * 100)}%` : value}</li>)}</ul>
+      {children}
+    </article>
+  )
+}

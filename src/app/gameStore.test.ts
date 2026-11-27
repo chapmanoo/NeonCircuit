@@ -1,0 +1,99 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useGameStore } from './gameStore'
+import { createInitialState } from '../engine/progression'
+import { saveGame } from '../engine/persistence'
+
+vi.mock('../engine/persistence', () => ({
+  saveGame: vi.fn(async () => {}),
+  loadGame: vi.fn(async () => null),
+}))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  useGameStore.setState({ state: createInitialState(0), hydrated: true, notice: null, offlineSummary: null })
+})
+
+describe('production commands', () => {
+  it('persists a completed contract and its payout together without paying it again', () => {
+    const state = useGameStore.getState().state
+    useGameStore.getState().tick(60000)
+    expect(state.questProgress!.completedIds).toContain('salvage_sweep')
+    expect(state.credits).toBe(55)
+    expect(saveGame).toHaveBeenCalledWith(state)
+    expect(useGameStore.getState().notice?.message).toContain('Contract complete')
+    useGameStore.getState().stopActivity()
+    useGameStore.getState().tick(60000)
+    expect(state.credits).toBe(55)
+  })
+  it('charges for storage expansion only when it can be purchased', () => {
+    useGameStore.getState().expandInventory()
+    expect(useGameStore.getState().notice?.success).toBe(false)
+    expect(useGameStore.getState().state.inventoryCapacity).toBe(24)
+    expect(useGameStore.getState().state.credits).toBe(50)
+    useGameStore.getState().state.credits = 500
+    useGameStore.getState().expandInventory()
+    expect(useGameStore.getState().state.inventoryCapacity).toBe(30)
+    expect(useGameStore.getState().notice?.message).toBe('Locker lease extended: storage expanded to 30 slots.')
+    expect(useGameStore.getState().state.credits).toBe(400)
+    useGameStore.getState().expandInventory()
+    expect(useGameStore.getState().state.credits).toBe(117)
+    useGameStore.getState().state.inventoryCapacity = 240
+    useGameStore.getState().expandInventory()
+    expect(useGameStore.getState().state.credits).toBe(117)
+    expect(useGameStore.getState().notice?.success).toBe(false)
+  })
+  it('shows why crafting cannot start and preserves the previous activity', () => {
+    const store = useGameStore.getState()
+    store.startActivity('craft_salvage_tool')
+    expect(useGameStore.getState().notice?.success).toBe(false)
+    expect(useGameStore.getState().notice?.message).toContain('input materials')
+    expect(useGameStore.getState().state.activeActivityId).toBe('abandoned_alleyways')
+  })
+
+  it('shows a shortage notification after a completed recipe consumes the last inputs', () => {
+    const state = useGameStore.getState().state
+    state.inventory = { alloy_ingot: 2, circuit: 1 }
+    useGameStore.getState().startActivity('craft_salvage_tool')
+    useGameStore.getState().tick(10000)
+    expect(useGameStore.getState().notice?.message).toContain('input materials')
+    expect(useGameStore.getState().state.inventory.salvage_tool).toBe(1)
+    expect(useGameStore.getState().state.activeActivityId).toBe('relay_chain')
+    expect(useGameStore.getState().notice?.message).toContain('Automatically switched to Relay Chain')
+  })
+
+  it('keeps the player idle after manually stopping automatic recovery', () => {
+    useGameStore.getState().state.inventory = { alloy_ingot: 2, circuit: 1 }
+    useGameStore.getState().startActivity('craft_salvage_tool')
+    useGameStore.getState().tick(10000)
+    useGameStore.getState().stopActivity()
+    const balance = useGameStore.getState().state.credits
+    const summary = useGameStore.getState().tick(60000)
+    expect(useGameStore.getState().state.activeActivityId).toBeNull()
+    expect(useGameStore.getState().state.activityProgressMs).toBe(0)
+    expect(useGameStore.getState().state.credits).toBe(balance)
+    expect(summary?.actionsCompleted).toBe(0)
+  })
+
+  it('does not sell an equipped tool or turn fractional quantities into invalid balances', () => {
+    const state = useGameStore.getState().state
+    state.inventory = { salvage_tool: 1, scrap_metal: 2 }
+    const store = useGameStore.getState()
+    store.equipItem('salvage_tool')
+    store.sellItem('salvage_tool', 1)
+    store.sellItem('scrap_metal', 0.5)
+    expect(state.equipment?.utility).toBe('salvage_tool')
+    expect(state.inventory.scrap_metal).toBe(2)
+    expect(state.credits).toBe(50)
+    expect(useGameStore.getState().notice?.success).toBe(false)
+  })
+  it('removes sold charged-copy metadata so remaining copies cannot gain free charges', () => {
+    const state = useGameStore.getState().state
+    state.inventory.weapon_energy_sword_t0 = 3
+    state.itemCharges = { weapon_energy_sword_t0: [0, 4, 9] }
+    useGameStore.getState().sellItem('weapon_energy_sword_t0', 2)
+    expect(state.inventory.weapon_energy_sword_t0).toBe(1)
+    expect(state.itemCharges.weapon_energy_sword_t0).toEqual([9])
+    useGameStore.getState().equipItem('weapon_energy_sword_t0')
+    expect(useGameStore.getState().state.weaponState!.charges).toBe(9)
+  })
+})

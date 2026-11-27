@@ -1,0 +1,67 @@
+# Architecture
+
+## Boundaries
+
+- `src/engine` contains browser-independent progression and simulation logic.
+- `src/content` contains strongly typed data definitions.
+- `src/app` contains Zustand application state.
+- `src/features` contains shared skill-resource views, equipment management and the wiki.
+- IndexedDB persistence is isolated behind `src/engine/persistence.ts`.
+- Shared reusable domain abstractions live in `src/domain`: `ContentEntity`, `ContentRegistry`, `Item`, `SkillDefinition`, `ActivityDefinition`, `Inventory`, `SkillProgression`, and `EnemyDefinition`.
+- New skills should add a `SkillDefinition` and register it with `skillRegistry`. Initial player state and old-save upgrades create missing skill states from that registry. Activity browsing, skill cards and wiki unlocks use the activity's skill ID rather than a hardcoded Scavenging level.
+- New items should extend or instantiate `Item` and register it in `itemRegistry`.
+- Normal activities instantiate `ActivityDefinition`; combat uses the reusable `CombatActivityDefinition` subclass with enemy/style metadata. Register either in `activityRegistry`, without branching on activity IDs.
+
+## Simulation
+
+The simulation accepts elapsed milliseconds and an injected random function. It completes actions in batches, validates inventory capacity, awards experience once per action, and updates activity progress.
+
+Online and offline progress call the same `processElapsed` function.
+
+## Currency and mastery
+
+Currency identity is defined in `src/content/currency.ts`. The existing `credits` save field remains the numeric Pulsecoin balance to preserve old saves without currency conversion or loss.
+
+`ActivityDefinition` supports optional direct currency rewards and typed mastery bonuses. `GameSimulation` awards currency and activity-specific mastery exactly once per completed action. `ActivityModifiers` resolves unlocked cross-skill duration reductions and their sources for both the engine and UI. Content, rather than mining-specific engine branches, defines blockchain rewards and milestones.
+
+`activityMastery` is an additive, optional save field for backward compatibility. The save upgrade preserves balances, existing skill-wide mastery, active actions and timestamps; it adds missing registered skills and initializes activity mastery without fabricating historical per-activity progress.
+
+## Production and equipment
+
+Crafting recipes are normal `ActivityDefinition` instances with typed `ActivityCosts`: item inputs, currency cost, and required equipped item IDs. There is no separate crafting timer or duplicate recipe table.
+
+`ActivityRequirements` supplies the same level, equipment, material, wallet and capacity checks to the UI, commands and simulation. `Inventory.exchange` aggregates item quantities and validates the full transaction before modifying anything; output capacity is checked after input consumption, by counting the stack slots (`ceil(quantity / 99,999)` per item) the resulting inventory would use. `GameSimulation` spends currency and grants XP/mastery only alongside a successful exchange. Resource-depleted interruptions select the highest required-level Crypto-mining activity that passes the same requirements check. The simulation continues with its remaining elapsed budget and resets action progress on the switch, without recursively applying a new offline cap. Notifications and summaries preserve the original interruption and name the recovery activity. Other interruption types still stop without recovery.
+
+`EquipmentItem` extends `Item` with typed slots, skill requirements and duration modifiers. `Equipment` owns equipping, swapping and unequipping transactions. `ActivityModifiers` resolves equipment and blockchain bonuses once each and exposes their sources. Adding a recipe or tool requires content registration, not a new simulation branch.
+
+The optional `equipment` save field defaults to an empty loadout on legacy saves; missing production skills default to level 1. Existing inventory, wallet, XP and mastery are preserved. Invalid saved loadouts and unsupported save versions raise a visible loading error instead of resetting the save.
+
+## Guided Contracts
+
+`QuestDefinition` extends `ContentEntity` with typed acquisition, activity, equipment, level and composite-preparation objectives, prerequisites, navigation leads and rewards. `questRegistry` defines the tutorial and district ladder. Validation checks references, targets, reward skills and prerequisite cycles.
+
+`QuestJournal` owns historical milestone evaluation and one-time payouts. `GameSimulation` records actual acquired quantities and updates contracts at completed production actions and combat event boundaries, so reward-induced level changes occur identically online and offline. Victory objectives use activity mastery, never generic completed-action totals. Store equipment/preparation commands refresh the journal and persist together with their payouts; tick completions also save immediately.
+
+Optional `questProgress` stores acquisition counts, objective high-water marks and completed IDs, preserving schema version 1. Legacy migration infers only guaranteed drops from recorded completed-action mastery and known owned/discovered items; rare-drop totals are not invented. Existing journal saves are validated and deep-cloned without replaying payouts. The React board only reads this state; following a lead changes browsing, never the active simulation.
+
+Persistence snapshots state before asynchronously opening IndexedDB, keeping the completed-contract ledger, PLS and XP in the same saved transaction even if another tick or command runs meanwhile.
+
+## Full Skill Progression
+
+`progressionContent.ts` generates typed, connected resource/recipe/equipment definitions from district tiers; `combat.ts` uses those same tier levels for enemy ladders. Legacy IDs and values remain registered. Content tests verify guaranteed renewable acquisition paths, supplier prices and increasing activity XP rates. Integration tests execute every max-level activity with a valid prepared loadout.
+
+`SkillProgression` reads the registered skill maximum. `ActivityModifiers` includes bounded local mastery, cross-skill bonuses and equipment, capped at 50% in the same resolver used by UI and simulation. `InventoryExpansion` owns priced capacity purchases; store commands persist successful transactions.
+
+## Passive Installations
+
+`InstallationDefinition` (setup and upkeep `ResourceBundle`s, outputs, cycle length, XP) is a `ContentEntity` held in `installationRegistry`. `InstallationBays` is the single command/query object for `PlayerState.installations`: it handles bay unlocks, phase derivation (`locked`/`empty`/`idle`/`running`/`ready`) from `startedAt` and a supplied `now`, build/start/collect/decommission, and save restoration. It reuses `Inventory`, `SkillProgression` and `QuestJournal` instead of duplicating payment, XP or quest tracking. Because phases are derived from timestamps, `processElapsed` never touches installations, and online, offline and reload behave identically. Store commands persist each successful transaction; the UI only reads `BayStatus`.
+
+## Combat Simulation
+
+`CombatSimulation` advances to the next player attack, enemy attack or absolute pharmaceutical-expiry event, preserving clocks and enemy health across ticks. `GameSimulation` shares a single elapsed budget across combat, crafting and resource-depletion mining recovery. Damage-derived weapon/Vitality XP and defensive-outcome XP are recorded immediately; mastery and loot require victory. Canonical enemy entries replace skill-labelled training in the UI while legacy IDs remain loadable.
+
+`CombatRules` owns the type counter cycle, attack-rating versus type-defence accuracy, signed flat armour, penetration and critical power. Prediction and actual attacks use the same damage function; expected DPS averages all integer rolls and critical outcomes rather than approximating blocked damage from endpoints. Enemy profiles hold type defence/armour, and weapon profiles hold cadence, penetration and a reusable role description. `ActivityModifiers` resolves weapon cadence with existing mastery so engine clocks and UI progress agree. Fields are optional for compatibility; no balance branches depend on individual weapon/enemy IDs.
+
+The optional `combat` save field also holds configurable healing, selected/active pharmaceutical, absolute dose expiry, per-skill XP and recent outcomes. `PharmaceuticalItem` and `HealingItem` are typed reusable supplies. Buff expiry uses simulation time, including idle time and wall-clock time beyond the offline cap; renewal only occurs during combat.
+
+`WeaponLoadout` owns magazine reloads, per-attack spending and identical charged-copy replacement. `weaponState` stores the equipped copy's supplies; `itemCharges` tracks returned partial/depleted inventory copies, with unrecorded copies implicitly fully charged. `Inventory.remove` maintains copy metadata, including sales. Equipment transactions return loaded rounds atomically and preserve charges. Save upgrades initialize legacy fields, validate supplies/timers and reject invalid state visibly. Store activity transitions reset encounters, not health or active doses; predictions and rest use the same combat service.

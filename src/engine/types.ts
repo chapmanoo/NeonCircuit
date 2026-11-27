@@ -1,0 +1,95 @@
+import type { EquipmentSlot } from '../domain/EquipmentItem'
+
+export type Rng = () => number
+
+export interface SkillState {
+  level: number
+  experience: number
+  mastery: number
+}
+
+export interface CombatState {
+  health: number
+  enemyId: string | null
+  enemyHealth: number
+  enemyAttackProgressMs: number
+  healingItemId: string | null
+  defeats: number
+  activityId: string | null
+  healingThresholdPercent?: number
+  pharmaceuticalId?: string | null
+  activePharmaceutical?: { itemId: string; expiresAt: number } | null
+  experienceBySkill?: Record<string, number>
+  events?: string[]
+  victories?: number
+  /** Real-time timestamp when resting becomes available again. */
+  restReadyAt?: number
+}
+
+export interface PlayerState {
+  schemaVersion: 1
+  credits: number
+  inventory: Record<string, number>
+  /** Number of item-stack slots. Legacy saves without `inventoryModel` stored a unit capacity instead. */
+  inventoryCapacity: number
+  inventoryModel?: 'slots'
+  skills: Record<string, SkillState>
+  activeActivityId: string | null
+  activityProgressMs: number
+  lastUpdatedAt: number
+  discoveries: string[]
+  activityMastery?: Record<string, number>
+  equipment?: Partial<Record<EquipmentSlot, string>>
+  combat?: CombatState
+  weaponState?: { itemId: string; ammunition: number; charges: number } | null
+  itemCharges?: Record<string, number[]>
+  questProgress?: QuestProgress
+  /** Passive installation bays, indexed by bay; null marks an empty bay. */
+  installations?: (InstalledRig | null)[]
+  /** Installation IDs whose one-time commissioning XP has been paid. */
+  commissionedInstallations?: string[]
+  /** Rented gear by slot; the leased item occupies `equipment[slot]` but is never in the inventory. */
+  gearLeases?: Partial<Record<EquipmentSlot, { itemId: string; expiresAt: number }>>
+}
+
+export interface InstalledRig {
+  installationId: string
+  /** Real-time start of the current cycle; null while idle awaiting upkeep. */
+  startedAt: number | null
+}
+
+export interface QuestProgress {
+  acquiredItems: Record<string, number>
+  objectives: Record<string, Record<string, number>>
+  completedIds: string[]
+}
+
+export interface ActionReward {
+  itemId: string
+  quantity: number
+}
+
+export interface SimulationSummary {
+  elapsedMs: number
+  simulatedMs: number
+  actionsCompleted: number
+  experienceGained: number
+  currencyGained: number
+  currencySpent: number
+  itemsAcquired: Record<string, number>
+  itemsConsumed: Record<string, number>
+  interruption: ActivityInterruption
+  interruptionMessage: string | null
+  skillExperienceGained?: Record<string, number>
+  questsCompleted?: string[]
+  /** Leased equipment item IDs returned to the rental desk during this span. */
+  gearReturned?: string[]
+}
+
+export type ActivityInterruption = 'none' | 'inventory-full' | 'activity-invalid' | 'requirements-unmet' | 'resources-depleted' | 'combat-defeat'
+
+export interface CommandResult {
+  success: boolean
+  message: string
+}
+

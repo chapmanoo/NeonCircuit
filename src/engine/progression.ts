@@ -1,0 +1,143 @@
+import type { PlayerState, Rng, SimulationSummary } from './types'
+import { Inventory } from '../domain/Inventory'
+import { InventoryExpansion } from '../domain/InventoryExpansion'
+import { SkillProgression } from '../domain/SkillProgression'
+import { GameSimulation } from './GameSimulation'
+import { skillRegistry } from '../content/skills'
+import { itemRegistry } from '../content/items'
+import { EquipmentItem, equipmentSlots } from '../domain/EquipmentItem'
+import { initialCombatState, CombatSimulation } from '../domain/CombatSimulation'
+import { HealingItem } from '../domain/HealingItem'
+import { enemyRegistry } from '../content/combat'
+import { activities } from '../content/activities'
+import { CombatActivityDefinition } from '../domain/CombatActivity'
+import { PharmaceuticalItem } from '../domain/PharmaceuticalItem'
+import { QuestJournal } from '../domain/QuestJournal'
+import { InstallationBays } from '../domain/InstallationBays'
+import { installationRegistry } from '../content/installations'
+import { GearRental } from '../domain/GearRental'
+
+export function experienceRequired(level: number): number {
+  return new SkillProgression(createInitialState(0)).experienceRequired(level)
+}
+
+export function addExperience(state: PlayerState, skillId: string, amount: number): number {
+  return new SkillProgression(state).addExperience(skillId, amount)
+}
+
+export function createInitialState(now: number = Date.now()): PlayerState {
+  const state: PlayerState = {
+    schemaVersion: 1,
+    credits: 50,
+    inventory: {},
+    inventoryCapacity: InventoryExpansion.startingSlots,
+    inventoryModel: 'slots',
+    skills: Object.fromEntries(skillRegistry.all().map((skill) =>
+      [skill.id, { level: 1, experience: 0, mastery: 0 }],
+    )),
+    activeActivityId: 'abandoned_alleyways',
+    activityProgressMs: 0,
+    lastUpdatedAt: now,
+    discoveries: [],
+    activityMastery: {},
+    equipment: {},
+    weaponState: null,
+    itemCharges: {},
+    combat: initialCombatState(),
+    installations: [],
+    commissionedInstallations: [],
+    gearLeases: {},
+  }
+  new QuestJournal(state).update()
+  return state
+}
+
+export function upgradePlayerState(state: PlayerState): PlayerState {
+  if (state.schemaVersion !== 1) throw new Error('Unsupported save version')
+  const upgraded = { ...state, skills: { ...state.skills }, activityMastery: { ...state.activityMastery }, equipment: { ...state.equipment },
+    weaponState: state.weaponState ? { ...state.weaponState } : null,
+    itemCharges: Object.fromEntries(Object.entries(state.itemCharges ?? {}).map(([id, charges]) => [id, [...charges]])),
+    combat: { ...initialCombatState(), ...state.combat } }
+  if (upgraded.inventoryModel !== 'slots') {
+    upgraded.inventoryCapacity = InventoryExpansion.fromLegacyUnits(upgraded.inventoryCapacity, Inventory.slotsUsed(upgraded.inventory))
+    upgraded.inventoryModel = 'slots'
+  }
+  for (const skill of skillRegistry.all()) {
+    upgraded.skills[skill.id] ??= { level: 1, experience: 0, mastery: 0 }
+  }
+  upgraded.gearLeases = GearRental.restore(state.gearLeases, upgraded.equipment)
+  for (const [slot, id] of Object.entries(upgraded.equipment)) {
+    const item = itemRegistry.get(id)
+    if (!equipmentSlots.some((supported) => supported === slot) || !(item instanceof EquipmentItem) || item.slot !== slot) {
+      throw new Error(`Invalid saved equipment: ${id} in ${slot}`)
+    }
+    if (item.requirements.some((requirement) => upgraded.skills[requirement.skillId].level < requirement.level)) {
+      throw new Error(`Saved equipment requirements are not met for ${item.name}`)
+    }
+  }
+  const combat = upgraded.combat
+  combat.experienceBySkill = { ...combat.experienceBySkill }
+  combat.events = [...(combat.events ?? [])]
+  if (combat.activePharmaceutical) combat.activePharmaceutical = { ...combat.activePharmaceutical }
+  if ([combat.health, combat.enemyHealth, combat.enemyAttackProgressMs].some((value) => !Number.isFinite(value) || value < 0) ||
+    !Number.isSafeInteger(combat.defeats) || combat.defeats < 0 ||
+    (combat.restReadyAt !== undefined && (!Number.isFinite(combat.restReadyAt) || combat.restReadyAt < 0))) throw new Error('Invalid saved combat statistics')
+  if (!Number.isSafeInteger(combat.victories ?? 0) || (combat.victories ?? 0) < 0 ||
+    combat.events.some((event) => typeof event !== 'string') ||
+    Object.entries(combat.experienceBySkill).some(([id, amount]) => !skillRegistry.has(id) || !Number.isSafeInteger(amount) || amount < 0)) throw new Error('Invalid saved combat outcomes')
+  if (combat.healingItemId !== null && !(itemRegistry.get(combat.healingItemId) instanceof HealingItem)) {
+    throw new Error('Invalid saved medical supply')
+  }
+  const threshold = combat.healingThresholdPercent ?? 50
+  if (!Number.isInteger(threshold) || threshold < 1 || threshold > 95) throw new Error('Invalid saved healing threshold')
+  if (combat.pharmaceuticalId != null && !(itemRegistry.get(combat.pharmaceuticalId) instanceof PharmaceuticalItem)) throw new Error('Invalid saved pharmaceutical')
+  if (combat.activePharmaceutical && (!(itemRegistry.get(combat.activePharmaceutical.itemId) instanceof PharmaceuticalItem) ||
+    !Number.isFinite(combat.activePharmaceutical.expiresAt) || combat.activePharmaceutical.expiresAt < 0)) throw new Error('Invalid saved pharmaceutical timer')
+  if (upgraded.weaponState) {
+    const weapon = itemRegistry.get(upgraded.weaponState.itemId)
+    if (!(weapon instanceof EquipmentItem) || weapon.id !== upgraded.equipment.weapon ||
+      !Number.isSafeInteger(upgraded.weaponState.ammunition) || upgraded.weaponState.ammunition < 0 || upgraded.weaponState.ammunition > (weapon.weapon?.magazineCapacity ?? 0) ||
+      !Number.isSafeInteger(upgraded.weaponState.charges) || upgraded.weaponState.charges < 0 || upgraded.weaponState.charges > (weapon.weapon?.chargeCapacity ?? 0)) throw new Error('Invalid saved weapon supplies')
+  }
+  for (const [id, charges] of Object.entries(upgraded.itemCharges)) {
+    const weapon = itemRegistry.get(id)
+    if (!(weapon instanceof EquipmentItem) || !weapon.weapon?.chargeCapacity || charges.length > (upgraded.inventory[id] ?? 0) ||
+      charges.some((charge) => !Number.isSafeInteger(charge) || charge < 0 || charge > (weapon.weapon?.chargeCapacity ?? 0))) throw new Error('Invalid saved inventory weapon charges')
+  }
+  if (combat.enemyId !== null) {
+    const enemy = enemyRegistry.get(combat.enemyId)
+    const activity = combat.activityId ? activities[combat.activityId] : undefined
+    if (!enemy || !(activity instanceof CombatActivityDefinition) || activity.enemyId !== enemy.id ||
+      combat.enemyHealth > enemy.statistics.maximumHealth || combat.enemyAttackProgressMs >= enemy.statistics.attackIntervalMs) {
+      throw new Error('Invalid saved combat encounter')
+    }
+  }
+  combat.health = Math.min(combat.health, new CombatSimulation().maximumHealth(upgraded))
+  upgraded.questProgress = QuestJournal.restore(state.questProgress)
+  upgraded.installations = InstallationBays.restore(state.installations, installationRegistry)
+  upgraded.commissionedInstallations = InstallationBays.restoreCommissioned(state.commissionedInstallations, upgraded.installations, installationRegistry)
+  const journal = new QuestJournal(upgraded)
+  if (!state.questProgress) journal.seedLegacyHistory()
+  return upgraded
+}
+
+export function inventoryCount(state: PlayerState): number {
+  return new Inventory(state).count()
+}
+
+export function inventorySlotsUsed(state: PlayerState): number {
+  return new Inventory(state).usedSlots()
+}
+
+export function addItem(state: PlayerState, itemId: string, quantity: number): boolean {
+  return new Inventory(state).add(itemId, quantity)
+}
+
+export function processElapsed(
+  state: PlayerState,
+  elapsedMs: number,
+  rng: Rng = Math.random,
+  now = Date.now(),
+): SimulationSummary {
+  return new GameSimulation(rng).processElapsed(state, elapsedMs, now)
+}

@@ -1,0 +1,52 @@
+import { activityRegistry } from '../content/activities'
+import { skillRegistry } from '../content/skills'
+import type { PlayerState } from '../engine/types'
+import type { ActivityDefinition } from './Activity'
+import { itemRegistry } from '../content/items'
+import { EquipmentItem } from './EquipmentItem'
+import { CombatActivityDefinition } from './CombatActivity'
+
+export interface DurationModifierSource {
+  readonly activityId?: string
+  readonly itemId?: string
+  readonly name: string
+  readonly percent: number
+}
+
+export class ActivityModifiers {
+  resolveDuration(activity: ActivityDefinition, state: PlayerState) {
+    const category = skillRegistry.get(activity.skillId)?.category
+    const sources: DurationModifierSource[] = []
+    if (activity.skillId !== 'crypto_mining') {
+      const percent = Math.min(10, Math.floor((state.activityMastery?.[activity.id] ?? 0) / 300) * 2)
+      if (percent > 0) sources.push({ activityId: activity.id, name: `${activity.name} mastery`, percent })
+    }
+    for (const source of activityRegistry.all()) {
+      if (source.skillId === activity.skillId) continue
+      for (const bonus of source.masteryBonuses) {
+        if (category && bonus.targetCategories.includes(category) &&
+          (state.activityMastery?.[source.id] ?? 0) >= bonus.requiredExperience) {
+          sources.push({ activityId: source.id, name: source.name, percent: bonus.durationReductionPercent })
+        }
+      }
+    }
+    for (const itemId of Object.values(state.equipment ?? {})) {
+      const item = itemRegistry.get(itemId)
+      if (!(item instanceof EquipmentItem)) continue
+      for (const modifier of item.modifiers) {
+        if (modifier.skillId === activity.skillId) {
+          sources.push({ itemId: item.id, name: item.name, percent: modifier.durationReductionPercent })
+        }
+      }
+    }
+    const reductionPercent = Math.min(50, sources.reduce((total, source) => total + source.percent, 0))
+    const weapon = itemRegistry.get(state.equipment?.weapon ?? '')
+    const baseDuration = activity instanceof CombatActivityDefinition && weapon instanceof EquipmentItem && weapon.slot === 'weapon'
+      ? weapon.weapon?.attackIntervalMs ?? activity.durationMs : activity.durationMs
+    return {
+      durationMs: Math.max(1, Math.round(baseDuration * (1 - reductionPercent / 100))),
+      reductionPercent,
+      sources,
+    }
+  }
+}

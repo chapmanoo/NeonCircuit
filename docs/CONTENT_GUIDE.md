@@ -1,0 +1,65 @@
+# Content Guide
+
+Content uses stable IDs and typed definitions.
+
+## Writing Voice
+
+Player-facing text outside the wiki (UI labels, notices, combat log, descriptions, contracts) speaks in-universe: a street-level fixer voice using terms such as *gig*, *jack in*, *stash*, *slot in*, *rig*, *haul*, *stim*, *patch*, *flatline* and *fence*. Keep every number, requirement and consequence explicit; the flavour frames the mechanic and never hides it. Wiki articles stay instructive and documentation-first. Accessible names (`aria-label`) stay plain.
+
+## Adding an Activity
+
+Add an `ActivityDefinition` entry in `src/content/activities.ts`. Reference a valid skill ID and existing item IDs. Set the required level, duration, experience and drop probabilities.
+
+An activity can optionally specify `currencyReward` (a non-negative whole Pulsecoin amount per action) and `masteryBonuses`. Each bonus defines a mastery XP threshold, a duration reduction percentage and target skill categories. Bonuses apply only to other skills. Mining activities have empty item drop arrays and earn their currency directly, so inventory capacity is not a prerequisite.
+
+The final optional constructor argument is `ActivityCosts`. Set `items` to positive whole input quantities, `currency` to the per-action Pulsecoin cost, and `equipment` to required equipped item IDs. Use the normal guaranteed drop array for recipe outputs. The shared simulation performs the exchange and switches resource-depleted activities to the highest currently completable Crypto-mining activity. Tier selection comes from registered activities' required levels, not a hardcoded blockchain list.
+
+## Adding a Skill
+
+Register a `SkillDefinition` in `src/content/skills.ts`, then add its activities to the activity registry. Initial and upgraded saves receive its level-1 state automatically. The skill browser, skill cards and wiki read these registries.
+
+## Adding a Passive Installation
+
+Add an `InstallationFamily` to `families` in `src/content/installations.ts` with a key, base cycle hours, and setup, upkeep and output item builders. The generator creates all eight district tiers with scaled PLS costs, cycle lengths and XP. Then give the key an entry in `installationArtwork` (`src/content/icons.ts`), using a sprite from `pixelSprites.ts`. Validation checks the skill, level, icon and every referenced item. A new passive skill needs `category: 'passive'`. The App renders the bay panel instead of activity cards for passive skills, and the wiki lists their installations.
+
+## Adding an Item
+
+Register an `Item` in `src/content/items.ts`. Keep the ID stable across save versions. Item values and sale proceeds are in Pulsecoin (PLS).
+
+## Pixel Artwork
+
+`src/content/pixelSprites.ts` contains hand-drawn, limited-palette sprites on a 16-by-16 grid. `.` is transparent; `o`, `s`, `m`, `l` and `a` are outline, shadow, material, highlight and accent pixels. `PixelArtIcon` validates artwork and caches one SVG path per color. The shared `PixelIcon` component renders decorative, crisp-edge SVGs at integer scales without changing accessible text labels.
+
+Register item IDs (or tiered item-family stems) in `itemArtwork` in `src/content/icons.ts`. Tier suffixes `_t0` through `_t7` add numbered, color-coded district badges (1-8). Each weapon, medical supply and equipment family has its own silhouette. Add new skill artwork and a 5-by-5 action marker to `skillArtwork`; activity icons automatically reuse their first guaranteed output's artwork, their skill marker and their level tier. Activities with no item output use the skill sprite. Scene overrides distinguish the starter scavenging locations; combat artwork follows the enemy family rather than legacy training labels.
+
+The icon registry uses `item:`, `activity:`, `skill:` and `enemy:` ID namespaces. New content without matching artwork throws a clear registration error instead of displaying a generic fallback. Run the icon coverage tests when extending content.
+
+## Action Scenes and Visual Effects
+
+The current-activity panel shows an animated pixel stage instead of only a progress bar. `src/content/operatorSprites.ts` builds operator frames (up to 32-by-32, same letter palette as icons) from reusable head, torso, leg, arm and tool layers. `PixelAnimation` validates that a motion has at least two equal-sized frames and a 60-2000ms frame duration; `PixelCanvas` is the shared rasterizer used by icons and animations.
+
+`src/content/scenes.ts` maps each skill to an `ActionScene` (motion, verb, particle effect and setting) and each combat style (`melee`, `ballistic`, `tech`) to a fighting scene; `ActionSceneDirector` resolves the scene for the active activity or the idle state. When adding a skill, add one entry to the skill scene map — content validation fails if any non-combat activity has no scene. Settings (`street`, `foundry`, `lab`, `netspace`, `market`, `arena`) control the stage colours and seeded `PixelSkyline`; effects (`dust`, `sparks`, `code`, `bubbles`, `coins`, `scan`, `slash`, `tracer`, `bolt`) are styled in `src/effects.css`. Combat stages also show HP meters, the enemy sprite, hit flashes and damage numbers. All motion respects `prefers-reduced-motion`.
+
+## Adding Equipment
+
+Register an `EquipmentItem` (an `Item` subclass) with its slot, skill requirements and per-skill duration reductions. New slots can be added to the shared `equipmentSlots` definition. Equipping and modifier resolution do not need item-specific code. Identical spare tools stack in inventory; only the equipped copy contributes modifiers.
+
+Supported slots include `utility`, `weapon`, `body`, `cyberdeck`, `drone` and `implant`. Optional combat statistics supply minimum/maximum damage, base weapon accuracy, flat mitigation, evasion and maximum health. The final optional `WeaponProfile` specifies style, matching ammunition ID and magazine capacity, or charge capacity for replaceable charged weapons. Use `HealingItem` for medical supplies, and `PharmaceuticalItem` for validated durations and damage/accuracy/evasion/damage-reduction effects.
+
+## Tiers, Requirements and Combat
+
+Add connected tier definitions in `src/content/progressionContent.ts`; the current tier levels are 1, 10, 25, 40, 55, 70, 85 and 99. Keep existing IDs stable and provide guaranteed renewable sources for every recipe ingredient. Price procurement with `SupplierPricing.cost`. `validateContent` runs `ArbitrageAudit`, which rejects any recipe chain fed by purchased goods that sells for at least its PLS cost.
+
+`ActivityCosts.skills` adds supporting skill requirements. `slots` requires an equipped slot without tying a recipe to one specific item; `equipment` still supports exact-item prerequisites. Non-mining activities receive local mastery duration reductions automatically, and the shared modifier resolver caps total reduction at 50%.
+
+For combat, register an `EnemyDefinition` with level, XP multiplier, style resistances and optional armour piercing. `defenceRatings` maps damage types to non-negative hit-defence ratings; `armour` maps types to signed flat armour (positive reduces successful-hit damage, negative increases it). `combat.ts` creates canonical `CombatActivityDefinition` entries with `isEncounter` set to true; register them in the activity registry. Legacy entries remain registered for saves but are excluded from primary encounter/wiki browsing. Combat skill and supplies come from the equipped `WeaponProfile`, not the activity's legacy style or recipe inputs. Damage and defensive outcomes award XP immediately; mastery and loot require victory.
+
+`WeaponProfile.attackIntervalMs` controls base combat cadence, `armourPenetrationPercent` affects positive target armour, and `role` documents the family's purpose in combat and wiki views. Omitted fields preserve legacy cadence and zero penetration. `CombatRules` owns the counter cycle, accuracy, signed-armour damage and exact expected-hit calculations; predictions and real attacks share it. New enemies and weapon families need data registration, not item-ID branches. Verify a concrete preferred same-tier matchup instead of making one weapon uniformly superior.
+
+Content validation runs when the application store initializes and in automated tests. It checks input/output references, positive quantities, currency costs, attainable level requirements, equipment references and modifier skill references.
+
+## Adding a Contract
+
+Register a `QuestDefinition` in `src/content/quests.ts`, using stable contract and objective IDs. Provide typed objectives, prerequisite contract IDs, activity/tab leads and a `QuestRewards` value. `acquire` accumulates real item receipts; `activity` counts completed actions from mastery (combat mastery means victories); `equip` checks a reusable slot and optional exact item/minimum equipment level; `level` accepts any listed skill; `ready` checks the shared starter combat-preparation baseline. Targets and rewards are non-negative whole numbers (targets must be positive).
+
+Rewards specify PLS in `currency`, related skill IDs/amounts in `experience`, and optionally `weaponExperience` for the actual equipped combat skill. The journal applies registered level caps, never grants mastery, and pays only when all objectives and prerequisites are satisfied. The UI and online/offline simulation consume the same definitions; new contracts need no item-specific simulation or page branches. Keep archived IDs/targets stable across releases because they are the payout ledger.

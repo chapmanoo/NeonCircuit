@@ -1,0 +1,111 @@
+import { useState } from 'react'
+import type { CSSProperties } from 'react'
+import type { ActivityDefinition } from '../../domain/Activity'
+import { sceneSettings } from '../../domain/ActionScene'
+import type { SceneSetting } from '../../domain/ActionScene'
+import { CombatActivityDefinition } from '../../domain/CombatActivity'
+import { CombatSimulation } from '../../domain/CombatSimulation'
+import { PixelSkyline } from '../../domain/PixelSkyline'
+import { enemyRegistry } from '../../content/combat'
+import { currency } from '../../content/currency'
+import { sceneDirector } from '../../content/scenes'
+import type { PlayerState } from '../../engine/types'
+import { PixelAnimationView } from './PixelAnimationView'
+import { PixelIcon } from './PixelIcon'
+import { PixelSkylineView } from './PixelSkylineView'
+
+const combatSimulation = new CombatSimulation()
+const stageSkylines = Object.fromEntries(sceneSettings.map((setting, index) => [setting,
+  new PixelSkyline(320, 40, 31 + index * 17, { minimumHeight: 8, maximumHeight: 32, minimumWidth: 6, maximumWidth: 20, windowChance: .3 })])) as Record<SceneSetting, PixelSkyline>
+const particles = [0, 1, 2, 3, 4, 5]
+
+interface ActivitySceneProps {
+  activity: ActivityDefinition | null
+  state: PlayerState
+}
+
+interface SceneBeat {
+  readonly key: string | null
+  readonly progressMs: number
+  readonly health: number
+  readonly enemyHealth: number
+  readonly actions: number
+  readonly hits: number
+  readonly hurts: number
+  readonly lastDamage: number
+  readonly lastTaken: number
+}
+
+function freshBeat(key: string | null, progressMs: number, health: number, enemyHealth: number): SceneBeat {
+  return { key, progressMs, health, enemyHealth, actions: 0, hits: 0, hurts: 0, lastDamage: 0, lastTaken: 0 }
+}
+
+function Meter({ label, value, maximum, tone }: { label: string; value: number; maximum: number; tone: 'operator' | 'enemy' }) {
+  const percent = maximum > 0 ? Math.max(0, Math.min(100, value / maximum * 100)) : 0
+  return <div className={`scene-meter ${tone}`}>
+    <span>{label}</span>
+    <div><i style={{ width: `${percent}%` }} /></div>
+    <small>{Math.ceil(value)}/{maximum}</small>
+  </div>
+}
+
+/** Pixel-art stage showing what the operator is doing, driven by live game state. */
+export function ActivityScene({ activity, state }: ActivitySceneProps) {
+  const scene = sceneDirector.resolve(activity, state)
+  const encounter = activity instanceof CombatActivityDefinition ? activity : null
+  const enemy = encounter ? enemyRegistry.get(encounter.enemyId) : undefined
+  const health = state.combat?.health ?? 0
+  const enemyHealth = state.combat?.enemyHealth ?? 0
+  const key = activity?.id ?? null
+  const [beat, setBeat] = useState(() => freshBeat(key, state.activityProgressMs, health, enemyHealth))
+
+  // Derive one-shot effect triggers from state transitions between renders.
+  if (beat.key !== key) {
+    setBeat(freshBeat(key, state.activityProgressMs, health, enemyHealth))
+  } else if (beat.progressMs !== state.activityProgressMs || beat.health !== health || beat.enemyHealth !== enemyHealth) {
+    const damage = beat.enemyHealth - enemyHealth
+    const taken = beat.health - health
+    setBeat({ ...beat, progressMs: state.activityProgressMs, health, enemyHealth,
+      actions: beat.actions + (state.activityProgressMs < beat.progressMs ? 1 : 0),
+      hits: beat.hits + (damage > 0 ? 1 : 0), lastDamage: damage > 0 ? damage : beat.lastDamage,
+      hurts: beat.hurts + (taken > 0 ? 1 : 0), lastTaken: taken > 0 ? taken : beat.lastTaken })
+  }
+
+  const drop = activity && !encounter ? activity.guaranteedDrops[0] : undefined
+  const label = scene.describe(activity?.name)
+  return <div className={`activity-scene scene-${scene.setting} effect-${scene.effect}${activity ? '' : ' is-idle'}`}
+    role="img" aria-label={label} data-scene-id={scene.id}>
+    <div className="scene-sky" />
+    <PixelSkylineView skyline={stageSkylines[scene.setting]} className="scene-skyline" />
+    <div className="scene-ground" />
+    {encounter && enemy && <div className="scene-meters">
+      <Meter label="YOU" value={health} maximum={combatSimulation.maximumHealth(state)} tone="operator" />
+      <Meter label={enemy.name.toUpperCase()} value={enemyHealth} maximum={enemy.statistics.maximumHealth} tone="enemy" />
+    </div>}
+    <div className="scene-actor">
+      <div className={beat.hurts ? 'scene-actor-body hurt' : 'scene-actor-body'} key={`hurt-${beat.hurts}`}>
+        <PixelAnimationView animation={scene.animation} />
+      </div>
+      {beat.hurts > 0 && <span className="scene-float damage-taken" key={`taken-${beat.hurts}`}>-{beat.lastTaken}</span>}
+      {scene.effect !== 'none' && <div className="scene-effects">
+        {particles.map((index) => <i key={index} style={{ '--i': index } as CSSProperties} />)}
+      </div>}
+    </div>
+    {encounter && beat.actions > 0 && <span className="scene-projectile" key={`shot-${beat.actions}`} />}
+    {encounter && enemy && <div className="scene-target enemy">
+      <div className={beat.hits ? 'scene-target-body hit' : 'scene-target-body'} key={`hit-${beat.hits}`}>
+        <PixelIcon kind="enemy" id={enemy.id} size={96} />
+      </div>
+      {beat.hits > 0 && <span className="scene-float damage-dealt" key={`dealt-${beat.hits}`}>-{beat.lastDamage}</span>}
+    </div>}
+    {activity && !encounter && <div className="scene-target loot">
+      <div className="scene-target-body">
+        {drop ? <PixelIcon kind="item" id={drop.itemId} size={72} /> : <PixelIcon kind="skill" id={activity.skillId} size={72} />}
+      </div>
+      {beat.actions > 0 && (drop || activity.currencyReward > 0) && <span className="scene-float reward" key={`reward-${beat.actions}`}>
+        {drop ? <>+{drop.quantity} <PixelIcon kind="item" id={drop.itemId} /></> : `+${activity.currencyReward} ${currency.symbol}`}
+      </span>}
+    </div>}
+    <span className="scene-caption">{scene.verb}</span>
+  </div>
+}
