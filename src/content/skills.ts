@@ -10,7 +10,7 @@ export const skillRegistry = new ContentRegistry<SkillDefinition>([
   new SkillDefinition('extraction', 'Extraction', 'Crack industrial ore out of collapsed foundations and forgotten mines.', 'gathering'),
   new SkillDefinition('data_mining', 'Data Mining', 'Skim network traffic for raw data and intel worth selling.', 'gathering'),
   new SkillDefinition('biocultivation', 'Biocultivation', 'Tend vats of living cultures that end up in medkits and industry.', 'gathering'),
-  new SkillDefinition('procurement', 'Procurement', 'Pay underground suppliers a premium for reliable deliveries.', 'gathering'),
+  new SkillDefinition('procurement', 'Procurement', 'Pay underground suppliers for reliable deliveries and use your contacts to negotiate cheaper, longer gear leases.', 'gathering'),
   new SkillDefinition('cybernetics', 'Cybernetics', 'Build and tune the chrome that lives under your skin.', 'production'),
   new SkillDefinition('pharmacology', 'Pharmacology', 'Cook cultures into medkits and combat stims.', 'production'),
   new SkillDefinition('programming', 'Programming', 'Write the breach software your deck runs on.', 'production'),

@@ -17,11 +17,6 @@ interface EquipmentPageProps {
   onRent: (id: string, hours: number) => void
 }
 
-const leaseClock = (ms: number) => {
-  const minutes = Math.max(0, Math.ceil(ms / 60000))
-  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`
-}
-
 export function EquipmentPage({ state, onEquip, onUnequip, onRent }: EquipmentPageProps) {
   const [showLocked, setShowLocked] = useState(false)
   const [slotFilter, setSlotFilter] = useState('all')
@@ -46,7 +41,7 @@ export function EquipmentPage({ state, onEquip, onUnequip, onRent }: EquipmentPa
           const lease = rental.lease(slot)
           return (
             <article className="equipment-slot" key={slot}>
-              <small>{slot.toUpperCase()} SLOT{lease && ` // LEASED ${leaseClock(lease.expiresAt - now)} LEFT`}</small>
+              <small>{slot.toUpperCase()} SLOT{lease && ` // LEASED ${GearRental.formatDuration(lease.expiresAt - now)} LEFT`}</small>
               <h2 className="icon-heading">{itemId && <PixelIcon kind="item" id={itemId} size={48} />}{itemId ? items[itemId].name : 'Empty socket'}</h2>
               <button disabled={!itemId} onClick={() => onUnequip(slot)}>{lease ? 'RETURN TO DESK' : 'MOVE TO LOCKER'}</button>
             </article>
@@ -75,7 +70,7 @@ export function EquipmentPage({ state, onEquip, onUnequip, onRent }: EquipmentPa
         })}
       </div>
       <h2>Gear catalogue</h2>
-      <p className="skill-description">The rental desk leases gear you are cleared to wield but cannot build yet. Fees are steep and paid up front: {GearRental.feeMultiplierPerHour}x the gear's value per hour (minimum {GearRental.minimumFeePerHour} {currency.symbol}). Leased gear never enters your stash, cannot be fenced, does not count toward contracts and goes back to the desk when the lease runs out, even while you are offline.</p>
+      <p className="skill-description">The rental desk leases gear you are cleared to wield but cannot build yet. Base rates are {GearRental.feeMultiplierPerHour}x the gear's value per hour (minimum {GearRental.minimumFeePerHour} {currency.symbol}), paid up front. Your Procurement contacts cut the rate by {rental.discountPercent()}%: 1% per {GearRental.levelsPerDiscountPercent} levels after level 1, up to {GearRental.maximumDiscountPercent}%. The discounted hourly rate rounds up to whole {currency.symbol}. They also add {rental.durationBonusPercent()}% lease time: {GearRental.durationBonusPerMilestone}% at Procurement levels {GearRental.durationMilestones.join(', ')}. Terms are priced by their base hours and extensions cap at {GearRental.maximumLeaseMs / GearRental.hourMs} hours remaining. Leased gear never enters your stash, cannot be fenced, does not count toward contracts and goes back to the desk when the lease runs out, even while you are offline.</p>
       <div className="progression-controls">
         <label className="checkbox-control"><input type="checkbox" checked={showLocked} onChange={(event) => setShowLocked(event.target.checked)} />Show gear the desk will not lease you yet</label>
       </div>
@@ -86,12 +81,12 @@ export function EquipmentPage({ state, onEquip, onUnequip, onRent }: EquipmentPa
           const lease = slotLease?.itemId === item.id ? slotLease : null
           return (
             <GearCard key={item.id} item={item}>
-              <p>Lease: {GearRental.feePerHour(item).toLocaleString()} {currency.symbol} per hour{lease && ` · ${leaseClock(lease.expiresAt - now)} left`}</p>
+              <p>Lease: {rental.fee(item.id, 1).toLocaleString()} {currency.symbol} per base hour{lease && ` · ${GearRental.formatDuration(lease.expiresAt - now)} left`}</p>
               <div className="lease-actions">
                 {GearRental.terms.map((hours) => {
                   const term = rental.check(item.id, hours, now)
                   return <button key={hours} disabled={!term.success} onClick={() => onRent(item.id, hours)}>
-                    {lease ? 'EXTEND' : 'LEASE'} {hours}H · {rental.fee(item.id, hours).toLocaleString()} {currency.symbol}
+                    {lease ? 'EXTEND' : 'LEASE'} {GearRental.formatDuration(rental.durationMs(hours)).toUpperCase()} ({hours}H RATE) · {rental.fee(item.id, hours).toLocaleString()} {currency.symbol}
                   </button>
                 })}
               </div>

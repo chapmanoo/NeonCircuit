@@ -24,6 +24,10 @@ export class GearRental {
   static readonly maximumLeaseMs = 24 * GearRental.hourMs
   static readonly feeMultiplierPerHour = 20
   static readonly minimumFeePerHour = 200
+  static readonly levelsPerDiscountPercent = 2
+  static readonly maximumDiscountPercent = 40
+  static readonly durationMilestones = [20, 40, 60, 80, 99] as const
+  static readonly durationBonusPerMilestone = 5
 
   private readonly state: PlayerState
 
@@ -33,6 +37,27 @@ export class GearRental {
 
   static feePerHour(item: EquipmentItem): number {
     return Math.max(GearRental.minimumFeePerHour, item.baseValue * GearRental.feeMultiplierPerHour)
+  }
+
+  discountPercent(): number {
+    const level = this.state.skills.procurement?.level ?? 1
+    return Math.min(GearRental.maximumDiscountPercent, Math.max(0, Math.floor((level - 1) / GearRental.levelsPerDiscountPercent)))
+  }
+
+  durationBonusPercent(): number {
+    const level = this.state.skills.procurement?.level ?? 1
+    return GearRental.durationMilestones.filter((milestone) => level >= milestone).length * GearRental.durationBonusPerMilestone
+  }
+
+  durationMs(hours: number): number {
+    return hours * GearRental.hourMs * (100 + this.durationBonusPercent()) / 100
+  }
+
+  static formatDuration(ms: number): string {
+    const minutes = Math.max(0, Math.ceil(ms / 60000))
+    const hours = Math.floor(minutes / 60)
+    const remainder = minutes % 60
+    return hours ? `${hours}h${remainder ? ` ${remainder}m` : ''}` : `${remainder}m`
   }
 
   static isLeased(state: PlayerState, slot: EquipmentSlot): boolean {
@@ -50,7 +75,7 @@ export class GearRental {
 
   fee(itemId: string, hours: number): number {
     const item = itemRegistry.get(itemId)
-    return item instanceof EquipmentItem ? GearRental.feePerHour(item) * hours : 0
+    return item instanceof EquipmentItem ? Math.ceil(GearRental.feePerHour(item) * (100 - this.discountPercent()) / 100) * hours : 0
   }
 
   /** True when the desk will lease this item to the operator (wallet and stash space aside). */
@@ -73,7 +98,7 @@ export class GearRental {
     }
     const existing = this.lease(item.slot)
     if (existing?.itemId === item.id) {
-      if (existing.expiresAt - now + hours * GearRental.hourMs > GearRental.maximumLeaseMs) {
+      if (existing.expiresAt - now + this.durationMs(hours) > GearRental.maximumLeaseMs) {
         return { success: false, message: `Leases cap out at ${GearRental.maximumLeaseMs / GearRental.hourMs} hours remaining.` }
       }
     } else {
@@ -88,7 +113,7 @@ export class GearRental {
     if (existing?.itemId !== item.id && !new Inventory(this.state).canExchange([], new Equipment(this.state).returnedItems(item.slot))) {
       return { success: false, message: 'Clear stash space for the gear and loaded rounds coming out of that socket.' }
     }
-    return { success: true, message: `${item.name} is available for ${hours}h at ${fee.toLocaleString()} ${currency.symbol}.` }
+    return { success: true, message: `${item.name} is available for ${GearRental.formatDuration(this.durationMs(hours))} at ${fee.toLocaleString()} ${currency.symbol}.` }
   }
 
   rent(itemId: string, hours: number, now: number): CommandResult {
@@ -96,11 +121,12 @@ export class GearRental {
     if (!check.success) return check
     const item = itemRegistry.get(itemId) as EquipmentItem
     const fee = this.fee(item.id, hours)
+    const duration = this.durationMs(hours)
     const existing = this.lease(item.slot)
     this.state.credits -= fee
     if (existing?.itemId === item.id) {
-      existing.expiresAt += hours * GearRental.hourMs
-      return { success: true, message: `Lease on ${item.name} extended by ${hours}h for ${fee.toLocaleString()} ${currency.symbol}.` }
+      existing.expiresAt += duration
+      return { success: true, message: `Lease on ${item.name} extended by ${GearRental.formatDuration(duration)} for ${fee.toLocaleString()} ${currency.symbol}.` }
     }
     const equipment = new Equipment(this.state)
     if (!new Inventory(this.state).exchange([], equipment.returnedItems(item.slot))) throw new Error('Rental swap changed after validation.')
@@ -108,9 +134,9 @@ export class GearRental {
     this.state.equipment ??= {}
     this.state.equipment[item.slot] = item.id
     this.state.gearLeases ??= {}
-    this.state.gearLeases[item.slot] = { itemId: item.id, expiresAt: now + hours * GearRental.hourMs }
+    this.state.gearLeases[item.slot] = { itemId: item.id, expiresAt: now + duration }
     if (item.slot === 'weapon') new WeaponLoadout(this.state).initialize(item)
-    return { success: true, message: `Leased ${item.name} for ${hours}h at ${fee.toLocaleString()} ${currency.symbol}. It goes back to the desk when the clock runs out.` }
+    return { success: true, message: `Leased ${item.name} for ${GearRental.formatDuration(duration)} at ${fee.toLocaleString()} ${currency.symbol}. It goes back to the desk when the clock runs out.` }
   }
 
   nextExpiry(): number {

@@ -7,6 +7,7 @@ import { createInitialState } from './engine/progression'
 import { skills } from './content/skills'
 import { items } from './content/items'
 import { saveGame } from './engine/persistence'
+import { GearRental } from './domain/GearRental'
 
 vi.mock('./engine/persistence', () => ({
   loadGame: vi.fn(async () => null),
@@ -24,6 +25,30 @@ async function openApp() {
 }
 
 describe('progression interface', () => {
+  it('shows and charges the Procurement-discounted rental rate', async () => {
+    await openApp()
+    act(() => {
+      const state = useGameStore.getState().state
+      state.skills.ballistics.level = 10
+      state.skills.procurement.level = 81
+      state.credits = 1_000_000
+      useGameStore.setState({ state: { ...state } })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+    const state = useGameStore.getState().state
+    const rental = new GearRental(state)
+    const fee = rental.fee('weapon_ballistic_t1', 1)
+    expect(screen.getByText(/Procurement contacts cut the rate by 40%/)).toBeDefined()
+    const heading = screen.getByRole('heading', { name: items.weapon_ballistic_t1.name })
+    const card = heading.closest('article')
+    if (!card) throw new Error('Rental card missing')
+    expect(screen.getByText(/add 20% lease time/)).toBeDefined()
+    expect(within(card).getByText(`Lease: ${fee.toLocaleString()} PLS per base hour`)).toBeDefined()
+    fireEvent.click(within(card).getByRole('button', { name: `LEASE 1H 12M (1H RATE) · ${fee.toLocaleString()} PLS` }))
+    expect(useGameStore.getState().state.credits).toBe(1_000_000 - fee)
+    expect(useGameStore.getState().state.gearLeases?.weapon?.itemId).toBe('weapon_ballistic_t1')
+  })
+
   it('switches and saves the display typeface without changing game progress', async () => {
     await openApp()
     fireEvent.click(screen.getByRole('button', { name: 'settings' }))
