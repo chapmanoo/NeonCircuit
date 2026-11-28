@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { useGameStore } from './app/gameStore'
-import { createInitialState, upgradePlayerState } from './engine/progression'
+import { createInitialState, processElapsed, upgradePlayerState } from './engine/progression'
 import { skills } from './content/skills'
 import { activities } from './content/activities'
 import { items } from './content/items'
@@ -1165,6 +1165,41 @@ describe('progression interface', () => {
     fireEvent.click(within(tracker).getByRole('button', { name: `Stop tracking faction contract ${offer.name}` }))
     expect(screen.queryByRole('complementary', { name: `Tracked faction contract: ${offer.name}` })).toBeNull()
     expect(screen.getByRole('complementary', { name: 'Tracked contract: Dead Drop: Salvage Sweep' })).toBeDefined()
+  })
+
+  it('hides both trackers during offline, release, tutorial and faction guidance overlays', async () => {
+    const state = createInitialState()
+    state.activeActivityId = null
+    state.skills.scavenging.level = 10
+    const network = new FactionNetwork(state)
+    network.refresh(Date.now())
+    const offer = state.factionState!.availableOffers[0]
+    network.accept(offer.offerId, Date.now())
+    network.track(offer.offerId)
+    network.dismissOnboarding()
+    state.trackedContractId = 'salvage_sweep'
+    state.tutorial = { stage: 5, fieldGuideUnlocked: true }
+    vi.mocked(loadGame).mockResolvedValueOnce(state)
+    await openApp()
+    const trackers = () => document.querySelectorAll('.contract-tracker')
+    expect(trackers()).toHaveLength(2)
+    const current = useGameStore.getState().state
+    const offlineSummary = processElapsed(structuredClone(current), 0, () => 1, Date.now())
+    act(() => useGameStore.setState({ offlineSummary }))
+    expect(trackers()).toHaveLength(0)
+    act(() => useGameStore.setState({ offlineSummary: null, state: { ...current, lastSeenVersion: '0.1.1' } }))
+    expect(trackers()).toHaveLength(0)
+    act(() => useGameStore.setState({ state: { ...current, tutorial: { stage: 0, fieldGuideUnlocked: true } } }))
+    expect(trackers()).toHaveLength(0)
+    act(() => useGameStore.setState({ state: {
+      ...current, factionState: { ...current.factionState!, pendingFirstFactionId: 'scrap_syndicate' },
+    } }))
+    expect(trackers()).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Show me' }))
+    expect(trackers()).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'factions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish guidance' }))
+    expect(trackers()).toHaveLength(2)
   })
 
   it('accepts and completes an offer directly when its goods are in the stash', async () => {

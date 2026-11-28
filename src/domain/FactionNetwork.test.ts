@@ -33,6 +33,27 @@ describe('faction network', () => {
     expect(state.factionState!.availableOffers.some((entry) => entry.offerId === offer.offerId)).toBe(false)
   })
 
+  it('gives unlocks, refills and mulligans a full offer window even near a cycle boundary', () => {
+    const now = 6 * hour - 1
+    const state = createInitialState(now)
+    state.skills.scavenging.level = 10
+    const network = new FactionNetwork(state)
+    network.refresh(now)
+    const first = state.factionState!.availableOffers[0]
+    const originalIds = state.factionState!.availableOffers.map((offer) => offer.offerId)
+    expect(first).toMatchObject({ offeredAt: now, expiresAt: now + FactionNetwork.offerDurationMs })
+    expect(network.accept(first.offerId, now).success).toBe(true)
+    const refill = state.factionState!.availableOffers.find((offer) => !originalIds.includes(offer.offerId))!
+    expect(refill).toMatchObject({ offeredAt: now, expiresAt: now + FactionNetwork.offerDurationMs })
+    expect(network.mulligan(refill.offerId, now + 1).success).toBe(true)
+    const replacement = state.factionState!.availableOffers.find((offer) => offer.offeredAt === now + 1)!
+    expect(replacement.expiresAt).toBe(now + 1 + FactionNetwork.offerDurationMs)
+    network.refresh(6 * hour)
+    expect(state.factionState!.availableOffers).toContainEqual(replacement)
+    const restored = upgradePlayerState(structuredClone(state))
+    expect(restored.factionState!.availableOffers.find((offer) => offer.offerId === replacement.offerId)).toEqual(replacement)
+  })
+
   it('accepts once, replaces the offer and permits late submission', () => {
     const state = createInitialState(0)
     state.skills.scavenging.level = 10
@@ -330,6 +351,23 @@ describe('faction network', () => {
     expect(upgradePlayerState(structuredClone(state)).factionState!.trackedOfferId).toBeUndefined()
     state.factionState!.trackedOfferId = 'missing'
     expect(() => upgradePlayerState(structuredClone(state))).toThrow(/tracked faction offer/i)
+  })
+
+  it.each(['availableOffers', 'acceptedContracts'] as const)('rejects empty or malformed requirements in saved %s', (collection) => {
+    const state = createInitialState(hour)
+    state.skills.scavenging.level = 10
+    const network = new FactionNetwork(state)
+    network.refresh(hour)
+    network.accept(state.factionState!.availableOffers[0].offerId, hour)
+    for (const requirements of [[], null, [null], [{ itemId: 'scrap_metal', quantity: 1 }, null]]) {
+      const saved = structuredClone(state)
+      saved.factionState![collection][0].requirements = JSON.parse(JSON.stringify(requirements))
+      expect(() => upgradePlayerState(saved)).toThrow(/invalid faction contract/i)
+    }
+    state.factionState![collection][0].requirements = []
+    const offerId = state.factionState![collection][0].offerId
+    const result = collection === 'availableOffers' ? network.acceptAndComplete(offerId, hour) : network.submit(offerId, hour)
+    expect(result).toMatchObject({ success: false, message: expect.stringContaining('no delivery requirements') })
   })
 
   it('completes an available offer directly, using its saved terms and recording one turn-in', () => {

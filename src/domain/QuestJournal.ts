@@ -188,7 +188,7 @@ export class QuestJournal {
       const skill = this.state.skills[skillId]
       const before = { ...skill }
       progression.addExperience(skillId, amount)
-      let earned = skill.experience - before.experience
+      let earned = skill.experience - before.experience + skill.mastery - before.mastery
       for (let level = before.level; level < skill.level; level++) earned += progression.experienceRequired(level)
       if (summary) {
         summary.experienceGained += earned

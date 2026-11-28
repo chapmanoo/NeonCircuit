@@ -8,6 +8,7 @@ import { WeaponLoadout } from '../domain/WeaponLoadout'
 import { CombatRules } from '../domain/CombatRules'
 import { progressionLevels } from '../content/progressionContent'
 import { SkillProgression } from '../domain/SkillProgression'
+import { FactionNetwork } from '../domain/FactionNetwork'
 
 const activity = (skill: string) => combatActivities.find((entry) => entry.skillId === skill && entry.requiredLevel === 1)!
 const start = (skill = 'close_quarters') => {
@@ -99,6 +100,7 @@ describe('combat', () => {
     online.combat!.healingItemId = 'medicine_t3'
     online.combat!.pharmaceuticalId = 'overclock_t3'
     online.combat!.activePharmaceutical = { itemId: 'overclock_t3', expiresAt: 1777 }
+    new FactionNetwork(online).refresh(0)
     const offline = structuredClone(online)
     const rng = seededRng()
     for (let now = 0; now < 80000;) {

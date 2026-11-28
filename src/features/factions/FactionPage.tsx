@@ -23,10 +23,18 @@ function remainingTime(expiresAt: number, now: number): string {
   return hours ? `${hours}h ${remainder}m` : `${remainder}m`
 }
 
+function totalRequirements(contract: FactionContractRecord): Map<string, number> {
+  const totals = new Map<string, number>()
+  for (const requirement of contract.requirements) {
+    totals.set(requirement.itemId, (totals.get(requirement.itemId) ?? 0) + requirement.quantity)
+  }
+  return totals
+}
+
 function Requirements({ contract }: { contract: FactionContractRecord }) {
   return <ul className="faction-requirements">
-    {contract.requirements.map((requirement) =>
-      <li key={requirement.itemId}>{requirement.quantity.toLocaleString()} {items[requirement.itemId]?.name ?? requirement.itemId}</li>)}
+    {[...totalRequirements(contract)].map(([itemId, quantity]) =>
+      <li key={itemId}>{quantity.toLocaleString()} {items[itemId]?.name ?? itemId}</li>)}
   </ul>
 }
 
@@ -36,6 +44,7 @@ export function FactionTracker({ state, now, onClose }: { state: PlayerState; no
   const contract = factionState.acceptedContracts.find((entry) => entry.offerId === factionState.trackedOfferId)
   if (!contract) return null
   const quota = new FactionNetwork(state).completionQuota(contract.factionId, now)
+  const requirements = totalRequirements(contract)
   return <aside className="contract-tracker" aria-label={`Tracked faction contract: ${contract.name}`}>
     <header>
       <div>
@@ -47,13 +56,13 @@ export function FactionTracker({ state, now, onClose }: { state: PlayerState; no
     <p>ACCEPTED // NO DEADLINE</p>
     {quota.used >= quota.limit && <p>Turn-ins reset in {remainingTime(quota.resetsAt, now)} (UTC).</p>}
     <ul>
-      {contract.requirements.map((requirement) => {
-        const available = state.inventory[requirement.itemId] ?? 0
-        const count = Math.min(available, requirement.quantity)
-        const name = items[requirement.itemId]?.name ?? requirement.itemId
-        return <li key={requirement.itemId} className={count >= requirement.quantity ? 'objective-done' : ''}>
-          <div><strong>{name}</strong><span>{count.toLocaleString()}/{requirement.quantity.toLocaleString()}</span></div>
-          <progress aria-label={`${contract.name}: ${name}`} max={requirement.quantity} value={count} />
+      {[...requirements].map(([itemId, quantity]) => {
+        const available = state.inventory[itemId] ?? 0
+        const count = Math.min(available, quantity)
+        const name = items[itemId]?.name ?? itemId
+        return <li key={itemId} className={count >= quantity ? 'objective-done' : ''}>
+          <div><strong>{name}</strong><span>{count.toLocaleString()}/{quantity.toLocaleString()}</span></div>
+          <progress aria-label={`${contract.name}: ${name}`} max={quantity} value={count} />
         </li>
       })}
     </ul>

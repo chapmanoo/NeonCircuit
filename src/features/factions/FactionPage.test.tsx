@@ -1,14 +1,46 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FactionPage } from './FactionPage'
+import { FactionPage, FactionTracker } from './FactionPage'
 import { FactionNetwork } from '../../domain/FactionNetwork'
 import { createInitialState } from '../../engine/progression'
 import { addItem } from '../../engine/progression'
+import { items } from '../../content/items'
 
 afterEach(cleanup)
 
 describe('FactionPage', () => {
+  it('combines duplicate requirements in the tracker and contract card', () => {
+    const state = createInitialState(1000)
+    state.skills.scavenging.level = 10
+    const network = new FactionNetwork(state)
+    network.refresh(1000)
+    const offer = state.factionState!.availableOffers[0]
+    network.accept(offer.offerId, 1000)
+    network.track(offer.offerId)
+    const contract = state.factionState!.acceptedContracts[0]
+    const requirement = contract.requirements[0]
+    contract.requirements = [{ ...requirement }, { ...requirement }]
+    addItem(state, requirement.itemId, requirement.quantity)
+    const page = () => <>
+      <FactionTracker state={state} now={1000} onClose={vi.fn()} />
+      <FactionPage state={state} now={1000} onAccept={vi.fn()} onAcceptAndComplete={vi.fn()}
+        onSubmit={vi.fn()} onMulligan={vi.fn()} onCancel={vi.fn()} onTrack={vi.fn()} />
+    </>
+    const { rerender } = render(page())
+    const tracker = screen.getByRole('complementary', { name: `Tracked faction contract: ${offer.name}` })
+    const progress = within(tracker).getByRole('progressbar', { name: `${offer.name}: ${items[requirement.itemId].name}` })
+    expect(progress.getAttribute('value')).toBe(String(requirement.quantity))
+    expect(progress.getAttribute('max')).toBe(String(requirement.quantity * 2))
+    expect(progress.closest('li')?.className).not.toContain('objective-done')
+    const card = screen.getByRole('heading', { name: offer.name, level: 3 }).closest('article')!
+    expect(within(card).getByText(`${(requirement.quantity * 2).toLocaleString()} ${items[requirement.itemId].name}`)).toBeDefined()
+    addItem(state, requirement.itemId, requirement.quantity)
+    rerender(page())
+    expect(progress.getAttribute('value')).toBe(String(requirement.quantity * 2))
+    expect(progress.closest('li')?.className).toContain('objective-done')
+  })
+
   it('shows unlocked reputation and available timed offers', () => {
     const state = createInitialState(1000)
     state.skills.scavenging.level = 10

@@ -686,10 +686,10 @@ function App() {
           )}
         </div>
       </main>
-      <div className="contract-tracker-stack">
+      {!store.offlineSummary && !showPatchNotes && !tutorialVisible && !factionOnboardingVisible && <div className="contract-tracker-stack">
         <ContractTracker state={state} onClose={() => store.setTrackedContract(null)} />
         <FactionTracker state={state} now={clock} onClose={() => store.setTrackedFactionOffer(null)} />
-      </div>
+      </div>}
 
       {store.offlineSummary && (
         <div className="offline-modal">

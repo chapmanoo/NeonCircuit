@@ -45,16 +45,20 @@ export class FactionNetwork {
     if (saved.trackedOfferId !== undefined && (typeof saved.trackedOfferId !== 'string' || !saved.trackedOfferId)) {
       throw new Error('Invalid tracked faction offer')
     }
+    const copyRequirements = (contract: FactionContractRecord) => {
+      if (!Array.isArray(contract.requirements) || contract.requirements.some((requirement) =>
+        typeof requirement !== 'object' || requirement === null || Array.isArray(requirement))) {
+        throw new Error('Invalid faction contract requirements')
+      }
+      return contract.requirements.map((requirement) => ({ ...requirement }))
+    }
     return {
       unlockedFactionIds: Array.isArray(saved.unlockedFactionIds) ? [...saved.unlockedFactionIds] : [],
       reputation: saved.reputation && typeof saved.reputation === 'object' ? { ...saved.reputation } : {},
       availableOffers: (Array.isArray(saved.availableOffers) ? saved.availableOffers : []).map((offer) =>
         typeof offer === 'object' && offer !== null ? {
           ...offer,
-          requirements: Array.isArray(offer.requirements)
-            ? offer.requirements.filter((requirement) => typeof requirement === 'object' && requirement !== null)
-              .map((requirement) => ({ ...requirement }))
-            : [],
+          requirements: copyRequirements(offer),
         } : {
           offerId: '', factionId: '', templateId: '', name: '', description: '',
           requirements: [], currencyReward: 0, reputationReward: 0, offeredAt: 0, expiresAt: 0,
@@ -62,10 +66,7 @@ export class FactionNetwork {
       acceptedContracts: (Array.isArray(saved.acceptedContracts) ? saved.acceptedContracts : []).map((contract) =>
         typeof contract === 'object' && contract !== null ? {
           ...contract,
-          requirements: Array.isArray(contract.requirements)
-            ? contract.requirements.filter((requirement) => typeof requirement === 'object' && requirement !== null)
-              .map((requirement) => ({ ...requirement }))
-            : [],
+          requirements: copyRequirements(contract),
         } : {
           offerId: '', factionId: '', templateId: '', name: '', description: '',
           requirements: [], currencyReward: 0, reputationReward: 0, offeredAt: 0,
@@ -217,8 +218,8 @@ export class FactionNetwork {
       requirements: template.requirements.map((requirement) => ({ ...requirement })),
       currencyReward: template.currencyReward,
       reputationReward: template.reputationReward,
-      offeredAt: cycle * FactionNetwork.offerDurationMs,
-      expiresAt: (cycle + 1) * FactionNetwork.offerDurationMs,
+      offeredAt: now,
+      expiresAt: now + FactionNetwork.offerDurationMs,
       acceptedAt: undefined,
     }
   }
@@ -284,6 +285,7 @@ export class FactionNetwork {
   private deliver(contract: FactionContractRecord, now: number, source: 'available' | 'accepted'): CommandResult {
     const record = this.stateRecord()
     if (record.completedOfferIds.includes(contract.offerId)) return { success: false, message: 'That faction contract has already been paid.' }
+    if (!contract.requirements.length) return { success: false, message: 'That faction contract has no delivery requirements.' }
     const quota = this.completionQuota(contract.factionId, now)
     if (quota.used >= quota.limit) {
       return { success: false, message: `${factionRegistry.get(contract.factionId)!.name} has reached its delivery limit. Try again after ${new Date(quota.resetsAt).toISOString()} (UTC).` }
@@ -360,7 +362,7 @@ export class FactionNetwork {
           (!Number.isFinite(contract.acceptedAt) || (contract.acceptedAt ?? 0) < contract.offeredAt)) ||
         !Number.isSafeInteger(contract.currencyReward) || contract.currencyReward < 0 ||
         !Number.isSafeInteger(contract.reputationReward) || contract.reputationReward < 1 ||
-        !contract.requirements.every((requirement) => itemRegistry.has(requirement.itemId) &&
+        !contract.requirements.length || !contract.requirements.every((requirement) => itemRegistry.has(requirement.itemId) &&
           Number.isSafeInteger(requirement.quantity) && requirement.quantity > 0)) {
         errors.push(`Invalid faction contract: ${contract.offerId}`)
       }
