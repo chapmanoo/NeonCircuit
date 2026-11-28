@@ -8,6 +8,7 @@ import { PharmaceuticalItem } from '../../domain/PharmaceuticalItem'
 import { WeaponLoadout } from '../../domain/WeaponLoadout'
 import { skills } from '../../content/skills'
 import { PixelIcon } from '../shared/PixelIcon'
+import { experienceRequired } from '../../engine/progression'
 
 interface CombatPanelProps {
   state: PlayerState
@@ -16,6 +17,27 @@ interface CombatPanelProps {
   onMedicine: (id: string | null) => void
   onThreshold: (percent: number) => void
   onPharmaceutical: (id: string | null) => void
+}
+
+export function CombatSkillProgress({ state, id, hidden }: { state: PlayerState; id?: string; hidden?: boolean }) {
+  return <section id={id} hidden={hidden} className="combat-skill-progress" aria-label="Defence and Vitality progress">
+    <h3>Defence &amp; Vitality</h3>
+    {(['defence', 'vitality'] as const).map((skillId) => {
+      const progress = state.skills[skillId]
+      const atMaximum = progress.level >= skills[skillId].maximumLevel
+      const required = experienceRequired(progress.level)
+      const percent = atMaximum ? 100 : Math.min(100, progress.experience / required * 100)
+      return <div className="running-skill-progress" key={skillId}>
+        <div className="section-heading"><strong>{skills[skillId].name} · Level {progress.level}/{skills[skillId].maximumLevel}</strong></div>
+        <div className="progress-track" role="progressbar" aria-label={`${skills[skillId].name} level progress`}
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}>
+          <div style={{ width: `${percent}%` }} />
+        </div>
+        <p>{atMaximum ? 'MAX LEVEL' : `${progress.experience.toLocaleString()} / ${required.toLocaleString()} XP`}
+          {' · '}{(state.combat?.experienceBySkill?.[skillId] ?? 0).toLocaleString()} combat XP earned</p>
+      </div>
+    })}
+  </section>
 }
 
 export function CombatPanel({ state, activity, onRest, onMedicine, onThreshold, onPharmaceutical }: CombatPanelProps) {
@@ -34,6 +56,7 @@ export function CombatPanel({ state, activity, onRest, onMedicine, onThreshold, 
     <section className="combat-panel" aria-label="Combat preparation">
       <div className="section-heading"><h2>Combat readiness</h2><strong className="combat-health">HEALTH {health}/{maximum}</strong></div>
       {enemy && <p>{enemy.name}: {Math.max(0, state.combat?.enemyHealth ?? 0)}/{enemy.statistics.maximumHealth} HP</p>}
+      <CombatSkillProgress state={state} />
       <div className="progression-controls">
         <label>Auto-patch supply
           <select aria-label="Automatic healing supply" value={state.combat?.healingItemId ?? ''}

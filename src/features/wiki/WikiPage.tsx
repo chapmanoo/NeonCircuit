@@ -19,8 +19,10 @@ import { Inventory } from '../../domain/Inventory'
 import { InventoryExpansion } from '../../domain/InventoryExpansion'
 import { installationRegistry } from '../../content/installations'
 import { InstallationBays, formatDuration } from '../../domain/InstallationBays'
+import { patchNotes } from '../../content/patchNotes'
+import { PatchNotes } from '../shared/PatchNotes'
 
-type WikiCategory = 'activities' | 'items' | 'skills' | 'mechanics'
+type WikiCategory = 'activities' | 'items' | 'skills' | 'mechanics' | 'patch-notes'
 
 interface WikiPageProps {
   playerSkills: Record<string, SkillState>
@@ -33,7 +35,7 @@ interface WikiPageProps {
   onOpenSkill?: (id: string) => void
 }
 
-const mechanicTopics = ['Idle Progression', 'Experience & Levels', 'Inventory', 'Mastery', 'Offline Progress',
+const mechanicTopics = ['Idle Progression', 'Experience & Levels', 'Inventory', 'Muscle Memory', 'Offline Progress',
   'Pulsecoin & Crypto-mining', 'Crafting', 'Equipment', 'Combat', 'Progression Loop', 'Automation', 'Fixer Contracts']
 const indexedActivities = Object.values(activities).filter((activity) => !(activity instanceof CombatActivityDefinition) || activity.isEncounter)
 
@@ -57,9 +59,13 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
   const skillEntries = useMemo(
     () => Object.values(skills).filter((skill) =>
       `${skill.name} ${skill.description} ${skill.category}`.toLowerCase().includes(search.toLowerCase()),
-    ),
+    ).sort((left, right) => left.category.localeCompare(right.category) || left.name.localeCompare(right.name)),
     [search],
   )
+  const skillCategories = [...new Set(skillEntries.map((skill) => skill.category))]
+  const patchEntries = patchNotes.filter((note) =>
+    `${note.version} ${note.title} ${note.changes.join(' ')}`.toLowerCase().includes(search.toLowerCase()))
+  const selectedPatch = patchNotes.find((note) => note.version === selectedId)
 
   const selectedActivity = selectedId ? activities[selectedId] : undefined
   const selectedItem = selectedId ? items[selectedId] : undefined
@@ -76,6 +82,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
     if (nextCategory === 'activities') setSelectedId('abandoned_alleyways')
     if (nextCategory === 'items') setSelectedId('scrap_metal')
     if (nextCategory === 'skills') setSelectedId('scavenging')
+    if (nextCategory === 'patch-notes') setSelectedId(patchNotes[0]?.version ?? '')
   }
 
   const installationSources = selectedItem ? installationRegistry.all().filter((entry) => entry.outputs.some((drop) => drop.itemId === selectedItem.id)) : []
@@ -101,7 +108,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
       <div className="wiki-heading">
         <div>
           <small>NEON//CIRCUIT DATABASE</small>
-          <h1>Operator Wiki</h1>
+          <h1>Operator Field Guide</h1>
         </div>
         <div className="wiki-version">LOCAL INDEX // V1.0</div>
       </div>
@@ -109,7 +116,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
       <div className="wiki-search">
         <span aria-hidden="true">⌕</span>
         <input
-          aria-label="Search wiki"
+          aria-label="Search Field Guide"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search activities, items, skills..."
@@ -121,10 +128,11 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
         <aside className="wiki-sidebar">
           <h2>Database</h2>
           {([
+            ['mechanics', 'Mechanics', mechanicTopics.length],
+            ['skills', 'Skills', Object.keys(skills).length],
             ['activities', 'Activities', indexedActivities.length],
             ['items', 'Items', Object.keys(items).length],
-            ['skills', 'Skills', Object.keys(skills).length],
-            ['mechanics', 'Mechanics', mechanicTopics.length],
+            ['patch-notes', 'Patch Notes', patchNotes.length],
           ] as const).map(([id, label, count]) => (
             <button
               className={category === id ? 'wiki-nav active' : 'wiki-nav'}
@@ -180,19 +188,24 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
           {category === 'skills' && (
             <>
               <div className="wiki-list-heading"><span>SKILL INDEX</span><b>{skillEntries.length} RESULTS</b></div>
-              {skillEntries.map((skill) => (
-                <button
-                  className={selectedId === skill.id && category === 'skills' ? 'wiki-entry selected' : 'wiki-entry'}
-                  key={skill.id}
-                  onClick={() => setSelectedId(skill.id)}
-                >
-                  <PixelIcon kind="skill" id={skill.id} />
-                  <span className="wiki-entry-copy">
-                    <strong>{skill.name}</strong>
-                    <small>{skill.category} · Maximum level {skill.maximumLevel}</small>
-                  </span>
-                  <span className="unlock open">ACTIVE</span>
-                </button>
+              {skillCategories.map((skillCategory) => (
+                <section className="wiki-skill-group" key={skillCategory} aria-label={`${skillCategory} skills`}>
+                  <h3>{skillCategory}</h3>
+                  {skillEntries.filter((skill) => skill.category === skillCategory).map((skill) => (
+                    <button
+                      className={selectedId === skill.id && category === 'skills' ? 'wiki-entry selected' : 'wiki-entry'}
+                      key={skill.id}
+                      onClick={() => setSelectedId(skill.id)}
+                    >
+                      <PixelIcon kind="skill" id={skill.id} />
+                      <span className="wiki-entry-copy">
+                        <strong>{skill.name}</strong>
+                        <small>{skill.category} · Maximum level {skill.maximumLevel}</small>
+                      </span>
+                      <span className="unlock open">ACTIVE</span>
+                    </button>
+                  ))}
+                </section>
               ))}
             </>
           )}
@@ -208,9 +221,28 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
               ))}
             </>
           )}
+          {category === 'patch-notes' && (
+            <>
+              <div className="wiki-list-heading"><span>RELEASE HISTORY</span><b>{patchEntries.length} RESULTS</b></div>
+              {patchEntries.map((note) => (
+                <button className={selectedId === note.version ? 'wiki-entry selected' : 'wiki-entry'} key={note.version}
+                  onClick={() => setSelectedId(note.version)}>
+                  <span className="wiki-entry-mark">P</span>
+                  <span className="wiki-entry-copy"><strong>Version {note.version}</strong><small>{note.title}</small></span>
+                </button>
+              ))}
+            </>
+          )}
         </div>
 
         <article className="wiki-article">
+          {category === 'patch-notes' && selectedPatch && (
+            <>
+              <div className="wiki-breadcrumb">Patch Notes / {selectedPatch.version}</div>
+              <header className="wiki-article-header"><div><small>RELEASE HISTORY</small><h2>Patch Notes</h2></div></header>
+              <PatchNotes notes={[selectedPatch]} />
+            </>
+          )}
           {category === 'activities' && selectedActivity && (
             <>
               <div className="wiki-breadcrumb">Activities / {skills[selectedActivity.skillId]?.name ?? 'Unknown'} / {selectedActivity.name}</div>
@@ -228,9 +260,9 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
               <dl className="wiki-infobox">
                 <div><dt>Skill</dt><dd>{selectedActivity instanceof CombatActivityDefinition ? 'Equipped weapon, Defence and Vitality' : skills[selectedActivity.skillId]?.name}</dd></div>
                 <div><dt>Required level</dt><dd>{selectedActivity.requiredLevel}</dd></div>
-                <div><dt>{skills[selectedActivity.skillId].category === 'combat' ? 'Attack interval' : 'Base action time'}</dt><dd>{selectedActivity instanceof CombatActivityDefinition ? 'Determined by equipped weapon and mastery' : `${(selectedActivity.durationMs / 1000).toFixed(1)} seconds`}</dd></div>
+                <div><dt>{skills[selectedActivity.skillId].category === 'combat' ? 'Attack interval' : 'Base action time'}</dt><dd>{selectedActivity instanceof CombatActivityDefinition ? 'Determined by equipped weapon and muscle memory' : `${(selectedActivity.durationMs / 1000).toFixed(1)} seconds`}</dd></div>
                 <div><dt>Experience</dt><dd>{selectedActivity instanceof CombatActivityDefinition ? 'Based on actual damage and defensive outcomes' : `${selectedActivity.experience} XP`}</dd></div>
-                <div><dt>Mastery XP</dt><dd>{selectedActivity.masteryExperience}</dd></div>
+                <div><dt>Muscle Memory XP</dt><dd>{selectedActivity.masteryExperience}</dd></div>
                 {!(selectedActivity instanceof CombatActivityDefinition) && <div><dt>Base actions/hour</dt><dd>{Math.floor(3600000 / selectedActivity.durationMs)}</dd></div>}
                 {skills[selectedActivity.skillId].category !== 'combat' && <div><dt>Base XP/hour</dt><dd>{Math.floor((3600000 / selectedActivity.durationMs) * selectedActivity.experience).toLocaleString()}</dd></div>}
                 {selectedActivity.currencyReward > 0 && (
@@ -259,7 +291,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
                   <h3>Recipe requirements</h3>
                   <ActivityResources activity={selectedActivity} inventory={inventory} balance={balance}
                     onItemClick={(id) => { setCategory('items'); setSelectedId(id) }} />
-                  <p>Non-combat inputs and currency are spent on completed actions. Combat spends weapon supplies per attack; loot and mastery require victory but damage XP is immediate. Depleted resources switch you to your highest available Crypto-mining blockchain. Missing equipment or output space stops without switching.</p>
+                  <p>Non-combat inputs and currency are spent on completed actions. Combat spends weapon supplies per attack; loot and muscle memory require victory but damage XP is immediate. Depleted resources switch you to your highest available Crypto-mining blockchain. Missing equipment or output space stops without switching.</p>
                 </>
               )}
 
@@ -279,10 +311,10 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
 
               {selectedActivity.masteryBonuses.length > 0 && (
                 <>
-                  <h3>Cross-skill mastery bonuses</h3>
-                  <p>{activityMastery[selectedActivity.id] ?? 0} mastery XP earned on this blockchain.</p>
+                  <h3>Cross-skill muscle memory bonuses</h3>
+                  <p>{activityMastery[selectedActivity.id] ?? 0} muscle memory XP earned on this blockchain.</p>
                   {selectedActivity.masteryBonuses.map((bonus, index) => (
-                    <p key={index}>At {bonus.requiredExperience} mastery XP: {bonus.durationReductionPercent}% shorter actions in other{' '}
+                    <p key={index}>At {bonus.requiredExperience} muscle memory XP: {bonus.durationReductionPercent}% shorter actions in other{' '}
                       {bonus.targetCategories.join(', ')} skills. This is permanent and does not speed up Crypto-mining itself.</p>
                   ))}
                 </>
@@ -330,7 +362,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
                   <ul>{selectedItem.modifiers.map((modifier) => <li key={modifier.skillId}>{modifier.durationReductionPercent}% shorter {skills[modifier.skillId].name} actions</li>)}</ul>
                   <ul>{Object.entries(selectedItem.combatStats).map(([stat, value]) => <li key={stat}>{stat.replace(/([A-Z])/g, ' $1')}: {stat === 'accuracy' || stat === 'evasion' ? `${Math.round(value * 100)}%` : value}</li>)}</ul>
                   {selectedItem.weapon && <p>Style: {selectedItem.weapon.style}.
-                    {' '}Attack interval: {(selectedItem.weapon.attackIntervalMs ?? 2500) / 1000}s before mastery.
+                    {' '}Attack interval: {(selectedItem.weapon.attackIntervalMs ?? 2500) / 1000}s before muscle memory.
                     {' '}Flat armour penetration: {selectedItem.weapon.armourPenetrationPercent ?? 0}%.
                     {selectedItem.weapon.ammunitionItemId && <> Magazine: {selectedItem.weapon.magazineCapacity}. Uses <button className="wiki-link"
                       onClick={() => setSelectedId(selectedItem.weapon!.ammunitionItemId!)}>{items[selectedItem.weapon.ammunitionItemId].name}</button>;
@@ -430,8 +462,8 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
               <p>The XP required for each level is <code>20 × level × (1 + level × 0.08)</code>. The maximum skill level is 99.</p>
               <h3>Inventory</h3>
               <p>Inventory is measured in slots. Each different item takes one slot, and a slot holds a stack of up to {Inventory.stackLimit.toLocaleString()} units; gaining more of an item past that starts a new stack in another slot. You start with {InventoryExpansion.startingSlots} slots and can buy {InventoryExpansion.slotsPerPurchase} more at a time from Inventory with Pulsecoin, up to {InventoryExpansion.maximumSlots} slots. Each purchase costs more than the last. Gains of a new item stop when every slot is used, but existing stacks that are not full keep growing. Crypto-mining needs no inventory space. Search and category filters help you manage your materials. Select any stack to sell that item in bulk: use the 25%, 50%, 75%, All but 1 and All buttons, the slider or the amount box. A sale draws from all of the item's stacks and can never exceed what you own.</p>
-              <h3>Mastery</h3>
-              <p>Completed actions award activity mastery XP (combat awards it on victories). Non-mining activities become 2% faster per 300 mastery XP, up to 10% at 1,500 XP. Blockchain bonuses apply to other non-combat skills, not Crypto-mining itself. All duration reductions add together but are capped at 50%. Existing skill-wide mastery is preserved, not redistributed.</p>
+              <h3>Muscle Memory</h3>
+              <p>Completed actions award activity muscle memory XP (combat awards it on victories). Non-mining activities become 2% faster per 300 muscle memory XP, up to 10% at 1,500 XP. Blockchain bonuses apply to other non-combat skills, not Crypto-mining itself. All duration reductions add together but are capped at 50%. Existing skill-wide muscle memory is preserved, not redistributed.</p>
               <h3>Offline Progress</h3>
               <p>Elapsed wall-clock time is capped at 24 hours and processed through the same simulation used while the browser is active.</p>
               <h3>Pulsecoin & Crypto-mining</h3>
@@ -439,7 +471,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
               <p>Crypto-mining is a recovery option, not the fastest income route: Relay Chain (level 1) pays 120 PLS/hour, Lattice Chain (level 10) about 133 PLS/hour, and Prism Chain (level 25) 150 PLS/hour. Each pays 1 PLS per block. No currency, equipment or materials are required, and a full inventory does not prevent mining.</p>
               <h3>Crafting</h3>
               <p>Scavenging supplies scrap. Refining makes alloy ingots and recovers copper wire. Electronics turns these into circuits, processors and control modules. Fabrication makes useful equipment from those components. Every production activity lists its inputs, outputs, skill level and currency cost. Partial actions consume nothing; completed actions exchange inputs for outputs atomically. Resource shortages automatically switch you to the highest Crypto-mining tier you can currently complete. Remaining offline time continues mining within the same 24-hour cap. Restock and manually restart the original recipe; manual stops, full storage and missing equipment leave you idle.</p>
-              <p>For a running non-combat activity with material or currency costs, the supply clock estimates how long current stock will last at the current action speed. It accounts for partial progress and guaranteed returns, but mastery changes, rare drops, contract rewards, full storage and expiring gear can change the result or interrupt the activity sooner. Combat consumption depends on the fight and cannot be reliably timed this way.</p>
+              <p>For a running non-combat activity with material or currency costs, the supply clock estimates how long current stock will last at the current action speed. It accounts for partial progress and guaranteed returns, but muscle memory changes, rare drops, contract rewards, full storage and expiring gear can change the result or interrupt the activity sooner. Combat consumption depends on the fight and cannot be reliably timed this way.</p>
               <h3>Equipment</h3>
               <p>Equip tools, weapons, armour, cyberdecks, drones and implants through Inventory or Equipment. Each slot holds one item; swapping returns the old one to storage. Only equipped copies grant bonuses. Weapons improve attacks, armour mitigates damage, implants improve health or training, and decks and drones unlock digital work and businesses. Skills and recipe cards show supporting requirements.</p>
               <h3>Gear rental</h3>
@@ -458,14 +490,14 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
                 Predictions average all rolls and critical outcomes, so heavy armour and fast attacks are reflected in expected DPS.</p>
               <p>Select enemies in Combat. Melee damage trains Close Quarters, gun damage trains Ballistics, and tech damage trains Tech Warfare.
                 Actual damage earns immediate XP; overkill is capped to remaining enemy health. Evasion and mitigation earn Defence XP; battle damage earns Vitality XP.
-                Loot and mastery require victory. Higher enemies have style resistances and armour piercing, rewarding appropriate loadouts.</p>
+                Loot and muscle memory require victory. Higher enemies have style resistances and armour piercing, rewarding appropriate loadouts.</p>
               <p>Configure healing from 1-95% health and select a timed pharmaceutical. Higher tiers provide stronger boosts.
                 Doses renew on expiry while fighting, never stack, and expire during other activities and offline time. Empty pharmaceutical stock does not stop combat.
                 Magazines automatically reload identical inventory ammunition or energy; charged weapons use only usable identical replacement copies.
                 Healing depletion when needed or exhausted weapon supplies trigger Crypto-mining. Defeat, full storage and missing gear stop without mining.
                 Stop and rest for free to restore full health, at most once every {CombatSimulation.restCooldownMs / 60000} minutes of real time (resting is unavailable at full health, so it never wastes the cooldown). Between rests, medkits are the only way to heal. Predictions show risks, not a survival guarantee.</p>
               <h3>Progression Loop</h3>
-              <p>All 22 active skills have activities through level 99. Gather salvage, ores, data and cultures; refine them into alloys, circuits, software and medicine; build equipment and implants; then tackle stronger enemies, networks and contracts. Procurement exchanges currency for supplies at a premium (double resale value plus a handling fee), so buying, crafting and selling never loops into profit. Streetwise monetises intelligence, and Operations uses drones to run businesses in the single primary activity slot. Level-99 activities remain useful for endgame gear and mastery.</p>
+              <p>All 22 active skills have activities through level 99. Gather salvage, ores, data and cultures; refine them into alloys, circuits, software and medicine; build equipment and implants; then tackle stronger enemies, networks and contracts. Procurement exchanges currency for supplies at a premium (double resale value plus a handling fee), so buying, crafting and selling never loops into profit. Streetwise monetises intelligence, and Operations uses drones to run businesses in the single primary activity slot. Level-99 activities remain useful for endgame gear and muscle memory.</p>
               <h3>Automation</h3>
               <p>Automation is a passive skill, like farming in other idle games. Build grow-vats, server racks and ore leach rigs into installation bays. You start with {InstallationBays.bayUnlockLevels.filter((level) => level === 1).length} bays and unlock more at Automation levels {InstallationBays.bayUnlockLevels.filter((level) => level > 1).join(', ')}.
                 Building costs materials and {currency.symbol} once; every cycle then needs upkeep (feedstock plus {currency.symbol}) before it starts.
@@ -476,7 +508,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
                 Leads open the relevant activity or setup screen without starting or stopping a job. Contracts do not gate content.
                 Milestones retain credit after materials are spent, and the preflight checklist requires a simultaneously prepared loadout.
                 Completion automatically pays one-time PLS and related-skill XP, including offline; combat reward XP follows your equipped weapon.
-                Payouts grant no mastery and respect skill caps. Archived preparation is historical: always check current health, medicine and weapon supplies before fighting.</p>
+                Payouts grant no muscle memory and respect skill caps. Archived preparation is historical: always check current health, medicine and weapon supplies before fighting.</p>
             </>
           )}
         </article>

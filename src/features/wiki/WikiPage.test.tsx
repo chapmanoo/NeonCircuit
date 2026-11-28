@@ -8,7 +8,7 @@ import { skillRegistry } from '../../content/skills'
 
 afterEach(cleanup)
 
-describe('Crypto-mining wiki', () => {
+describe('Operator Field Guide', () => {
   it('shows decorative pixel art in every index and article without changing navigation labels', () => {
     const state = createInitialState(0)
     const onOpen = vi.fn()
@@ -38,7 +38,7 @@ describe('Crypto-mining wiki', () => {
     const article = screen.getByRole('article')
     expect(within(article).getByText('1 PLS')).toBeDefined()
     expect(within(article).getByText('120 PLS')).toBeDefined()
-    expect(within(article).getByText('300 mastery XP earned on this blockchain.')).toBeDefined()
+    expect(within(article).getByText('300 muscle memory XP earned on this blockchain.')).toBeDefined()
     expect(within(article).getByText(/No input cost or inventory space required/)).toBeDefined()
   })
 
@@ -58,5 +58,37 @@ describe('Crypto-mining wiki', () => {
     article = screen.getByRole('article')
     expect(within(article).getByRole('heading', { name: 'Equipment effects' })).toBeDefined()
     expect(within(article).getByText('10% shorter Scavenging actions')).toBeDefined()
+  })
+
+  it('orders categories and groups alphabetized skills in the index', () => {
+    const state = createInitialState(0)
+    const { container } = render(<WikiPage playerSkills={state.skills} inventory={{}} activityMastery={{}} onOpenActivity={vi.fn()} />)
+    const navigation = [...container.querySelectorAll('.wiki-nav span')].map((label) => label.textContent)
+    expect(navigation).toEqual(['Mechanics', 'Skills', 'Activities', 'Items', 'Patch Notes'])
+    fireEvent.click(screen.getByRole('button', { name: /^Skills/ }))
+    const combatSkills = screen.getByRole('region', { name: 'combat skills' })
+    const names = within(combatSkills).getAllByRole('button').map((button) => button.querySelector('strong')?.textContent)
+    expect(names).toEqual([...names].sort((left, right) => (left ?? '').localeCompare(right ?? '')))
+  })
+
+  it('makes release history searchable and displays the same player-facing notes', () => {
+    const state = createInitialState(0)
+    render(<WikiPage playerSkills={state.skills} inventory={{}} activityMastery={{}} onOpenActivity={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Patch Notes/ }))
+    expect(within(screen.getByRole('article')).getByRole('heading', { name: /Version 0\.0\.2/ })).toBeDefined()
+    expect(within(screen.getByRole('article')).getByText(/guidance drone/)).toBeDefined()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search Field Guide' }), { target: { value: 'combat health' } })
+    expect(screen.getByRole('button', { name: /Version 0\.0\.2/ })).toBeDefined()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search Field Guide' }), { target: { value: 'not-a-release' } })
+    expect(screen.queryByRole('button', { name: /Version 0\.0\.2/ })).toBeNull()
+  })
+
+  it('uses muscle memory consistently in the mechanics and activity descriptions', () => {
+    const state = createInitialState(0)
+    render(<WikiPage playerSkills={state.skills} inventory={{}} activityMastery={{}} onOpenActivity={vi.fn()} />)
+    expect(screen.getByRole('article').textContent).not.toMatch(/\bmastery\b/i)
+    fireEvent.click(screen.getByRole('button', { name: /^Mechanics/ }))
+    expect(screen.getByRole('button', { name: /Muscle Memory/ })).toBeDefined()
+    expect(screen.getByRole('article').textContent).not.toMatch(/\bmastery\b/i)
   })
 })

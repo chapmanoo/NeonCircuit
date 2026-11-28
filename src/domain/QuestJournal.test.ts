@@ -85,6 +85,21 @@ describe('fixer contracts', () => {
     expect(new QuestJournal(state).progress('combat_ready', 'ready')).toBe(1)
   })
 
+  it('offers optional ballistic and tech fabrication contracts after the melee loadout', () => {
+    const state = prepare()
+    const journal = new QuestJournal(state)
+    expect(journal.status(questRegistry.get('ballistic_blueprint')!)).toBe('available')
+    expect(journal.status(questRegistry.get('tech_blueprint')!)).toBe('available')
+
+    state.inventory.alloy_t0 = 3
+    state.inventory.circuit_t0 = 5
+    run(state, 'fabricate_ballistic_t0', 1)
+    run(state, 'fabricate_tech_t0', 1)
+
+    expect(state.questProgress!.completedIds).toContain('ballistic_blueprint')
+    expect(state.questProgress!.completedIds).toContain('tech_blueprint')
+  })
+
   it('credits legacy action history and preserves isolated save round trips and reset defaults', () => {
     const state = prepare()
     const saved = JSON.parse(JSON.stringify(state)) as PlayerState

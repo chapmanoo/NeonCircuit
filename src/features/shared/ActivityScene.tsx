@@ -13,6 +13,7 @@ import type { PlayerState } from '../../engine/types'
 import { PixelAnimationView } from './PixelAnimationView'
 import { PixelIcon } from './PixelIcon'
 import { PixelSkylineView } from './PixelSkylineView'
+import { HealthBar } from './HealthBar'
 
 const combatSimulation = new CombatSimulation()
 const stageSkylines = Object.fromEntries(sceneSettings.map((setting, index) => [setting,
@@ -54,6 +55,7 @@ export function ActivityScene({ activity, state }: ActivitySceneProps) {
   const scene = sceneDirector.resolve(activity, state)
   const encounter = activity instanceof CombatActivityDefinition ? activity : null
   const enemy = encounter ? enemyRegistry.get(encounter.enemyId) : undefined
+  const noHealing = !combatSimulation.hasReadiedHealing(state)
   const health = state.combat?.health ?? 0
   const enemyHealth = state.combat?.enemyHealth ?? 0
   const key = activity?.id ?? null
@@ -79,7 +81,12 @@ export function ActivityScene({ activity, state }: ActivitySceneProps) {
     <PixelSkylineView skyline={stageSkylines[scene.setting]} className="scene-skyline" />
     <div className="scene-ground" />
     {encounter && enemy && <div className="scene-meters">
-      <Meter label="YOU" value={health} maximum={combatSimulation.maximumHealth(state)} tone="operator" />
+      <div className="scene-meter operator">
+        <span>YOU</span>
+        <HealthBar state={state} warn={noHealing} />
+        <small>{Math.ceil(health)}/{combatSimulation.maximumHealth(state)}</small>
+        {noHealing && <small className="scene-health-warning">NO PATCHES READY</small>}
+      </div>
       <Meter label={enemy.name.toUpperCase()} value={enemyHealth} maximum={enemy.statistics.maximumHealth} tone="enemy" />
     </div>}
     <div className="scene-actor">

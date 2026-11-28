@@ -19,7 +19,7 @@ export class ActivityModifiers {
     const sources: DurationModifierSource[] = []
     if (activity.skillId !== 'crypto_mining') {
       const percent = Math.min(10, Math.floor((state.activityMastery?.[activity.id] ?? 0) / 300) * 2)
-      if (percent > 0) sources.push({ activityId: activity.id, name: `${activity.name} mastery`, percent })
+      if (percent > 0) sources.push({ activityId: activity.id, name: `${activity.name} muscle memory`, percent })
     }
     for (const source of activityRegistry.all()) {
       if (source.skillId === activity.skillId) continue

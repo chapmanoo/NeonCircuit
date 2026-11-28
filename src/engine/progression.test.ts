@@ -13,6 +13,7 @@ import { skillRegistry } from '../content/skills'
 import { SkillDefinition } from '../domain/Skill'
 import { itemRegistry } from '../content/items'
 import { EquipmentItem } from '../domain/EquipmentItem'
+import { compareVersions, currentVersion, notesSince } from '../content/patchNotes'
 
 describe('progression engine', () => {
   it('creates a playable initial state', () => {
@@ -22,14 +23,39 @@ describe('progression engine', () => {
     expect(state.activeActivityId).toBe('abandoned_alleyways')
   })
 
+  it('preserves release acknowledgement and recognizes legacy saves', () => {
+    const state = createInitialState(0)
+    expect(state.lastSeenVersion).toBe(currentVersion)
+    delete state.lastSeenVersion
+    const restored = upgradePlayerState(state)
+    expect(restored.lastSeenVersion).toBe('0.0.1')
+    expect(state.lastSeenVersion).toBeUndefined()
+    expect(upgradePlayerState(restored).lastSeenVersion).toBe('0.0.1')
+    expect(notesSince(restored.lastSeenVersion!).map((note) => note.version)).toEqual(['0.0.2'])
+    expect(notesSince(currentVersion)).toEqual([])
+    expect(compareVersions('0.0.10', '0.0.2')).toBeGreaterThan(0)
+    expect(() => upgradePlayerState({ ...state, lastSeenVersion: '0.0.10' })).toThrow('Unsupported saved game version')
+    expect(() => upgradePlayerState({ ...state, lastSeenVersion: 'bad' })).toThrow('Invalid saved game version')
+  })
+
   it('restores display preferences and upgrades saves without them', () => {
     const state = createInitialState(0)
     state.fontStyle = 'classic'
-    expect(upgradePlayerState(state).fontStyle).toBe('classic')
+    state.colorScheme = 'ember'
+    state.textSize = 'large'
+    state.panelSize = 'small'
+    expect(upgradePlayerState(state)).toMatchObject({ fontStyle: 'classic', colorScheme: 'ember', textSize: 'large', panelSize: 'small' })
     delete state.fontStyle
-    expect(upgradePlayerState(state).fontStyle).toBe('circuit')
+    delete state.colorScheme
+    delete state.textSize
+    delete state.panelSize
+    expect(upgradePlayerState(state)).toMatchObject({ fontStyle: 'circuit', colorScheme: 'neon', textSize: 'medium', panelSize: 'medium' })
     const invalidSave = JSON.parse(JSON.stringify({ ...state, fontStyle: 'invalid' })) as typeof state
     expect(() => upgradePlayerState(invalidSave)).toThrow('Invalid saved font style')
+    for (const [key, message] of [['colorScheme', 'colour scheme'], ['textSize', 'text size'], ['panelSize', 'panel size']]) {
+      const invalid = JSON.parse(JSON.stringify({ ...state, [key]: 'invalid' })) as typeof state
+      expect(() => upgradePlayerState(invalid)).toThrow(`Invalid saved ${message}`)
+    }
   })
 
   describe('Crypto-mining and cross-skill mastery', () => {

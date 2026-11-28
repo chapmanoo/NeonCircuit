@@ -29,7 +29,7 @@ export function SkillProgressionPanel({ state, skillId }: SkillProgressionPanelP
       {nextLevel && <p><strong>Next node opens at level {nextLevel}:</strong> {next.slice(0, 3).map((activity) => activity.name).join(', ')}
         {next.length > 3 && ` and ${next.length - 3} more`}</p>}
       <p className="skill-description">Scrounge raw goods, work them into upgrades, then slot in the new chrome.
-        {' '}Muscle memory on a gig cuts its action time by 2% per 300 mastery XP, up to 10% (Crypto-mining excluded).</p>
+        {' '}Muscle memory on a gig cuts its action time by 2% per 300 muscle memory XP, up to 10% (Crypto-mining excluded).</p>
     </section>
   )
 }

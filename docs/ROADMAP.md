@@ -30,14 +30,29 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 
 - Hacking, cyberdecks, cyberware and research
 
-## Player Feedback
+## Player Feedback — Implemented
 
-- Tutorial drone for guiding new player onboarding, and navigation for first quest and gig
-- Reoder the wiki Mechanics - Skills - Activities - Items
-- Group skills by category in the wiki and to make it easier to navigate order alphabetically
-- don't call it a wiki, a wiki is a specific thing, it's not a synonym for guide or FAQ; try to find an alternative that works for the games themes "it's jarring that the wiki button doesn't take you to a wiki"
-- add quests to cover fabrication of balistic weapons and tech weapons after creating the melee weapon
-- make the header bar (with current gig) static on all pages so it is visible at all times, when player is in combat this should enable the player to monitor their health status while viewing pages outside of skills and overview
-- add current skill level/exp bar to the running gig pane, so you don't have to be on the page for whatever skill you're currently levelling to see when you level up/how long until you do
+- Added a tutorial drone that links new players to their first quest and gig.
+- Reordered the Operator Field Guide to Mechanics, Skills, Activities and Items; skills are grouped by category and alphabetized.
+- Renamed the in-game reference from Wiki to Field Guide.
+- Added optional ballistic and tech weapon fabrication contracts after the melee loadout contract.
+- Kept the current gig in a sticky header across pages and show operator health there during combat.
+- Added the running skill's level and XP progress to the gig pane and the desktop header.
+- Animated combat health in the scene and header, with health-based colour, fading health changes and an out-of-patches warning.
+- Added high-contrast and warm-dark colour schemes plus independently adjustable text and panel sizes in settings.
+- Standardized player-facing references to muscle memory, including the Field Guide.
+- Added Defence and Vitality levels, progress bars and recorded combat XP to combat readiness and the expandable desktop combat tracker.
 
+## Player Feedback Round 2
 
+- player suggested collectable pets; a menagerie of critters that provide passive buffs as long as they're fed - possible skill to maintaining them; aquasition can be through accomplishments/achievements/extremely rare finds - allow one pet to be present next to the player in the animated overview picutre, this active pet is "free" to maintain and provides double it's effect while it is active. Some pets can be purchased as a one time purchase at certain levels of procurement skill
+
+## Develop wants — Implemented
+
+- Added grouped, alphabetized skill shortcuts to the sidebar navigation.
+- Added release notes for returning players and a searchable patch history in the Field Guide.
+
+## Developer wants
+
+- visual novel style introduction with chat windows and highlighted buttons for navigating the first few tutorial mission and introducing characters to the player; the first NPC will be a service drone who leads the players through the first few steps of the quests and ends with handing the player a field guide (mechanically granting access to the field guide) after which the drone lets the players continue on their own.
+- weather and daynight cycle; should be smooth/subtle changes when rain starts/stops and day/night should cycle over ~1hr 20 minutes (40 minutes day, 40 minutes night); weather should be rain/heavy rain/overcast/clear skys/foggy. This should make the background more dynamic.

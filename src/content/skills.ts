@@ -3,7 +3,7 @@ import { ContentRegistry } from '../domain/ContentRegistry'
 
 export const skillRegistry = new ContentRegistry<SkillDefinition>([
   new SkillDefinition('scavenging', 'Scavenging', 'Pick through the bones of a dead city for abandoned tech and salvage.', 'gathering'),
-  new SkillDefinition('crypto_mining', 'Crypto-mining', 'Lend your deck to the mesh and validate blocks for a trickle of Pulsecoin. Free to run, even with an empty wallet. Blockchain mastery speeds up your other skills.', 'utility'),
+  new SkillDefinition('crypto_mining', 'Crypto-mining', 'Lend your deck to the mesh and validate blocks for a trickle of Pulsecoin. Free to run, even with an empty wallet. Blockchain muscle memory speeds up your other skills.', 'utility'),
   new SkillDefinition('refining', 'Refining', 'Strip copper and melt scrap down into the alloys that feed every workbench in the city.', 'production'),
   new SkillDefinition('electronics', 'Electronics', 'Solder circuits, processors and control modules out of refined salvage.', 'production'),
   new SkillDefinition('fabrication', 'Fabrication', 'Hammer alloys and electronics into weapons, armour and tools that make every other job faster.', 'production'),

@@ -22,6 +22,17 @@
   mask-image: repeating-linear-gradient(180deg, #000 0 14px, transparent 14px 46px);
   animation: rain-fall .7s linear infinite; }
 .city-haze { position: absolute; inset: auto 0 0; height: 30vh; background: linear-gradient(0deg, rgba(20, 12, 30, .85), transparent); }
+.theme-contrast .sidebar, .theme-contrast .topbar { background: #000; }
+.theme-contrast .city-backdrop { background: #000; }
+.theme-contrast .city-sky { background: linear-gradient(#000, #111); }
+.theme-contrast .city-haze { background: linear-gradient(0deg, #000, transparent); }
+.theme-ember .sidebar, .theme-ember .topbar { background: rgba(36, 22, 17, .96); }
+.theme-ember .city-backdrop { background: #170c09; }
+.theme-ember .city-sky { background: radial-gradient(ellipse at 70% 100%, #774027, transparent 70%), linear-gradient(#170c09, #382019); }
+.theme-ember .city-far .skyline-silhouette { fill: #302019; }
+.theme-ember .city-near .skyline-silhouette { fill: #1b100d; }
+.theme-ember .city-near .window-0 { fill: #ffcc80; }
+.theme-ember .city-haze { background: linear-gradient(0deg, #301711, transparent); }
 .crt-overlay { position: absolute; inset: 0;
   background: repeating-linear-gradient(180deg, transparent 0 2px, rgba(0, 0, 0, .22) 2px 3px),
     radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .6) 100%); }
@@ -87,18 +98,19 @@
 .scene-target.enemy .scene-target-body { animation: enemy-idle 1.2s steps(2) infinite; filter: drop-shadow(0 0 4px rgba(250, 129, 150, .5)); }
 .scene-target.enemy .scene-target-body.hit { animation: hit .3s steps(2); }
 .scene-float { position: absolute; left: 50%; top: -4px; z-index: 2; display: flex; align-items: center; gap: 4px; white-space: nowrap;
-  font: 700 13px/1 ui-monospace, Consolas, monospace; letter-spacing: 1px; transform: translateX(-50%); pointer-events: none; animation: float-up 1.2s ease-out forwards; }
+  font: 700 calc(13px * var(--text-scale, 1))/1 ui-monospace, Consolas, monospace; letter-spacing: 1px; transform: translateX(-50%); pointer-events: none; animation: float-up 1.2s ease-out forwards; }
 .scene-float.reward { color: #eaffff; text-shadow: 0 0 6px var(--glow); }
 .scene-float.damage-dealt { color: #ffd36e; text-shadow: 0 0 6px rgba(255, 211, 110, .8); }
 .scene-float.damage-taken { color: #ff8a9c; text-shadow: 0 0 6px rgba(255, 80, 110, .8); }
-.scene-caption { position: absolute; left: 10px; bottom: 8px; color: var(--glow); font-size: 9px; letter-spacing: 1.6px; text-transform: uppercase; opacity: .85; }
+.scene-caption { position: absolute; left: 10px; bottom: 8px; color: var(--glow); font-size: calc(9px * var(--text-scale, 1)); letter-spacing: 1.6px; text-transform: uppercase; opacity: .85; }
 .scene-meters { position: absolute; z-index: 2; inset: 8px 10px auto; display: flex; justify-content: space-between; gap: 12px; }
-.scene-meter { width: min(44%, 230px); display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; font-size: 9px; letter-spacing: 1px; color: #dbe8eb; }
+.scene-meter { width: min(44%, 230px); display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; font-size: calc(9px * var(--text-scale, 1)); letter-spacing: 1px; color: #dbe8eb; }
 .scene-meter span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scene-meter small { color: #91a2a7; font-size: 9px; }
-.scene-meter div { height: 7px; padding: 1px; border: 1px solid #2b3a42; background: #0b1014; }
+.scene-meter small { color: #91a2a7; font-size: calc(9px * var(--text-scale, 1)); }
+.scene-meter > div { height: 7px; padding: 1px; border: 1px solid #2b3a42; background: #0b1014; }
 .scene-meter i { display: block; height: 100%; transition: width .2s steps(4); }
-.scene-meter.operator i { background: repeating-linear-gradient(90deg, #63c58a 0 4px, transparent 4px 5px); }
+.scene-meter .health-fill { background-image: repeating-linear-gradient(90deg, transparent 0 4px, #0b1014 4px 5px); }
+.scene-meter .scene-health-warning { grid-column: 1 / -1; color: #efb08b; font-size: calc(8px * var(--text-scale, 1)); }
 .scene-meter.enemy { direction: rtl; }
 .scene-meter.enemy > * { direction: ltr; }
 .scene-meter.enemy i { margin-left: auto; background: repeating-linear-gradient(90deg, #fa8196 0 4px, transparent 4px 5px); }

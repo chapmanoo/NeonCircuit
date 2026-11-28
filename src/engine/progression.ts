@@ -16,6 +16,7 @@ import { QuestJournal } from '../domain/QuestJournal'
 import { InstallationBays } from '../domain/InstallationBays'
 import { installationRegistry } from '../content/installations'
 import { GearRental } from '../domain/GearRental'
+import { compareVersions, currentVersion, legacyVersion } from '../content/patchNotes'
 
 export function experienceRequired(level: number): number {
   return new SkillProgression(createInitialState(0)).experienceRequired(level)
@@ -28,7 +29,11 @@ export function addExperience(state: PlayerState, skillId: string, amount: numbe
 export function createInitialState(now: number = Date.now()): PlayerState {
   const state: PlayerState = {
     schemaVersion: 1,
+    lastSeenVersion: currentVersion,
     fontStyle: 'circuit',
+    colorScheme: 'neon',
+    textSize: 'medium',
+    panelSize: 'medium',
     credits: 50,
     inventory: {},
     inventoryCapacity: InventoryExpansion.startingSlots,
@@ -55,9 +60,15 @@ export function createInitialState(now: number = Date.now()): PlayerState {
 
 export function upgradePlayerState(state: PlayerState): PlayerState {
   if (state.schemaVersion !== 1) throw new Error('Unsupported save version')
+  const lastSeenVersion = state.lastSeenVersion === undefined ? legacyVersion : state.lastSeenVersion
+  if (typeof lastSeenVersion !== 'string' || compareVersions(lastSeenVersion, currentVersion) > 0) throw new Error('Unsupported saved game version')
   if (state.fontStyle !== undefined && state.fontStyle !== 'circuit' && state.fontStyle !== 'classic') throw new Error('Invalid saved font style')
+  if (state.colorScheme !== undefined && state.colorScheme !== 'neon' && state.colorScheme !== 'contrast' && state.colorScheme !== 'ember') throw new Error('Invalid saved colour scheme')
+  if (state.textSize !== undefined && state.textSize !== 'small' && state.textSize !== 'medium' && state.textSize !== 'large') throw new Error('Invalid saved text size')
+  if (state.panelSize !== undefined && state.panelSize !== 'small' && state.panelSize !== 'medium' && state.panelSize !== 'large') throw new Error('Invalid saved panel size')
   const upgraded = { ...state, skills: { ...state.skills }, activityMastery: { ...state.activityMastery }, equipment: { ...state.equipment },
-    fontStyle: state.fontStyle ?? 'circuit',
+    lastSeenVersion, fontStyle: state.fontStyle ?? 'circuit',
+    colorScheme: state.colorScheme ?? 'neon', textSize: state.textSize ?? 'medium', panelSize: state.panelSize ?? 'medium',
     weaponState: state.weaponState ? { ...state.weaponState } : null,
     itemCharges: Object.fromEntries(Object.entries(state.itemCharges ?? {}).map(([id, charges]) => [id, [...charges]])),
     combat: { ...initialCombatState(), ...state.combat } }
