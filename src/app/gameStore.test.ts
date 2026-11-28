@@ -4,6 +4,7 @@ import { createInitialState, upgradePlayerState } from '../engine/progression'
 import { loadGame, saveGame } from '../engine/persistence'
 import { currentVersion } from '../content/patchNotes'
 import { SkillProgression } from '../domain/SkillProgression'
+import { FactionNetwork } from '../domain/FactionNetwork'
 
 vi.mock('../engine/persistence', () => ({
   saveGame: vi.fn(async () => {}),
@@ -16,6 +17,115 @@ beforeEach(() => {
 })
 
 describe('production commands', () => {
+  it('persists faction tracking independently of quest tracking and refuses missing offers', () => {
+    const now = 60 * 60 * 1000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const state = createInitialState(now)
+      state.skills.scavenging.level = 10
+      new FactionNetwork(state).refresh(now)
+      state.trackedContractId = 'salvage_sweep'
+      useGameStore.setState({ state })
+      const offer = state.factionState!.availableOffers[0]
+      expect(new FactionNetwork(state).accept(offer.offerId, now).success).toBe(true)
+      useGameStore.getState().setTrackedFactionOffer(offer.offerId)
+      expect(saveGame).toHaveBeenCalledOnce()
+      expect(vi.mocked(saveGame).mock.calls[0][0]).toMatchObject({
+        trackedContractId: 'salvage_sweep', factionState: { trackedOfferId: offer.offerId },
+      })
+      useGameStore.getState().setTrackedFactionOffer('missing')
+      expect(useGameStore.getState().notice).toMatchObject({ success: false })
+      expect(saveGame).toHaveBeenCalledOnce()
+      expect(state.factionState!.trackedOfferId).toBe(offer.offerId)
+      useGameStore.getState().setTrackedFactionOffer(null)
+      expect(state.factionState!.trackedOfferId).toBeUndefined()
+      expect(state.trackedContractId).toBe('salvage_sweep')
+      expect(saveGame).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('persists direct faction completion without placing the offer in accepted contracts', () => {
+    const now = 60 * 60 * 1000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const state = createInitialState(now)
+      state.skills.scavenging.level = 10
+      new FactionNetwork(state).refresh(now)
+      const offer = state.factionState!.availableOffers[0]
+      for (const requirement of offer.requirements) state.inventory[requirement.itemId] = requirement.quantity
+      useGameStore.setState({ state })
+      const credits = state.credits
+      useGameStore.getState().acceptAndCompleteFactionContract(offer.offerId)
+      expect(saveGame).toHaveBeenCalledOnce()
+      expect(state.credits).toBe(credits + offer.currencyReward)
+      expect(state.factionState!.acceptedContracts).toHaveLength(0)
+      expect(state.factionState!.completedOfferIds).toContain(offer.offerId)
+      expect(state.factionState!.completionTimestamps?.[offer.factionId]).toEqual([now])
+      useGameStore.getState().acceptAndCompleteFactionContract(offer.offerId)
+      expect(useGameStore.getState().notice).toMatchObject({ success: false })
+      expect(saveGame).toHaveBeenCalledOnce()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('persists mulligans and cancellations with their cooldown and reputation changes', () => {
+    const now = 60 * 60 * 1000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const state = createInitialState(now)
+      state.skills.scavenging.level = 10
+      new FactionNetwork(state).refresh(now)
+      state.factionState!.reputation.scrap_syndicate = 100
+      useGameStore.setState({ state })
+      const offer = state.factionState!.availableOffers[0]
+      useGameStore.getState().mulliganFactionOffer(offer.offerId)
+      expect(saveGame).toHaveBeenCalledTimes(1)
+      expect(state.factionState!.mulliganReadyAt).toEqual([now + 6 * 60 * 60 * 1000])
+      const next = state.factionState!.availableOffers[0]
+      useGameStore.getState().acceptFactionContract(next.offerId)
+      useGameStore.getState().cancelFactionContract(next.offerId)
+      expect(saveGame).toHaveBeenCalledTimes(3)
+      expect(state.factionState!.acceptedContracts).toHaveLength(0)
+      expect(state.factionState!.reputation.scrap_syndicate).toBe(100 - next.reputationReward / 2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('persists faction quota usage with the payout and refuses a ninth delivery without saving', () => {
+    const now = 60 * 60 * 1000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const state = createInitialState(now)
+      state.skills.scavenging.level = 10
+      const network = new FactionNetwork(state)
+      network.refresh(now)
+      const offer = state.factionState!.availableOffers[0]
+      network.accept(offer.offerId, now)
+      state.inventory[offer.requirements[0].itemId] = offer.requirements[0].quantity
+      state.factionState!.completionTimestamps = { scrap_syndicate: Array(7).fill(now - 1) }
+      useGameStore.setState({ state })
+      const credits = state.credits
+      useGameStore.getState().submitFactionContract(offer.offerId)
+      expect(saveGame).toHaveBeenCalledOnce()
+      expect(vi.mocked(saveGame).mock.calls[0][0].factionState?.completionTimestamps?.scrap_syndicate).toHaveLength(8)
+      expect(state.credits).toBe(credits + offer.currencyReward)
+
+      const next = state.factionState!.availableOffers[0]
+      network.accept(next.offerId, now)
+      state.inventory[next.requirements[0].itemId] = next.requirements[0].quantity
+      useGameStore.getState().submitFactionContract(next.offerId)
+      expect(useGameStore.getState().notice).toMatchObject({ success: false, message: expect.stringContaining('delivery limit') })
+      expect(saveGame).toHaveBeenCalledOnce()
+      expect(state.inventory[next.requirements[0].itemId]).toBe(next.requirements[0].quantity)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('shares concurrent startup hydration and restores saved display preferences', async () => {
     const saved = createInitialState(Date.now())
     saved.colorScheme = 'ember'

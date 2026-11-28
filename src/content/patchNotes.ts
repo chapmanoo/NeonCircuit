@@ -1,4 +1,4 @@
-export const currentVersion = '0.1.1'
+export const currentVersion = '0.1.2'
 export const legacyVersion = '0.0.1'
 
 export interface PatchNote {
@@ -9,6 +9,19 @@ export interface PatchNote {
 
 // Keep releases newest first and add an entry whenever currentVersion changes.
 export const patchNotes: PatchNote[] = [
+  {
+    version: '0.1.2',
+    title: 'Factions on the circuit',
+    changes: [
+      'Build reputation with the Scrap Syndicate and Deadlight Network by completing faction delivery contracts.',
+      'Discover new faction offers, exchange unwanted offers and unlock more contracts as your reputation grows.',
+      'Track contracts and their objectives while you explore the circuit.',
+      'Combat training is more evenly shared across weapon, Defence and Vitality skills.',
+      'Fed inactive companions now grow alongside your active work.',
+      'Automation installations bring in larger resource hauls, while Overclock and repeatable PLS rewards have been rebalanced.',
+      'Level-capped skills turn new XP into muscle memory instead of losing it.',
+    ],
+  },
   {
     version: '0.1.1',
     title: 'Overclock the circuit',

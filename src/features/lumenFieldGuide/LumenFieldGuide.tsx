@@ -3,7 +3,7 @@ import { activities } from '../../content/activities'
 import { items } from '../../content/items'
 import { skills } from '../../content/skills'
 import { currency } from '../../content/currency'
-import type { PetCollectionState, SkillState } from '../../engine/types'
+import type { FactionState, PetCollectionState, SkillState } from '../../engine/types'
 import { EquipmentItem } from '../../domain/EquipmentItem'
 import { GearRental } from '../../domain/GearRental'
 import type { EquipmentSlot } from '../../domain/EquipmentItem'
@@ -36,6 +36,7 @@ interface LumenFieldGuideProps {
   balance?: number
   equipment?: Partial<Record<EquipmentSlot, string>>
   pets?: PetCollectionState
+  factions?: FactionState
   initialItemId?: string | null
   onOpenActivity: (id: string) => void
   onOpenSkill?: (id: string) => void
@@ -46,10 +47,13 @@ const mechanicTopics = ['Idle Progression', 'Experience & Levels', 'Inventory', 
   'Pulsecoin & Crypto-mining', 'Crafting', 'Equipment', 'Combat', 'Progression Loop', 'Automation', 'Fixer Contracts', 'Pets']
 const indexedActivities = Object.values(activities).filter((activity) => !(activity instanceof CombatActivityDefinition) || activity.isEncounter)
 
-export function LumenFieldGuide({ playerSkills, inventory, activityMastery, balance = 0, equipment = {}, pets, initialItemId = null, onOpenActivity, onOpenSkill, onReplayTutorial }: LumenFieldGuideProps) {
+export function LumenFieldGuide({ playerSkills, inventory, activityMastery, balance = 0, equipment = {}, pets, factions, initialItemId = null, onOpenActivity, onOpenSkill, onReplayTutorial }: LumenFieldGuideProps) {
   const [category, setCategory] = useState<LumenFieldGuideCategory>(initialItemId ? 'items' : 'activities')
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState<string>(initialItemId ?? 'abandoned_alleyways')
+  const visibleMechanicTopics = factions?.unlockedFactionIds.length
+    ? [...mechanicTopics, 'Factions & Reputation']
+    : mechanicTopics
 
   const activityEntries = useMemo(
     () => indexedActivities.filter((activity) =>
@@ -149,7 +153,7 @@ export function LumenFieldGuide({ playerSkills, inventory, activityMastery, bala
           <div className="lumen-field-guide-categories">
             <h2>My knowledge</h2>
             {([
-              ['mechanics', 'Mechanics', mechanicTopics.length],
+              ['mechanics', 'Mechanics', visibleMechanicTopics.length],
               ['skills', 'Skills', Object.keys(skills).length],
               ['activities', 'Activities', indexedActivities.length],
               ['items', 'Items', Object.keys(items).length],
@@ -250,8 +254,8 @@ export function LumenFieldGuide({ playerSkills, inventory, activityMastery, bala
 
           {category === 'mechanics' && (
             <>
-              <div className="lumen-field-guide-list-heading"><span>MECHANICS INDEX</span><b>{mechanicTopics.length} TOPICS</b></div>
-              {mechanicTopics.map((topic, index) => (
+              <div className="lumen-field-guide-list-heading"><span>MECHANICS INDEX</span><b>{visibleMechanicTopics.length} TOPICS</b></div>
+              {visibleMechanicTopics.map((topic, index) => (
                 <button className="lumen-field-guide-entry" key={topic} onClick={() => setSelectedId(`mechanic-${index}`)}>
                   <span className="lumen-field-guide-entry-mark">M</span>
                   <span className="lumen-field-guide-entry-copy"><strong>{topic}</strong><small>Core game mechanics</small></span>
@@ -312,7 +316,8 @@ export function LumenFieldGuide({ playerSkills, inventory, activityMastery, bala
               <h3>Experience & Levels</h3>
               <p>All pets level independently from 1 to {PetProgression.maximumLevel} using the skill XP curve.
                 {' '}The active pet receives {PetProgression.activeExperiencePercent}% of each individual activity or combat XP award,
-                rounded down, without reducing your XP. Contract and installation XP do not count.</p>
+                rounded down, without reducing your XP. Other fed pets receive {PetProgression.fedExperiencePercent}% of those awards,
+                retaining fractional XP. Contract and installation XP do not count.</p>
               <p>Successfully paid inactive upkeep grants {PetProgression.upkeepExperiencePercentPerHour}% of the consumed item's
                 fence value per hour of the feeding interval. Fractional XP is retained; unpaid upkeep grants no XP.</p>
             </>
@@ -589,11 +594,25 @@ export function LumenFieldGuide({ playerSkills, inventory, activityMastery, bala
                 Cycles run in real time for hours, whether you are training something else or offline (with no 24-hour cap). Finished output waits in the bay until you collect it; collecting grants XP and restarts the cycle if you can pay the upkeep.
                 Output grows 2% per Automation level above the installation's requirement. Decommissioning frees the bay but refunds nothing, and the one-time commissioning XP bonus is only paid on an installation's first ever build.</p>
               <h3>Fixer Contracts</h3>
-              <p>Open Quests for a guided path from gathering and crafting to combat preparation and district clearance through level 99.
+              <p>Open Contracts for a guided path from gathering and crafting to combat preparation and district clearance through level 99.
                 Leads open the relevant activity or setup screen without starting or stopping a job. Contracts do not gate content.
                 Milestones retain credit after materials are spent, and the preflight checklist requires a simultaneously prepared loadout.
                 Completion automatically pays one-time PLS and related-skill XP, including offline; combat reward XP follows your equipped weapon.
                 Payouts grant no muscle memory and respect skill caps. Archived preparation is historical: always check current health, medicine and weapon supplies before fighting.</p>
+              {factions?.unlockedFactionIds.length ? <>
+                <h3>Factions & Reputation</h3>
+                <p>Skill thresholds attract faction attention and unlock the Reputation page. The Faction Network keeps a small queue of timed offers.
+                  Offers expire after several hours if left untouched. Accepting an offer removes its deadline and keeps the contract accepted indefinitely.
+                  Submit the exact requested goods to consume them once, receive PLS and reputation, and raise your tier when enough reputation is secured.
+                  Each faction accepts up to eight completed contracts per UTC-aligned cycle, independently of other factions.
+                  The first two factions reset every 12, 6 or 3 hours at their first, second or third reputation tier respectively.
+                  A higher tier shortens the current cycle immediately. Accepted contracts can still be held while a faction is at its limit.
+                  Higher reputation tiers open contracts for higher district item tiers. Replace unaccepted offers with shared mulligan charges;
+                  Streetwise increases the charge capacity and reduces recharge time. Cancel an accepted contract for a loss of half its reputation reward,
+                  limited to your current reputation. Falling below a tier withdraws unaccepted offers requiring that tier, but accepted contracts remain valid.
+                  Track one accepted faction contract separately from your fixer contract to see current stash quantities; tracking ends when it is cancelled or completed.
+                  If an unaccepted offer's goods are already in your stash, accept and complete it in one step, subject to the faction's turn-in limit.</p>
+              </> : null}
               <h3>Pets</h3>
               <p>Manage companions in the Menagerie. Equipment's Pet Module shows your active companion:
                 Select Pet opens the Menagerie, where you can make a pet active; Remove Pet dismisses it.
@@ -603,7 +622,8 @@ export function LumenFieldGuide({ playerSkills, inventory, activityMastery, bala
                 Pet duration reductions share the existing 50% cap with other bonuses.</p>
               <p>Each pet levels from 1 to {PetProgression.maximumLevel} using the skill XP curve.
                 The active pet gains {PetProgression.activeExperiencePercent}% of each individual activity or combat XP award,
-                rounded down, without reducing player XP. Contract and installation XP do not count.
+                rounded down, without reducing player XP. Other fed pets gain {PetProgression.fedExperiencePercent}% of activity or combat XP,
+                retaining fractional XP. Contract and installation XP do not count.
                 Paid inactive upkeep grants {PetProgression.upkeepExperiencePercentPerHour}% of the consumed item's fence value per hour
                 of the feeding interval, retaining fractional XP. Browse the Pets index for each companion's effects, upkeep and acquisition sources.</p>
             </>

@@ -25,21 +25,21 @@ const families: InstallationFamily[] = [
     description: 'A sealed nutrient vat that grows cultures and distils medkits. Feed it starter cultures each cycle.',
     setup: (id) => [stack(id('alloy'), 4), stack(id('circuit'), 2), stack(id('culture'), 4)], setupValue: 20,
     upkeep: (id) => [stack(id('culture'), 2)], upkeepValue: 2,
-    outputs: (id) => [stack(id('culture'), 10), stack(id('medicine'), 2)],
+    outputs: (id) => [stack(id('culture'), 15), stack(id('medicine'), 3)],
   },
   {
     key: 'server_rack', name: 'Server Rack', baseHours: 2,
     description: 'A stolen-power rack that scrapes data and compiles breach software. Burns energy cells each cycle.',
     setup: (id) => [stack(id('circuit'), 6), stack(id('alloy'), 2)], setupValue: 25,
     upkeep: (id) => [stack(id('energy'), 2)], upkeepValue: 3,
-    outputs: (id) => [stack(id('data'), 12), stack(id('software'), 2)],
+    outputs: (id) => [stack(id('data'), 18), stack(id('software'), 3)],
   },
   {
     key: 'leach_rig', name: 'Ore Leach Rig', baseHours: 3,
     description: 'A chemical leach rig that strips ore from salvage and casts a little alloy. Needs salvage feedstock each cycle.',
     setup: (id) => [stack(id('alloy'), 6), stack(id('circuit'), 2)], setupValue: 30,
     upkeep: (id) => [stack(id('salvage'), 3)], upkeepValue: 3,
-    outputs: (id) => [stack(id('ore'), 14), stack(id('alloy'), 3)],
+    outputs: (id) => [stack(id('ore'), 21), stack(id('alloy'), 4)],
   },
 ]
 

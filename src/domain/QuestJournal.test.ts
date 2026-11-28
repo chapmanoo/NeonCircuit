@@ -5,6 +5,7 @@ import { ActivityModifiers } from './ActivityModifiers'
 import { Equipment } from './Equipment'
 import { CombatSimulation } from './CombatSimulation'
 import { QuestJournal } from './QuestJournal'
+import { SkillProgression } from './SkillProgression'
 import { questRegistry, validateQuests } from '../content/quests'
 import type { PlayerState } from '../engine/types'
 
@@ -150,6 +151,22 @@ describe('fixer contracts', () => {
     expect(repeat.experienceGained).toBe(0)
     expect(repeat.questsCompleted).toBeUndefined()
     expect(repeat.petsAcquired).toBeUndefined()
+  })
+
+  it.each([98, 99])('includes mastery-converted contract XP in summaries at level %i', (level) => {
+    const state = createInitialState(0)
+    state.activeActivityId = null
+    state.questProgress!.acquiredItems.scrap_metal = 24
+    state.skills.scavenging = {
+      level,
+      experience: level === 98 ? SkillProgression.experienceRequired(98) - 1 : 0,
+      mastery: 50,
+    }
+    const summary = processElapsed(state, 0, () => 0.99, 0)
+    expect(summary.questsCompleted).toContain('salvage_sweep')
+    expect(summary.experienceGained).toBe(12)
+    expect(summary.skillExperienceGained?.scavenging).toBe(12)
+    expect(state.skills.scavenging.mastery).toBe(level === 98 ? 61 : 62)
   })
 
   it('backfills pets from archived contracts without replaying payouts or changing existing pet state', () => {

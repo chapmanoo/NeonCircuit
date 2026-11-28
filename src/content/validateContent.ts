@@ -13,6 +13,7 @@ import { ArbitrageAudit } from '../domain/Market'
 import { installationRegistry } from './installations'
 import { petRegistry } from './pets'
 import { npcRegistry } from './npcs'
+import { factionContractRegistry, factionRegistry } from './factions'
 
 export function validateContent(): string[] {
   const errors: string[] = []
@@ -106,6 +107,29 @@ export function validateContent(): string[] {
       if (!iconRegistry.has(`pet:${pet.id}${palette.id === 'base' ? '' : `:${palette.id}`}`)) {
         errors.push(`${pet.id}: missing ${palette.id} palette artwork`)
       }
+    }
+  }
+  for (const faction of factionRegistry.all()) {
+    errors.push(...faction.validate())
+    for (const requirement of faction.unlockRequirements) {
+      const skill = skillRegistry.get(requirement.skillId)
+      if (!skill || !Number.isSafeInteger(requirement.level) || requirement.level < 1 || requirement.level > skill.maximumLevel) {
+        errors.push(`${faction.id}: invalid faction unlock requirement`)
+      }
+    }
+  }
+  for (const contract of factionContractRegistry.all()) {
+    errors.push(...contract.validate())
+    if (!factionRegistry.has(contract.factionId)) errors.push(`${contract.id}: unknown faction ${contract.factionId}`)
+    const faction = factionRegistry.get(contract.factionId)
+    if (faction && contract.minimumTier >= faction.tiers.length) errors.push(`${contract.id}: minimum faction tier is out of range`)
+    for (const requirement of contract.requirements) {
+      if (!itemRegistry.has(requirement.itemId)) errors.push(`${contract.id}: unknown item ${requirement.itemId}`)
+    }
+    if (contract.requirements.every((requirement) => itemRegistry.has(requirement.itemId))) {
+      const fenceValue = contract.requirements.reduce((sum, requirement) =>
+        sum + itemRegistry.get(requirement.itemId)!.baseValue * requirement.quantity, 0)
+      if (contract.currencyReward <= fenceValue) errors.push(`${contract.id}: faction reward must exceed fence value`)
     }
   }
   return [...errors, ...validateQuests()]

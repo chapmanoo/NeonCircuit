@@ -24,7 +24,7 @@ export function SkillProgressionPanel({ state, skillId }: SkillProgressionPanelP
         <span>{entries.filter((activity) => activity.requiredLevel <= skill.level).length}/{entries.length} UNLOCKED</span>
       </div>
       <div className="progress-track"><div style={{ width: `${percent}%` }} /></div>
-      <p>{atMaximum ? 'Peak calibration reached. Fabricate endgame chrome and keep building muscle memory.' :
+      <p>{atMaximum ? 'Peak calibration reached. New XP now adds to total skill mastery; fabricate endgame chrome and keep building muscle memory.' :
         `${skill.experience.toLocaleString()} / ${experienceRequired(skill.level).toLocaleString()} XP to level ${skill.level + 1}`}</p>
       {nextLevel && <p><strong>Next node opens at level {nextLevel}:</strong> {next.slice(0, 3).map((activity) => activity.name).join(', ')}
         {next.length > 3 && ` and ${next.length - 3} more`}</p>}

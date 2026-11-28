@@ -170,13 +170,18 @@ export class PetCollection {
     return { success: true, message: id ? `${this.catalogue.get(id)!.name} is now active.` : 'Your active companion has been dismissed.' }
   }
 
-  awardPlayerExperience(amount: number, summary: SimulationSummary): void {
+  awardPlayerExperience(amount: number, summary: SimulationSummary, now = this.state.lastUpdatedAt): void {
     if (!Number.isFinite(amount) || amount < 0) throw new Error('Player experience must be a finite non-negative number')
-    const id = this.activeId
-    const pet = id ? this.catalogue.get(id) : undefined
-    if (!id || !pet) return
-    const petExperience = Math.floor(amount * PetProgression.activeExperiencePercent / 100)
-    if (petExperience > 0) this.awardExperience(id, petExperience, summary)
+    for (const id of this.ownedIds) {
+      const pet = this.catalogue.get(id)
+      if (!pet) continue
+      const active = id === this.activeId
+      if (!active && !this.isFed(id, now)) continue
+      const percent = active ? PetProgression.activeExperiencePercent : PetProgression.fedExperiencePercent
+      const petExperience = amount * percent / 100
+      const earned = active ? Math.floor(petExperience) : petExperience
+      if (earned > 0) this.awardExperience(id, earned, summary)
+    }
   }
 
   setFeedItem(id: string, itemId: string | null, now: number): CommandResult {

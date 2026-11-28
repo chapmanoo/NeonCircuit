@@ -33,6 +33,7 @@ export interface PlayerState {
   schemaVersion: 1
   lastSeenVersion?: string
   tutorial?: TutorialState
+  factionState?: FactionState
   fontStyle?: FontStyle
   colorScheme?: ColorScheme
   textSize?: DisplaySize
@@ -53,6 +54,8 @@ export interface PlayerState {
   weaponState?: { itemId: string; ammunition: number; charges: number } | null
   itemCharges?: Record<string, number[]>
   questProgress?: QuestProgress
+  /** Contract currently pinned to the on-screen tracker overlay. */
+  trackedContractId?: string
   /** Passive installation bays, indexed by bay; null marks an empty bay. */
   installations?: (InstalledRig | null)[]
   /** Installation IDs whose one-time commissioning XP has been paid. */
@@ -86,6 +89,43 @@ export interface BoostState {
   expiresAt: number
   activeUntil: number
   activeFrom?: number
+}
+
+export interface FactionContractRequirement {
+  itemId: string
+  quantity: number
+}
+
+export interface FactionContractRecord {
+  offerId: string
+  factionId: string
+  templateId: string
+  name: string
+  description: string
+  requirements: FactionContractRequirement[]
+  currencyReward: number
+  reputationReward: number
+  offeredAt: number
+  expiresAt?: number
+  acceptedAt?: number
+}
+
+export interface FactionState {
+  unlockedFactionIds: string[]
+  reputation: Record<string, number>
+  availableOffers: FactionContractRecord[]
+  acceptedContracts: FactionContractRecord[]
+  completedOfferIds: string[]
+  /** Successful turn-in timestamps for each faction's current or preceding cycle. */
+  completionTimestamps?: Record<string, number[]>
+  /** Sequential recharge deadlines for spent, shared offer mulligans. */
+  mulliganReadyAt?: number[]
+  /** Monotonic nonce for new offer IDs and deterministic selection. */
+  offerSequence?: number
+  /** Accepted faction contract pinned independently of the quest tracker. */
+  trackedOfferId?: string
+  firstUnlockOnboardingComplete: boolean
+  pendingFirstFactionId?: string
 }
 
 export interface PetCollectionState {

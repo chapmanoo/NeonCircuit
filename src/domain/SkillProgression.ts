@@ -24,6 +24,7 @@ export class SkillProgression {
     if (!maximumLevel) throw new Error(`Unknown progression skill: ${skillId}`)
     if (skill.level >= maximumLevel) {
       skill.experience = 0
+      skill.mastery += amount
       return 0
     }
 
@@ -34,7 +35,10 @@ export class SkillProgression {
       skill.level += 1
       levelsGained += 1
     }
-    if (skill.level === maximumLevel) skill.experience = 0
+    if (skill.level === maximumLevel) {
+      skill.mastery += skill.experience
+      skill.experience = 0
+    }
     return levelsGained
   }
 }

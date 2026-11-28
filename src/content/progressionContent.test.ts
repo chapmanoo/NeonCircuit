@@ -98,6 +98,29 @@ describe('tiered progression content', () => {
     }
   })
 
+  it('improves repeatable contact and business cash rewards across the progression ladder', () => {
+    for (const tier of [0, 3, 7]) {
+      for (const [key, baseReward] of [
+        ['contact_contract', 15 + tier * 10],
+        ['run_business', 5 + tier * 3],
+      ] as const) {
+        const action = progressionActivities.find((entry) => entry.id === `${key}_t${tier}`)!
+        expect(action.currencyReward).toBe(Math.ceil(baseReward * 1.25))
+
+        const state = createInitialState(0)
+        for (const skill of Object.values(state.skills)) skill.level = 99
+        state.credits = 0
+        state.inventoryCapacity = 5000
+        state.inventory = Object.fromEntries(progressionItems.map((item) => [item.id, 10_000]))
+        if (key === 'run_business') state.equipment = { drone: `drone_t${tier}` }
+        state.activeActivityId = action.id
+        const result = processElapsed(state, 3_600_000, () => 1, 3_600_000)
+        expect(result.actionsCompleted).toBeGreaterThan(0)
+        expect(result.currencyGained).toBeGreaterThanOrEqual(action.currencyReward * result.actionsCompleted)
+      }
+    }
+  })
+
   it('provides scaling combat equipment and actual healing items', () => {
     for (const [tier, level] of progressionLevels.entries()) {
       for (const id of ['weapon_melee', 'weapon_ballistic', 'weapon_tech', 'armour', 'deck', 'implant', 'drone']) {

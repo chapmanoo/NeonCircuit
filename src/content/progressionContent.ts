@@ -43,7 +43,7 @@ for (const [tier, level] of progressionLevels.entries()) {
   material('intel', 'Field Intelligence', 'component', 1)
   progressionItems.push(new HealingItem(id('medicine'), `Medkit ${tier + 1}`, 'Auto-injector trauma patches cooked from cultivated cultures. Restores health mid-fight.', rarity, value * 2, 20 + tier * 20))
   progressionItems.push(new PharmaceuticalItem(id('overclock'), `Overclock ${tier + 1}`, 'A combat stim that sharpens aim and hits harder for a while. Re-doses only while you are fighting.', rarity, value * 3,
-    120000 + tier * 30000, { damagePercent: 10 + tier * 3, accuracyPercent: 2 + tier }))
+    120000 + tier * 30000, { damagePercent: 20 + tier * 2, accuracyPercent: 4 + tier }))
   progressionItems.push(new PharmaceuticalItem(id('aegis'), `Aegis ${tier + 1}`, 'A defensive stim that quickens reflexes and dulls incoming damage for a while.', rarity, value * 3,
     120000 + tier * 30000, { evasionPercent: 2 + tier * 2, damageReductionPercent: 3 + tier * 2 }))
 
@@ -118,8 +118,8 @@ for (const [tier, level] of progressionLevels.entries()) {
   action('build_drone', 'Build Operations Drone', 'Build a reusable drone to run your side businesses.', 'robotics', [stack(id('drone'))], { items: [stack(id('alloy'), 2), stack(id('circuit'), 2)] })
   action('hack_network', 'Breach Network', 'Burn breach software through your slotted cyberdeck to crack a network.', 'hacking', [stack(id('data'), 3 + tier), stack(id('intel'), 2)], { items: [stack(id('software'))], slots: ['cyberdeck'] }, 2 + tier * 3, time + 2000, xp + tier * 5)
   action('infiltrate_site', 'Infiltrate Site', 'Use intel and a field implant to walk protected salvage and circuits out the door.', 'infiltration', [stack(id('salvage'), 3 + tier), stack(id('circuit'))], { items: [stack(id('intel')), stack(id('medicine'))], slots: ['implant'] }, 0, time + 2000)
-  action('contact_contract', 'Contact Contract', 'Run intel and medkits to an underground contact for a cut of PLS.', 'streetwise', [stack(id('salvage'), 2)], { items: [stack(id('intel')), stack(id('medicine'))] }, 15 + tier * 10, time + 2000)
-  action('run_business', 'Run Drone Business', 'Keep a drone-run business going with your slotted drone, feeding it ammunition and cultures.', 'operations', [stack(id('alloy'), 2), stack(id('circuit'))], { items: [stack(id('ammo'), 2), stack(id('culture'))], slots: ['drone'] }, 5 + tier * 3, time + 3000)
+  action('contact_contract', 'Contact Contract', 'Run intel and medkits to an underground contact for a cut of PLS.', 'streetwise', [stack(id('salvage'), 2)], { items: [stack(id('intel')), stack(id('medicine'))] }, Math.ceil((15 + tier * 10) * 1.25), time + 2000)
+  action('run_business', 'Run Drone Business', 'Keep a drone-run business going with your slotted drone, feeding it ammunition and cultures.', 'operations', [stack(id('alloy'), 2), stack(id('circuit'))], { items: [stack(id('ammo'), 2), stack(id('culture'))], slots: ['drone'] }, Math.ceil((5 + tier * 3) * 1.25), time + 3000)
 
   if (tier >= 3) {
     const miningDuration = [0, 0, 0, 23000, 21500, 20000, 18500, 17000][tier]

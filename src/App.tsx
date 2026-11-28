@@ -25,7 +25,7 @@ import { CombatPanel, CombatSkillProgress } from './features/skills/CombatPanel'
 import { CombatActivityDefinition } from './domain/CombatActivity'
 import { CombatSimulation } from './domain/CombatSimulation'
 import { EncounterList } from './features/skills/EncounterList'
-import { NextContract, QuestBoard, TutorialDrone } from './features/quests/QuestBoard'
+import { ContractTracker, NextContract, QuestBoard, TutorialDrone } from './features/quests/QuestBoard'
 import type { QuestLead } from './domain/QuestDefinition'
 import { questRegistry } from './content/quests'
 import { petRegistry } from './content/pets'
@@ -42,6 +42,9 @@ import { InstallationBays } from './domain/InstallationBays'
 import { PetPage } from './features/pets/PetPage'
 import type { SkillDefinition } from './domain/Skill'
 import type { PlayerState, SkillState } from './engine/types'
+import { factionRegistry } from './content/factions'
+import { FactionPage, FactionTracker } from './features/factions/FactionPage'
+import { FactionOnboarding } from './features/factions/FactionOnboarding'
 
 const activityModifiers = new ActivityModifiers()
 const activityRequirements = new ActivityRequirements()
@@ -131,7 +134,9 @@ function App() {
   const [lumenFieldGuideItemId, setLumenFieldGuideItemId] = useState<string | null>(null)
   const [skillsMenuOpen, setSkillsMenuOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [factionGuidanceStarted, setFactionGuidanceStarted] = useState(false)
   const skillsButton = useRef<HTMLButtonElement>(null)
+  const factionButton = useRef<HTMLButtonElement>(null)
   const patchDialog = useRef<HTMLElement>(null)
   const topbar = useRef<HTMLElement>(null)
   const showPatchNotes = store.hydrated && !store.offlineSummary && lastSeenVersion !== currentVersion
@@ -139,6 +144,10 @@ function App() {
   const [clock, setClock] = useState(() => Date.now())
   const tutorialVisible = store.hydrated && !store.offlineSummary && !showPatchNotes && (state.tutorial?.stage ?? 5) < 5
   const tutorialIntro = tutorialVisible && (state.tutorial?.stage ?? 0) === 0
+  const pendingFactionId = state.factionState?.pendingFirstFactionId
+  const factionOnboardingVisible = store.hydrated && !store.offlineSummary && !showPatchNotes &&
+    !tutorialVisible && !!pendingFactionId
+  const factionIntro = factionOnboardingVisible && !factionGuidanceStarted
 
   useLayoutEffect(() => {
     const header = topbar.current
@@ -231,10 +240,12 @@ function App() {
   ).sort((left, right) => left.requiredLevel - right.requiredLevel)
   const combatPreview = active instanceof CombatActivityDefinition ? active :
     visibleActivities.find((activity): activity is CombatActivityDefinition => activity instanceof CombatActivityDefinition)
-  const visibleInventory = new Inventory(state).stacks().filter(({ itemId: id }) =>
+  const inventory = new Inventory(state)
+  const visibleInventory = inventory.stacks().filter(({ itemId: id }) =>
     (inventoryFilter === 'all' || items[id].category === inventoryFilter) &&
     `${items[id].name} ${items[id].description}`.toLowerCase().includes(inventorySearch.toLowerCase()))
     .sort((left, right) => items[left.itemId].name.localeCompare(items[right.itemId].name) || left.index - right.index)
+  const inventoryCategories = Array.from(new Set(visibleInventory.map(({ itemId }) => items[itemId].category))).sort()
 
   const exportSave = () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })
@@ -269,7 +280,7 @@ function App() {
   return (
     <div className={`app-shell font-${state.fontStyle ?? 'circuit'} theme-${state.colorScheme ?? 'neon'} text-${state.textSize ?? 'medium'} panels-${state.panelSize ?? 'medium'}`}>
       <CityBackdrop />
-      <aside className="sidebar" inert={tutorialIntro}>
+      <aside className="sidebar" inert={tutorialIntro || factionIntro}>
         <div className="brand"><img src={brandMark} alt="" width="38" height="38" /><strong>NEON//CIRCUIT</strong></div>
         <nav onKeyDown={(event) => {
           if (event.key === 'Escape' && skillsMenuOpen) {
@@ -277,9 +288,13 @@ function App() {
             skillsButton.current?.focus()
           }
         }}>
-          {(['overview', 'skills', 'quests', 'combat', 'inventory', 'equipment', 'pets', ...(state.tutorial?.fieldGuideUnlocked ? ['lumen-field-guide'] as const : []), 'settings'] as const).map((tab) => (
+          {(['overview', 'skills', 'quests',
+            ...(state.factionState?.unlockedFactionIds.length ? ['factions'] as const : []),
+            'combat', 'inventory', 'equipment', 'pets',
+            ...(state.tutorial?.fieldGuideUnlocked ? ['lumen-field-guide'] as const : []), 'settings'] as const).map((tab) => (
             <Fragment key={tab}>
-              <button className={store.activeTab === tab ? 'nav-item active' : 'nav-item'} ref={tab === 'skills' ? skillsButton : undefined}
+              <button className={`${store.activeTab === tab ? 'nav-item active' : 'nav-item'}${tab === 'factions' && factionOnboardingVisible && factionGuidanceStarted && store.activeTab !== 'factions' ? ' tutorial-highlight' : ''}`}
+                ref={tab === 'skills' ? skillsButton : tab === 'factions' ? factionButton : undefined}
                 data-tutorial-target={tab === 'quests' || tab === 'skills' || tab === 'equipment' ? `navigation:${tab}` : undefined}
                 aria-expanded={tab === 'skills' ? skillsMenuOpen : undefined} aria-controls={tab === 'skills' ? 'sidebar-skill-shortcuts' : undefined}
                 onClick={() => {
@@ -288,7 +303,7 @@ function App() {
                   if (tab === 'combat') selectSkill('close_quarters')
                   store.setTab(tab)
                 }}>
-                {tab === 'lumen-field-guide' ? lumen8.name : tab}
+                {tab === 'lumen-field-guide' ? lumen8.name : tab === 'quests' ? 'contracts' : tab}
               </button>
               {tab === 'skills' && <div id="sidebar-skill-shortcuts" className="skill-shortcuts" aria-label="Skill shortcuts" hidden={!skillsMenuOpen}>
                 {skillCategories.map((category) => <section key={category} aria-label={`${category} skills`}>
@@ -312,7 +327,7 @@ function App() {
         <div className="system-status"><span className="status-dot" /> UPLINK STABLE</div>
       </aside>
 
-      <main inert={tutorialIntro}>
+      <main inert={tutorialIntro || factionIntro}>
         <header className="topbar" ref={topbar}>
           <div className="header-identity">
             <div><small>OPERATOR 01</small><strong>STREET-LEVEL CLEARANCE</strong></div>
@@ -476,7 +491,8 @@ function App() {
             </>
           )}
 
-          {store.activeTab === 'quests' && <QuestBoard state={state} onNavigate={followContractLead} />}
+          {store.activeTab === 'quests' && <QuestBoard state={state} onNavigate={followContractLead}
+            onTrack={store.setTrackedContract} />}
 
           {store.activeTab === 'skills' && (
             <section>
@@ -546,30 +562,43 @@ function App() {
               <p className="inventory-hint">Every locker slot holds one stack of up to {Inventory.stackLimit.toLocaleString()} units; overflow spills into a fresh stack. Pick a stack to offload any amount to the street market.</p>
               <div className={`inventory-layout${saleItemId && state.inventory[saleItemId] ? ' selling' : ''}`}>
               {saleItemId && (state.inventory[saleItemId] ?? 0) > 0 && (
-                <SellPanel key={saleItemId} state={state} itemId={saleItemId} onSell={store.sellItem} onClose={() => setSaleItemId(null)} />
+                <SellPanel key={saleItemId} state={state} itemId={saleItemId} onSell={store.sellItem}
+                  onClose={() => setSaleItemId(null)} onOpenItem={openItem} />
               )}
               <div className="inventory-list">
                 {visibleInventory.length === 0 && <p className="empty">Nothing in the stash matches. Scrounge up some goods or clear your scan filters.</p>}
-                {visibleInventory.map(({ itemId, quantity, index, stackCount }) => {
-                  const item = items[itemId]
-                  const stackKey = `${itemId}#${index}`
-                  const label = stackCount > 1 ? `${item.name} (stack ${index} of ${stackCount})` : item.name
-                  return (
-                    <article className={`inventory-row${saleItemId === itemId ? ' selected' : ''}`} key={stackKey}>
-                      <div className={`inventory-art ${item.rarity}`}><PixelIcon kind="item" id={itemId} size={48} /></div>
-                      <div className="item-info"><small>{item.category.toUpperCase()} // {item.rarity.toUpperCase()}{stackCount > 1 ? ` // STACK ${index}/${stackCount}` : ''}</small><h3>{item.name}</h3><p>{item.description}</p>
-                        <button className="reference-link" onClick={() => openItem(itemId)}>Sources & uses</button></div>
-                      <strong className="quantity">x{quantity.toLocaleString()}</strong>
-                      <div className="sell-controls">
-                        <button aria-label={`Select ${label} to sell`} aria-pressed={saleItemId === itemId}
-                          onClick={() => setSaleItemId(itemId)}>FENCE · {item.baseValue} {currency.symbol}</button>
-                      </div>
-                      {item instanceof EquipmentItem && index === 1 && (
-                        <button className="inventory-equip" onClick={() => store.equipItem(itemId)}>SLOT IN {item.name}</button>
-                      )}
-                    </article>
-                  )
-                })}
+                {inventoryCategories.map((category) => (
+                  <section className="inventory-category" key={category} aria-label={`${category} items`}>
+                    <h2>{category}</h2>
+                    <div className="inventory-grid">
+                      {visibleInventory.filter(({ itemId }) => items[itemId].category === category).map(({ itemId, quantity, index, stackCount }) => {
+                        const item = items[itemId]
+                        const label = stackCount > 1 ? `${item.name} (stack ${index} of ${stackCount})` : item.name
+                        return (
+                          <article className="inventory-card" key={`${itemId}#${index}`}>
+                            <button className={`inventory-slot inventory-art ${item.rarity}`} aria-label={`Select ${label} to sell`}
+                              aria-describedby={`inventory-quantity-${itemId}-${index}`}
+                              aria-pressed={saleItemId === itemId} title={`${label} · ${item.description} · ${item.baseValue} ${currency.symbol} each`}
+                              onClick={() => setSaleItemId(itemId)}>
+                              <PixelIcon kind="item" id={itemId} size={72} />
+                              <strong className="inventory-quantity" id={`inventory-quantity-${itemId}-${index}`}>x{quantity.toLocaleString()}</strong>
+                            </button>
+                            <h3>{item.name}</h3>
+                            {item instanceof EquipmentItem && index === 1 && (
+                              <button className="inventory-equip" onClick={() => store.equipItem(itemId)}>SLOT IN {item.name}</button>
+                            )}
+                          </article>
+                        )
+                      })}
+                    </div>
+                  </section>
+                ))}
+                <section className="inventory-category" aria-label="Empty slots">
+                  <h2>Empty slots <span>{inventory.freeSlots()} available</span></h2>
+                  <div className="inventory-grid" aria-hidden="true">
+                    {Array.from({ length: inventory.freeSlots() }, (_, index) => <div className="inventory-empty-slot" key={index} />)}
+                  </div>
+                </section>
               </div>
               </div>
             </section>
@@ -578,11 +607,19 @@ function App() {
           {store.activeTab === 'equipment' && <EquipmentPage state={state} onEquip={store.equipItem} onUnequip={store.unequipItem}
             onRent={store.rentGear} onSetActivePet={store.setActivePet} onSelectPet={() => store.setTab('pets')} />}
 
+          {store.activeTab === 'factions' && state.factionState?.unlockedFactionIds.length && (
+            <FactionPage state={state} now={clock}
+              onAccept={store.acceptFactionContract} onSubmit={store.submitFactionContract}
+              onAcceptAndComplete={store.acceptAndCompleteFactionContract}
+              onMulligan={store.mulliganFactionOffer} onCancel={store.cancelFactionContract}
+              onTrack={store.setTrackedFactionOffer} />
+          )}
+
           {store.activeTab === 'pets' && <PetPage state={state} now={clock} onSetActive={store.setActivePet}
             onPurchase={store.purchasePet} onSetFeedItem={store.setPetFeedItem} onSetPalette={store.setPetPalette} onMerge={store.mergePets} />}
 
           {store.activeTab === 'lumen-field-guide' && (
-            <LumenFieldGuide key={lumenFieldGuideItemId ?? 'home'} initialItemId={lumenFieldGuideItemId} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} onOpenActivity={openActivity} onOpenSkill={(id) => { selectSkill(id); store.setTab('overview') }}
+            <LumenFieldGuide key={lumenFieldGuideItemId ?? 'home'} initialItemId={lumenFieldGuideItemId} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} factions={state.factionState} onOpenActivity={openActivity} onOpenSkill={(id) => { selectSkill(id); store.setTab('overview') }}
               onReplayTutorial={() => {
                 store.startTutorialReplay()
                 setLumenFieldGuideItemId(null)
@@ -649,6 +686,10 @@ function App() {
           )}
         </div>
       </main>
+      {!store.offlineSummary && !showPatchNotes && !tutorialVisible && !factionOnboardingVisible && <div className="contract-tracker-stack">
+        <ContractTracker state={state} onClose={() => store.setTrackedContract(null)} />
+        <FactionTracker state={state} now={clock} onClose={() => store.setTrackedFactionOffer(null)} />
+      </div>}
 
       {store.offlineSummary && (
         <div className="offline-modal">
@@ -683,6 +724,12 @@ function App() {
       )}
       {tutorialVisible && <TutorialDrone state={state} activeTab={store.activeTab} onAdvance={store.setTutorialStage} onReplayAdvance={store.advanceTutorialReplay}
         selectedSkillId={selectedSkillId} skillsMenuOpen={skillsMenuOpen} />}
+      {factionOnboardingVisible && pendingFactionId && (
+        <FactionOnboarding factionName={factionRegistry.get(pendingFactionId)?.name ?? pendingFactionId}
+          started={factionGuidanceStarted} onStart={() => setFactionGuidanceStarted(true)}
+          onFinish={() => { store.dismissFactionOnboarding(); setFactionGuidanceStarted(false) }}
+          activeTab={store.activeTab} navigationButton={factionButton} />
+      )}
       {showPatchNotes && (
         <div className="offline-modal patch-modal">
           <article ref={patchDialog} role="dialog" aria-modal="true" aria-labelledby="patch-notes-title" tabIndex={-1} onKeyDown={(event) => {
