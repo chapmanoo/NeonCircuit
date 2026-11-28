@@ -299,7 +299,10 @@ function App() {
                         onClick={() => {
                           selectSkill(definition.id)
                           store.setTab('overview')
-                          if (tutorialVisible || window.innerWidth <= 620) setSkillsMenuOpen(false)
+                          if (tutorialVisible || window.innerWidth <= 620) {
+                            setSkillsMenuOpen(false)
+                            if (window.innerWidth <= 620) skillsButton.current?.focus()
+                          }
                         }}>{definition.name}</button>)}
                 </section>)}
               </div>}
