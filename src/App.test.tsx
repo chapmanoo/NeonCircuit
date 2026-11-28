@@ -3,13 +3,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { useGameStore } from './app/gameStore'
-import { createInitialState } from './engine/progression'
+import { createInitialState, upgradePlayerState } from './engine/progression'
 import { skills } from './content/skills'
+import { activities } from './content/activities'
 import { items } from './content/items'
 import { loadGame, saveGame } from './engine/persistence'
 import { GearRental } from './domain/GearRental'
 import { PetCollection } from './domain/PetCollection'
 import { petRegistry } from './content/pets'
+import { QuestJournal } from './domain/QuestJournal'
+import type { PlayerState } from './engine/types'
 
 vi.mock('./engine/persistence', () => ({
   loadGame: vi.fn(async () => null),
@@ -17,16 +20,463 @@ vi.mock('./engine/persistence', () => ({
 }))
 
 beforeEach(() => {
-  useGameStore.setState({ state: createInitialState(), activeTab: 'overview', hydrated: false, notice: null, offlineSummary: null })
+  const state = createInitialState()
+  state.tutorial = { stage: 5, fieldGuideUnlocked: true }
+  useGameStore.setState({ state, activeTab: 'overview', hydrated: false, notice: null, offlineSummary: null })
 })
 afterEach(cleanup)
 
-async function openApp() {
+async function openApp(newPlayer = false) {
   render(<App />)
   await waitFor(() => expect(useGameStore.getState().hydrated).toBe(true))
+  if (!newPlayer) {
+    act(() => {
+      const state = useGameStore.getState().state
+      useGameStore.setState({ state: { ...state, tutorial: { stage: 5, fieldGuideUnlocked: true } } })
+    })
+  }
+}
+
+function stateAtMissingSalvageTool(inventory: PlayerState['inventory'] = {}, tutorialStage = 1) {
+  const state = createInitialState()
+  state.tutorial = { stage: tutorialStage, fieldGuideUnlocked: true }
+  state.inventory = inventory
+  state.activeActivityId = null
+  state.questProgress!.acquiredItems = {
+    scrap_metal: 24, alloy_ingot: 3, wire_bundle: 2, circuit: 1, salvage_tool: 1,
+  }
+  new QuestJournal(state).update()
+  return state
 }
 
 describe('progression interface', () => {
+  it.each([undefined, { stage: 0, fieldGuideUnlocked: false }])('opens existing saves without onboarding: %j', async (tutorial) => {
+    const state = createInitialState()
+    state.tutorial = tutorial
+    vi.mocked(loadGame).mockResolvedValueOnce(state)
+    await openApp(true)
+    expect(screen.queryByRole('dialog', { name: 'Meet LUMEN-8' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Tutorial drone' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'LUMEN-8' })).toBeDefined()
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
+      tutorial: { stage: 5, fieldGuideUnlocked: true },
+    }))
+  })
+
+  it('guides a sold multitool through crafting and supply recovery before equipping', async () => {
+    await openApp()
+    act(() => useGameStore.setState({ state: stateAtMissingSalvageTool({}, 2) }))
+
+    const source = document.querySelector<HTMLButtonElement>('.play-main [data-tutorial-target="activity:abandoned_alleyways"]')
+    expect(source).not.toBeNull()
+    expect(source?.textContent).toBe('JACK IN')
+    expect(screen.getByText(/Input check: more Scrap Metal required/)).toBeDefined()
+    expect(screen.getByText(/direct you back to Fabricate Salvage Multitools/)).toBeDefined()
+  })
+
+  it('reopens a collapsed contract before focusing its tutorial lead', async () => {
+    await openApp()
+    act(() => useGameStore.setState({ state: stateAtMissingSalvageTool({ alloy_ingot: 2, circuit: 1 }) }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+    const lead = document.querySelector<HTMLButtonElement>('[data-tutorial-target="activity:craft_salvage_tool"]')!
+    const contract = lead.closest<HTMLDetailsElement>('.contract-card')!
+    expect(contract.open).toBe(true)
+    expect(document.activeElement).toBe(lead)
+
+    fireEvent.click(contract.querySelector('summary')!)
+    expect(contract.open).toBe(false)
+    fireEvent.scroll(window)
+    await waitFor(() => expect(contract.open).toBe(true))
+  })
+
+  it('replays every completed introductory milestone without resetting the save or repeating contract rewards', async () => {
+    const state = createInitialState()
+    state.tutorial = { stage: 5, fieldGuideUnlocked: true }
+    state.activeActivityId = null
+    state.inventory = { scrap_metal: 64, alloy_ingot: 8, wire_bundle: 8, circuit: 4, salvage_tool: 2 }
+    state.equipment = { utility: 'salvage_tool' }
+    state.questProgress!.acquiredItems = { scrap_metal: 100, alloy_ingot: 10, wire_bundle: 10, circuit: 5, salvage_tool: 3 }
+    new QuestJournal(state).update()
+    vi.mocked(loadGame).mockResolvedValueOnce(state)
+    vi.useFakeTimers()
+    try {
+      render(<App />)
+      await act(async () => { await useGameStore.getState().hydrate() })
+      const original = structuredClone(useGameStore.getState().state)
+      fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Replay tutorial' }))
+      expect(screen.getByRole('heading', { name: 'Guidance replay online.' })).toBeDefined()
+      expect(useGameStore.getState().state.inventory).toEqual(original.inventory)
+      expect(useGameStore.getState().state.equipment).toEqual(original.equipment)
+      expect(useGameStore.getState().state.questProgress).toEqual(original.questProgress)
+      expect(useGameStore.getState().state.credits).toBe(original.credits)
+      expect(useGameStore.getState().state.tutorial?.fieldGuideUnlocked).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Begin replay' }))
+      fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+      expect(document.querySelector<HTMLSelectElement>('select[aria-label="Contract view"]')?.value).toBe('all')
+
+      const practice = (id: string, elapsedMs: number, index: number) => {
+        let control = document.querySelector<HTMLButtonElement>(`[data-tutorial-target="activity:${id}"]`)
+        if (control?.closest('.quest-board')) {
+          fireEvent.click(control)
+          control = document.querySelector<HTMLButtonElement>(`[data-tutorial-target="activity:${id}"]`)
+        } else if (!control) {
+          fireEvent.click(screen.getByRole('button', { name: 'skills' }))
+          fireEvent.click(document.querySelector<HTMLButtonElement>(`[data-tutorial-target="skill:${activities[id].skillId}"]`)!)
+          control = document.querySelector<HTMLButtonElement>(`[data-tutorial-target="activity:${id}"]`)
+        }
+        expect(control?.disabled).toBe(false)
+        fireEvent.click(control!)
+        act(() => useGameStore.getState().tick(elapsedMs))
+        expect(useGameStore.getState().state.tutorial?.replay?.objectiveIndex).toBe(index)
+      }
+      practice('abandoned_alleyways', 60000, 1)
+      practice('smelt_scrap', 18000, 2)
+      const restored = upgradePlayerState(structuredClone(useGameStore.getState().state))
+      cleanup()
+      useGameStore.setState({ hydrated: false })
+      vi.mocked(loadGame).mockResolvedValueOnce(restored)
+      render(<App />)
+      await act(async () => { await useGameStore.getState().hydrate() })
+      expect(useGameStore.getState().state.tutorial?.replay?.objectiveIndex).toBe(2)
+      practice('reclaim_wire', 5000, 3)
+      practice('assemble_circuit', 7000, 4)
+      practice('craft_salvage_tool', 10000, 5)
+      fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+      const unslot = document.querySelector<HTMLButtonElement>('[data-tutorial-target="unequip:utility"]')!
+      expect(document.activeElement).toBe(unslot)
+      fireEvent.click(unslot)
+      fireEvent.click(document.querySelector<HTMLButtonElement>('[data-tutorial-target="equip:salvage_tool"]')!)
+      expect(screen.getByRole('heading', { name: 'Guidance replay complete.' })).toBeDefined()
+      fireEvent.click(screen.getByRole('button', { name: 'Keep LUMEN-8 on call' }))
+      expect(useGameStore.getState().state.tutorial?.replay).toBeUndefined()
+      expect(screen.queryByRole('region', { name: 'Tutorial drone' })).toBeNull()
+      expect(useGameStore.getState().state.questProgress?.completedIds).toEqual(original.questProgress?.completedIds)
+      expect(useGameStore.getState().state.credits).toBe(original.credits - 5)
+      expect(useGameStore.getState().state.equipment).toEqual(original.equipment)
+    } finally {
+      cleanup()
+      vi.useRealTimers()
+    }
+  })
+
+  it('introduces new operators through LUMEN-8 and grants knowledge access persistently', async () => {
+    const state = createInitialState()
+    state.tutorial = { stage: 0, fieldGuideUnlocked: false }
+    useGameStore.setState({ state, activeTab: 'overview', hydrated: false, notice: null, offlineSummary: null })
+    await openApp(true)
+
+    const introduction = screen.getByRole('dialog', { name: 'Meet LUMEN-8' })
+    const portrait = introduction.querySelector<HTMLImageElement>('.npc-portrait img')
+    expect(portrait?.getAttribute('src')).toContain('lumen_8.png')
+    expect(portrait?.getAttribute('alt')).toBe('')
+    expect(introduction.getAttribute('aria-modal')).toBe('true')
+    expect(document.querySelector('.sidebar')?.hasAttribute('inert')).toBe(true)
+    expect(document.querySelector('.app-shell > main')?.hasAttribute('inert')).toBe(true)
+    expect(screen.getByRole('heading', { name: 'Operator detected. Guidance online.' })).toBeDefined()
+    const begin = within(introduction).getByRole('button', { name: 'Begin first shift' })
+    expect(document.activeElement).toBe(begin)
+    fireEvent.keyDown(begin, { key: 'Tab' })
+    expect(document.activeElement).toBe(begin)
+    const skip = within(introduction).getByRole('button', { name: 'Skip Tutorial' })
+    fireEvent.keyDown(begin, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(skip)
+    fireEvent.keyDown(skip, { key: 'Tab' })
+    expect(document.activeElement).toBe(begin)
+    expect(screen.queryByRole('button', { name: 'LUMEN-8' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Begin first shift' }))
+    expect(document.querySelector('.npc-portrait img')?.getAttribute('src')).toContain('lumen_8_pointing.png')
+    expect(useGameStore.getState().state.tutorial).toEqual({ stage: 1, fieldGuideUnlocked: false, autoOnboarding: true })
+    expect(useGameStore.getState().activeTab).toBe('overview')
+    expect(screen.getByText('Next action: click the highlighted quests tab. Your contract instructions are listed there.')).toBeDefined()
+    expect(screen.queryByRole('button', { name: /Show me:/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+    expect(useGameStore.getState().activeTab).toBe('quests')
+    expect(screen.queryByRole('dialog', { name: 'Meet LUMEN-8' })).toBeNull()
+    expect(document.querySelector('.sidebar')?.hasAttribute('inert')).toBe(false)
+
+    act(() => useGameStore.getState().setTutorialStage(5))
+    fireEvent.click(screen.getByRole('button', { name: 'overview' }))
+    expect(screen.queryByRole('region', { name: 'Tutorial drone' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'LUMEN-8' })).toBeDefined()
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
+      tutorial: { stage: 5, fieldGuideUnlocked: true, autoOnboarding: true },
+    }))
+  })
+
+  it('lets players use normal view while waiting and regains attention for the next milestone', async () => {
+    await openApp(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin first shift' }))
+    fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Scope out Abandoned Alleyways' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize Guidance' }))
+    expect(document.querySelector('.tutorial-shade, .tutorial-spotlight')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Tutorial drone' })).toBeNull()
+    const resume = screen.getByRole('button', { name: /Resume guide/ })
+    fireEvent.click(resume)
+    expect(screen.getByRole('region', { name: 'Tutorial drone' })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize Guidance' }))
+    fireEvent.click(screen.getByRole('button', { name: 'inventory' }))
+    act(() => useGameStore.getState().tick(5000))
+    expect(document.querySelector('.tutorial-shade, .tutorial-spotlight')).toBeNull()
+    expect(useGameStore.getState().activeTab).toBe('inventory')
+    act(() => useGameStore.getState().tick(55000))
+    expect(screen.getByRole('region', { name: 'Tutorial drone' })).toBeDefined()
+    expect(document.querySelector('.tutorial-shade, .tutorial-spotlight')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: /Resume guide/ })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'skills' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Scope out Smelt Alloy Ingots' }))
+    fireEvent.click(document.querySelector<HTMLButtonElement>('[data-tutorial-target="activity:smelt_scrap"]')!)
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize Guidance' }))
+    act(() => useGameStore.getState().tick(18000))
+    expect(useGameStore.getState().state.questProgress?.objectives.wire_the_bench.alloy).toBe(3)
+    expect(screen.getByRole('region', { name: 'Tutorial drone' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: /Resume guide/ })).toBeNull()
+  })
+
+  it('skips to save-restored LUMEN-8 access without completing or rewarding contracts', async () => {
+    await openApp(true)
+    const before = structuredClone(useGameStore.getState().state)
+    fireEvent.click(screen.getByRole('button', { name: 'Skip Tutorial' }))
+    expect(screen.getByRole('heading', { name: 'Guidance link available.' })).toBeDefined()
+    expect(screen.getByText(/I have the information you need to proceed/)).toBeDefined()
+    expect(document.querySelector('.npc-portrait img')?.getAttribute('src')).toContain('lumen_8_handoff.png')
+    expect(screen.queryByRole('button', { name: 'LUMEN-8' })).toBeNull()
+    const skipped = useGameStore.getState().state
+    expect(skipped.credits).toBe(before.credits)
+    expect(skipped.skills).toEqual(before.skills)
+    expect(skipped.questProgress).toEqual(before.questProgress)
+    expect(skipped.tutorial).toEqual({ stage: 4, fieldGuideUnlocked: false, autoOnboarding: true })
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ tutorial: skipped.tutorial }))
+    const restored = upgradePlayerState(structuredClone(skipped))
+    restored.lastUpdatedAt = Date.now()
+    cleanup()
+    useGameStore.setState({ hydrated: false })
+    vi.mocked(loadGame).mockResolvedValueOnce(restored)
+    await openApp(true)
+    expect(screen.getByRole('heading', { name: 'Guidance link available.' })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep LUMEN-8 on call' }))
+    expect(screen.queryByRole('region', { name: 'Tutorial drone' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
+    expect(screen.getByRole('heading', { name: 'LUMEN-8' })).toBeDefined()
+    expect(useGameStore.getState().state.questProgress?.completedIds).toEqual(before.questProgress?.completedIds)
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
+      tutorial: { stage: 5, fieldGuideUnlocked: true, autoOnboarding: true },
+    }))
+  })
+
+  it.each([8, 0])('recovers missing multitool inputs through Skills with %i scrap available', async (scrap) => {
+    const state = createInitialState()
+    state.tutorial = { stage: 2, fieldGuideUnlocked: false, autoOnboarding: true }
+    state.activeActivityId = null
+    state.questProgress!.acquiredItems = { scrap_metal: 24, alloy_ingot: 3, wire_bundle: 2, circuit: 1 }
+    state.inventory = { scrap_metal: scrap, circuit: 1 }
+    new QuestJournal(state).update()
+    vi.mocked(loadGame).mockResolvedValueOnce(state)
+    await openApp(true)
+    fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Scope out Fabricate Salvage Multitools' })[0])
+    const originalProgress = structuredClone(useGameStore.getState().state.questProgress)
+    expect(screen.getByRole('heading', { name: scrap ? 'Restock Alloy Ingot' : 'Restock Scrap Metal' })).toBeDefined()
+
+    const chooseSkill = (id: string) => {
+      const menu = screen.getByRole('button', { name: 'skills' })
+      expect(document.activeElement).toBe(menu)
+      fireEvent.click(menu)
+      const shortcut = document.querySelector<HTMLButtonElement>(`[data-tutorial-target="skill:${id}"]`)!
+      expect(document.activeElement).toBe(shortcut)
+      fireEvent.click(shortcut)
+    }
+    const start = (id: string) => {
+      const control = document.querySelector<HTMLButtonElement>(`[data-tutorial-target="activity:${id}"]`)!
+      expect(control.disabled).toBe(false)
+      expect(document.activeElement).toBe(control)
+      fireEvent.click(control)
+    }
+
+    if (!scrap) {
+      chooseSkill('scavenging')
+      start('abandoned_alleyways')
+      fireEvent.click(screen.getByRole('button', { name: 'Minimize Guidance' }))
+      act(() => useGameStore.getState().tick(15000))
+      expect(useGameStore.getState().state.inventory.scrap_metal).toBe(6)
+      expect(screen.getByRole('button', { name: /Resume guide/ })).toBeDefined()
+      act(() => useGameStore.getState().tick(5000))
+      expect(screen.queryByRole('button', { name: /Resume guide/ })).toBeNull()
+      expect(screen.getByRole('heading', { name: 'Restock Alloy Ingot' })).toBeDefined()
+    }
+    chooseSkill('refining')
+    start('smelt_scrap')
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize Guidance' }))
+    act(() => useGameStore.getState().tick(6000))
+    expect(useGameStore.getState().state.inventory.alloy_ingot).toBe(1)
+    expect(screen.getByRole('button', { name: /Resume guide/ })).toBeDefined()
+    act(() => useGameStore.getState().tick(6000))
+    expect(useGameStore.getState().state.inventory.alloy_ingot).toBe(2)
+    expect(screen.queryByRole('button', { name: /Resume guide/ })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Tutorial drone' })).toBeDefined()
+    expect(useGameStore.getState().state.questProgress?.completedIds).toEqual(originalProgress?.completedIds)
+    const activeBeforeBrowsing = useGameStore.getState().state.activeActivityId
+    chooseSkill('fabrication')
+    expect(useGameStore.getState().state.activeActivityId).toBe(activeBeforeBrowsing)
+    start('craft_salvage_tool')
+    act(() => useGameStore.getState().tick(10000))
+    expect(useGameStore.getState().state.inventory.salvage_tool).toBe(1)
+    expect(useGameStore.getState().state.questProgress?.objectives.field_upgrade.tool).toBe(1)
+  })
+
+  it.each(['quests navigation', 'running gig'])('removes the %s spotlight immediately when skipping to LUMEN-8 access', async (step) => {
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 100, left: 200, width: 120, height: 40, bottom: 140, right: 320, x: 200, y: 100, toJSON: () => ({}),
+    })
+    try {
+      await openApp(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Begin first shift' }))
+      if (step === 'running gig') {
+        fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Scope out Abandoned Alleyways' }))
+      }
+      expect(document.querySelector('.tutorial-spotlight')).not.toBeNull()
+      const before = structuredClone(useGameStore.getState().state.questProgress)
+      fireEvent.click(screen.getByRole('button', { name: 'Skip Tutorial' }))
+      expect(screen.getByRole('heading', { name: 'Guidance link available.' })).toBeDefined()
+      expect(document.querySelector('.tutorial-spotlight')).toBeNull()
+      expect(document.querySelector('.tutorial-shade')).not.toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep LUMEN-8 on call' }))
+      expect(useGameStore.getState().state.questProgress).toEqual(before)
+      act(() => useGameStore.getState().tick(250))
+      expect(document.querySelector('.tutorial-spotlight')).toBeNull()
+    } finally {
+      bounds.mockRestore()
+    }
+  })
+
+  it('spotlights successive production and equipment controls and removes dimming after the handoff', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 100, left: 200, width: 120, height: 40, bottom: 140, right: 320, x: 200, y: 100, toJSON: () => ({}),
+    })
+    try {
+      await openApp(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Begin first shift' }))
+      fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Scope out Abandoned Alleyways' }))
+      expect(document.querySelector('.npc-portrait img')?.getAttribute('src')).toContain('lumen_8_scanning.png')
+      act(() => useGameStore.getState().tick(60000))
+      expect(document.querySelector('.npc-portrait img')?.getAttribute('src')).toContain('lumen_8_pointing.png')
+      fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Scope out Smelt Alloy Ingots' }))
+      const smelt = document.querySelector<HTMLButtonElement>('[data-tutorial-target="activity:smelt_scrap"]')!
+      expect(smelt.textContent).toBe('JACK IN')
+      expect(document.querySelector<HTMLElement>('.tutorial-spotlight')?.style.top).toBe('92px')
+      expect(screen.getByText(/click JACK IN on the highlighted gig/)).toBeDefined()
+      expect(document.activeElement).toBe(smelt)
+      expect(screen.queryByRole('button', { name: /Show me:/ })).toBeNull()
+      bounds.mockReturnValue({
+        top: 180, left: 200, width: 120, height: 40, bottom: 220, right: 320, x: 200, y: 180, toJSON: () => ({}),
+      })
+      await waitFor(() => expect(document.querySelector<HTMLElement>('.tutorial-spotlight')?.style.top).toBe('172px'))
+      const panel = screen.getByRole('region', { name: 'Tutorial drone' })
+      expect(panel.style.top).toBe('')
+      const midpoint = window.innerHeight / 2
+      for (const top of [midpoint - 21, midpoint - 19, midpoint - 21]) {
+        bounds.mockReturnValue({
+          top, left: 200, width: 120, height: 40, bottom: top + 40, right: 320, x: 200, y: top, toJSON: () => ({}),
+        })
+        fireEvent.scroll(window)
+        expect(document.querySelector<HTMLElement>('.tutorial-spotlight')?.style.top).toBe(`${top - 8}px`)
+        expect(panel.style.top).toBe('')
+      }
+      const active = useGameStore.getState().state.activeActivityId
+      expect(active).toBe('abandoned_alleyways')
+      fireEvent.click(smelt)
+      expect(useGameStore.getState().state.activeActivityId).toBe('smelt_scrap')
+
+      const acquire = (itemId: string, quantity: number) => act(() => {
+        const state = useGameStore.getState().state
+        state.inventory[itemId] = quantity
+        new QuestJournal(state).update()
+        useGameStore.setState({ state: { ...state } })
+      })
+      acquire('alloy_ingot', 3)
+      fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Scope out Reclaim Copper Wire' }))
+      expect(document.querySelector('[data-tutorial-target="activity:reclaim_wire"]')).not.toBeNull()
+      acquire('wire_bundle', 2)
+      fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Scope out Assemble Circuit Boards' }))
+      expect(document.querySelector('[data-tutorial-target="activity:assemble_circuit"]')).not.toBeNull()
+      acquire('circuit', 1)
+      fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+      fireEvent.click(screen.getAllByRole('button', { name: 'Scope out Fabricate Salvage Multitools' })[0])
+      expect(document.querySelector('[data-tutorial-target="activity:craft_salvage_tool"]')).not.toBeNull()
+      acquire('salvage_tool', 1)
+      fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Go to equipment' }))
+      const equip = document.querySelector<HTMLButtonElement>('[data-tutorial-target="equip:salvage_tool"]')!
+      expect(screen.getByText('Equipment check: multitool not equipped. Click SLOT IN on the highlighted multitool to activate it.')).toBeDefined()
+      fireEvent.click(equip)
+      expect(document.querySelector('.npc-portrait img')?.getAttribute('src')).toContain('lumen_8_handoff.png')
+      fireEvent.click(screen.getByRole('button', { name: 'Keep LUMEN-8 on call' }))
+      expect(document.querySelector('.tutorial-shade, .tutorial-spotlight')).toBeNull()
+      expect(screen.queryByRole('region', { name: 'Tutorial drone' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'LUMEN-8' })).toBeDefined()
+      expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
+        tutorial: { stage: 5, fieldGuideUnlocked: true, autoOnboarding: true },
+      }))
+    } finally {
+      bounds.mockRestore()
+      random.mockRestore()
+    }
+  })
+
+  it('shows real action progress while boosted and awards XP when the action finishes', async () => {
+    await openApp()
+    const now = Date.now()
+    act(() => {
+      const state = useGameStore.getState().state
+      useGameStore.setState({ state: {
+        ...state, activityProgressMs: 2000,
+        boost: { readyAt: now + 60000, expiresAt: now + 80000, activeFrom: now - 1000, activeUntil: now + 14000 },
+      } })
+    })
+    const progress = screen.getByRole('progressbar', { name: 'Action progress' })
+    expect(progress.getAttribute('aria-valuenow')).toBe('40')
+    expect(screen.getByText('2.50 SEC / ACTION')).toBeDefined()
+    act(() => { useGameStore.getState().tick(250) })
+    expect(progress.getAttribute('aria-valuenow')).toBe('50')
+    expect(useGameStore.getState().state.skills.scavenging.experience).toBe(0)
+    act(() => {
+      for (let i = 0; i < 5; i++) useGameStore.getState().tick(250)
+    })
+    expect(progress.getAttribute('aria-valuenow')).toBe('0')
+    expect(useGameStore.getState().state.skills.scavenging.experience).toBe(8)
+  })
+
+  it('offers an accessible combat XP boost without advertising faster attacks', async () => {
+    await openApp()
+    const now = Date.now()
+    const state = useGameStore.getState().state
+    act(() => {
+      useGameStore.setState({ state: {
+        ...state, activeActivityId: 'combat_close_quarters_t0',
+        boost: { readyAt: now - 1000, expiresAt: now + 20000, activeUntil: 0 },
+      } })
+    })
+    const button = screen.getByRole('button', { name: /BOOST.*DEFENCE \+ VITALITY XP/ })
+    expect(screen.getByRole('img', { name: /Operator/ })).toBeDefined()
+    expect(button.textContent).not.toContain('2X ACTIONS')
+    fireEvent.click(button)
+    expect(screen.queryByRole('button', { name: /BOOST.*DEFENCE/ })).toBeNull()
+    expect(useGameStore.getState().state.skills.defence.experience).toBe(1)
+    expect(useGameStore.getState().state.skills.vitality.experience).toBe(1)
+    expect(screen.getByText(/Combat boost: \+1 Defence XP, \+1 Vitality XP/)).toBeDefined()
+    expect(screen.queryByText('OVERCLOCK ACTIVE')).toBeNull()
+  })
+
   it('shows an empty Menagerie before the first contract awards a pet', async () => {
     await openApp()
     fireEvent.click(screen.getByRole('button', { name: 'pets' }))
@@ -186,7 +636,7 @@ describe('progression interface', () => {
     expect(screen.getByRole('heading', { name: 'While You Were Offline' })).toBeDefined()
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'COPY THAT' }))
-    const dialog = screen.getByRole('dialog', { name: "What's New in 0.1.0" })
+    const dialog = screen.getByRole('dialog', { name: "What's New in 0.1.1" })
     expect(within(dialog).getByText(/Changes since version 0\.0\.1/)).toBeDefined()
     expect(within(dialog).getByText(/guidance drone/)).toBeDefined()
     expect(within(dialog).getByText(/Meet Green Slime/)).toBeDefined()
@@ -194,16 +644,18 @@ describe('progression interface', () => {
     expect(document.activeElement).toBe(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: 'GOT IT' }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.1.0' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Field Guide' }))
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.1.1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
     fireEvent.click(screen.getByRole('button', { name: /^Patch Notes/ }))
+    expect(within(screen.getByRole('article')).getByText(/Periodic BOOST prompts/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /Version 0\.1\.0/ }))
     expect(within(screen.getByRole('article')).getByText(/Meet Green Slime/)).toBeDefined()
   })
 
   it('does not show upgrade notes for a new player', async () => {
     await openApp()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(useGameStore.getState().state.lastSeenVersion).toBe('0.1.0')
+    expect(useGameStore.getState().state.lastSeenVersion).toBe('0.1.1')
   })
 
   it('shows the update after importing a legacy save', async () => {
@@ -214,7 +666,7 @@ describe('progression interface', () => {
     const backup = new File(['backup'], 'backup.json', { type: 'application/json' })
     Object.defineProperty(backup, 'text', { value: async () => JSON.stringify(legacy) })
     fireEvent.change(screen.getByLabelText('Import save'), { target: { files: [backup] } })
-    expect(await screen.findByRole('dialog', { name: "What's New in 0.1.0" })).toBeDefined()
+    expect(await screen.findByRole('dialog', { name: "What's New in 0.1.1" })).toBeDefined()
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.0.1' }))
   })
 
@@ -227,7 +679,7 @@ describe('progression interface', () => {
     Object.defineProperty(backup, 'text', { value: async () => JSON.stringify(createInitialState()) })
     fireEvent.change(screen.getByLabelText('Import save'), { target: { files: [backup] } })
     await waitFor(() => expect(screen.getByRole('navigation')).toBeDefined())
-    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.1.0' }))
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.1.1' }))
   })
 
   it('updates the running supply clock as time passes and hides it for resource-free jobs', async () => {
@@ -271,6 +723,21 @@ describe('progression interface', () => {
     expect(useGameStore.getState().state.gearLeases?.weapon?.itemId).toBe('weapon_ballistic_t1')
   })
 
+  it('opens and closes the creator’s AI disclosure in settings', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'settings' }))
+    const about = screen.getByRole('button', { name: 'About' })
+    expect(about.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(about)
+    expect(about.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText(/GitHub Copilot to review and generate code/)).toBeDefined()
+    expect(screen.getByText(/help with the tone of the dialogue/)).toBeDefined()
+    expect(screen.getByText(/work full-time in an AI-heavy industry/)).toBeDefined()
+    fireEvent.click(about)
+    expect(about.getAttribute('aria-expanded')).toBe('false')
+    expect(document.getElementById('about-note')?.hidden).toBe(true)
+  })
+
   it('switches and saves the display typeface without changing game progress', async () => {
     await openApp()
     fireEvent.click(screen.getByRole('button', { name: 'settings' }))
@@ -300,6 +767,34 @@ describe('progression interface', () => {
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ colorScheme: 'contrast', textSize: 'large', panelSize: 'small' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Colour scheme' }), { target: { value: 'ember' } })
     expect(document.querySelector('.app-shell')?.classList.contains('theme-ember')).toBe(true)
+  })
+
+  it('restores display preferences in a new session', async () => {
+    let saved: PlayerState | null = null
+    vi.mocked(saveGame).mockImplementation(async (state) => { saved = structuredClone(state) })
+    vi.mocked(loadGame).mockImplementation(async () => saved)
+    try {
+      await openApp()
+      fireEvent.click(screen.getByRole('button', { name: 'settings' }))
+      fireEvent.change(screen.getByRole('combobox', { name: 'Colour scheme' }), { target: { value: 'ember' } })
+      fireEvent.change(screen.getByRole('combobox', { name: 'Text size' }), { target: { value: 'large' } })
+      fireEvent.change(screen.getByRole('combobox', { name: 'Panel size' }), { target: { value: 'small' } })
+      fireEvent.change(screen.getByRole('combobox', { name: 'Typeface' }), { target: { value: 'classic' } })
+      cleanup()
+      useGameStore.setState({ state: createInitialState(), activeTab: 'overview', hydrated: false, notice: null, offlineSummary: null })
+      await openApp()
+      const shell = document.querySelector('.app-shell')
+      expect(shell?.classList.contains('theme-ember')).toBe(true)
+      expect(shell?.classList.contains('text-large')).toBe(true)
+      expect(shell?.classList.contains('panels-small')).toBe(true)
+      expect(shell?.classList.contains('font-classic')).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'settings' }))
+      expect(screen.getByRole('combobox', { name: 'Colour scheme' })).toHaveProperty('value', 'ember')
+      expect(screen.getByRole('combobox', { name: 'Text size' })).toHaveProperty('value', 'large')
+    } finally {
+      vi.mocked(saveGame).mockImplementation(async () => {})
+      vi.mocked(loadGame).mockImplementation(async () => null)
+    }
   })
 
   it('updates the sell panel offset when the topbar changes height', async () => {
@@ -435,7 +930,7 @@ describe('progression interface', () => {
     ['Extract Ore - Undercity', 'Extraction', 'extraction', 'extract_ore_t0', false],
     ['Extract Ore - Citadel', 'Extraction', 'extraction', 'extract_ore_t7', true],
     ['Service Drone', 'Combat', 'ballistics', 'battle_enemy_tech_t0', false],
-  ] as const)('opens wiki activity %s in its action screen without starting it', async (name, destination, skillId, activityId, locked) => {
+  ] as const)('opens LUMEN-8 activity %s in its action screen without starting it', async (name, destination, skillId, activityId, locked) => {
     await openApp()
     if (destination === 'Combat') {
       act(() => {
@@ -444,8 +939,8 @@ describe('progression interface', () => {
       })
     }
     const activeId = useGameStore.getState().state.activeActivityId
-    fireEvent.click(screen.getByRole('button', { name: 'Field Guide' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search Field Guide' }), { target: { value: name } })
+    fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search LUMEN-8' }), { target: { value: name } })
     fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }))
     fireEvent.click(within(screen.getByRole('article')).getByRole('button', { name: `Open in ${destination}` }))
     expect(screen.getByRole('combobox', { name: 'Choose a skill' })).toHaveProperty('value', skillId)
@@ -483,14 +978,15 @@ describe('progression interface', () => {
   })
 
   it('guides a new operator to the first quest and first gig', async () => {
-    await openApp()
-    expect(screen.getByRole('region', { name: 'Tutorial drone' })).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: 'View first quest' }))
+    await openApp(true)
+    expect(screen.getByRole('dialog', { name: 'Meet LUMEN-8' })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Begin first shift' }))
+    fireEvent.click(screen.getByRole('button', { name: 'quests' }))
     expect(screen.getByRole('heading', { name: 'Fixer Contracts' })).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: 'overview' }))
-    fireEvent.click(screen.getByRole('button', { name: 'View first gig' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Scope out Abandoned Alleyways' }))
     expect(screen.getByRole('heading', { name: 'Scavenging Activities' })).toBeDefined()
     expect(screen.getByRole('textbox', { name: 'Search activities' })).toHaveProperty('value', 'Abandoned Alleyways')
+    expect(screen.getByText(/Activity status: running. Current objective:/)).toBeDefined()
   })
 
   it('keeps the active gig visible and exposes health while fighting on other pages', async () => {

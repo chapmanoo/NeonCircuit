@@ -12,9 +12,11 @@ import { combatSceneId, idleSceneId, skillSceneId } from '../domain/ActionSceneD
 import { ArbitrageAudit } from '../domain/Market'
 import { installationRegistry } from './installations'
 import { petRegistry } from './pets'
+import { npcRegistry } from './npcs'
 
 export function validateContent(): string[] {
   const errors: string[] = []
+  for (const npc of npcRegistry.all()) errors.push(...npc.validate())
   for (const icon of iconRegistry.all()) errors.push(...icon.validate())
   for (const scene of sceneRegistry.all()) errors.push(...scene.validate())
   for (const id of [idleSceneId, combatSceneId('melee'), combatSceneId('ballistic'), combatSceneId('tech')]) {

@@ -5,10 +5,10 @@
 - `src/engine` contains browser-independent progression and simulation logic.
 - `src/content` contains strongly typed data definitions.
 - `src/app` contains Zustand application state.
-- `src/features` contains shared skill-resource views, equipment management and the wiki.
+- `src/features` contains shared skill-resource views, equipment management and LUMEN-8's reference index.
 - IndexedDB persistence is isolated behind `src/engine/persistence.ts`.
 - Shared reusable domain abstractions live in `src/domain`: `ContentEntity`, `ContentRegistry`, `Item`, `SkillDefinition`, `ActivityDefinition`, `Inventory`, `SkillProgression`, and `EnemyDefinition`.
-- New skills should add a `SkillDefinition` and register it with `skillRegistry`. Initial player state and old-save upgrades create missing skill states from that registry. Activity browsing, skill cards and wiki unlocks use the activity's skill ID rather than a hardcoded Scavenging level.
+- New skills should add a `SkillDefinition` and register it with `skillRegistry`. Initial player state and old-save upgrades create missing skill states from that registry. Activity browsing, skill cards and LUMEN-8 reference access use the activity's skill ID rather than a hardcoded Scavenging level.
 - New items should extend or instantiate `Item` and register it in `itemRegistry`.
 - Normal activities instantiate `ActivityDefinition`; combat uses the reusable `CombatActivityDefinition` subclass with enemy/style metadata. Register either in `activityRegistry`, without branching on activity IDs.
 
@@ -45,7 +45,17 @@ The optional `equipment` save field defaults to an empty loadout on legacy saves
 
 Optional `questProgress` stores acquisition counts, objective high-water marks and completed IDs, preserving schema version 1. Legacy migration infers only guaranteed drops from recorded completed-action mastery and known owned/discovered items; rare-drop totals are not invented. Existing journal saves are validated and deep-cloned without replaying payouts. The React board only reads this state; following a lead changes browsing, never the active simulation.
 
-Persistence snapshots state before asynchronously opening IndexedDB, keeping the completed-contract ledger, PLS and XP in the same saved transaction even if another tick or command runs meanwhile.
+Persistence snapshots state before asynchronously opening IndexedDB, keeping the completed-contract ledger, PLS, XP and display preferences in the same saved transaction even if another tick or command runs meanwhile. Saves from the same session are committed in request order; loading waits for pending saves, and concurrent hydration requests share one load.
+
+## NPC Presentation
+
+`NpcDefinition` extends `ContentEntity`; `npcRegistry` holds stable NPC identities, roles, portrait/motion data, dialogue and optional tips. LUMEN-8's content lives in `src/content/npcs.ts`. Dialogue formatting is browser-independent and rejects missing variables; content validation rejects missing artwork, invalid portrait settings and incomplete tips.
+
+`src/features/npcs` contains NPC-independent dialogue, portrait and tip components. Static, hovering and thruster portraits use the same renderer; conversation state and accessibility IDs are local to each tip panel. Feature controllers retain behavior: `TutorialDrone` still owns onboarding milestones, focus, highlighting, pause and skip, while the knowledge page selects LUMEN-8 as its contact. NPC definitions do not own quest rewards or persistence.
+
+`ActivitySupplyRecovery` derives a restocking step from live inventory and registered guaranteed activity outputs. It recursively accounts for the output batch's inputs, checks activity eligibility, avoids supply cycles and uses free income for currency shortages. It does not mutate inventory or quests. Onboarding highlights skill-menu navigation for recovery and resumes the original objective once its required inputs are present; paused recovery is keyed to its resource target, not only the contract milestone.
+
+New saves set `tutorial.autoOnboarding`; unmarked existing saves migrate to completed guidance with knowledge access unlocked. `TutorialReplay` tracks a separate objective cursor and per-step acquisition baselines, so archived contracts and existing inventory cannot skip practice steps. Successful equipment commands confirm the equipment practice step. The application store persists replay transitions; the original `QuestJournal` still owns real, one-time payouts. Replay keeps knowledge access and normal activity costs, supports interruption/reload, and ends without changing the completed-contract ledger.
 
 ## Full Skill Progression
 

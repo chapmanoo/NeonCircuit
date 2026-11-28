@@ -18,6 +18,7 @@ import { installationRegistry } from '../content/installations'
 import { GearRental } from '../domain/GearRental'
 import { compareVersions, currentVersion, legacyVersion } from '../content/patchNotes'
 import { PetCollection } from '../domain/PetCollection'
+import { TutorialReplay } from '../domain/TutorialReplay'
 
 export function experienceRequired(level: number): number {
   return new SkillProgression(createInitialState(0)).experienceRequired(level)
@@ -27,10 +28,17 @@ export function addExperience(state: PlayerState, skillId: string, amount: numbe
   return new SkillProgression(state).addExperience(skillId, amount)
 }
 
+export function createBoostState(now: number) {
+  const delay = 60000 + (Math.abs(now) % 30001)
+  const readyAt = now + delay
+  return { readyAt, expiresAt: readyAt + 20000, activeUntil: 0 }
+}
+
 export function createInitialState(now: number = Date.now()): PlayerState {
   const state: PlayerState = {
     schemaVersion: 1,
     lastSeenVersion: currentVersion,
+    tutorial: { stage: 0, fieldGuideUnlocked: false, autoOnboarding: true },
     fontStyle: 'circuit',
     colorScheme: 'neon',
     textSize: 'medium',
@@ -55,6 +63,7 @@ export function createInitialState(now: number = Date.now()): PlayerState {
     commissionedInstallations: [],
     gearLeases: {},
     pets: PetCollection.restore(undefined),
+    boost: createBoostState(now),
   }
   new QuestJournal(state).update()
   return state
@@ -74,6 +83,20 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
     weaponState: state.weaponState ? { ...state.weaponState } : null,
     itemCharges: Object.fromEntries(Object.entries(state.itemCharges ?? {}).map(([id, charges]) => [id, [...charges]])),
     combat: { ...initialCombatState(), ...state.combat } }
+  const tutorial = state.tutorial
+  if (tutorial !== undefined && (!tutorial || !Number.isSafeInteger(tutorial.stage) || tutorial.stage < 0 || tutorial.stage > 5 ||
+    typeof tutorial.fieldGuideUnlocked !== 'boolean' ||
+    (tutorial.autoOnboarding !== undefined && typeof tutorial.autoOnboarding !== 'boolean'))) throw new Error('Invalid saved tutorial state')
+  const replay = tutorial?.replay === undefined ? undefined : TutorialReplay.restore(tutorial.replay)
+  if (replay && (tutorial?.stage === 5 || !tutorial?.fieldGuideUnlocked)) throw new Error('Invalid saved tutorial replay access')
+  upgraded.tutorial = tutorial && (tutorial.autoOnboarding || replay)
+    ? { ...tutorial, ...(replay ? { replay } : {}) }
+    : { stage: 5, fieldGuideUnlocked: true }
+  if (!state.boost) upgraded.boost = createBoostState(Date.now())
+  else if (!Number.isFinite(state.boost.readyAt) || !Number.isFinite(state.boost.expiresAt) ||
+    !Number.isFinite(state.boost.activeUntil) ||
+    (state.boost.activeFrom !== undefined && (!Number.isFinite(state.boost.activeFrom) ||
+      state.boost.activeFrom > state.boost.activeUntil))) throw new Error('Invalid saved boost state')
   if (upgraded.inventoryModel !== 'slots') {
     upgraded.inventoryCapacity = InventoryExpansion.fromLegacyUnits(upgraded.inventoryCapacity, Inventory.slotsUsed(upgraded.inventory))
     upgraded.inventoryModel = 'slots'
@@ -129,7 +152,10 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
     }
   }
   combat.health = Math.min(combat.health, new CombatSimulation().maximumHealth(upgraded))
-  upgraded.questProgress = QuestJournal.restore(state.questProgress)
+  const questProgress = QuestJournal.restore(state.questProgress)
+  upgraded.questProgress = questProgress
+  if (replay && Object.entries(replay.acquiredItems).some(([id, count]) =>
+    count > (questProgress.acquiredItems[id] ?? 0))) throw new Error('Invalid saved tutorial replay history')
   upgraded.installations = InstallationBays.restore(state.installations, installationRegistry)
   upgraded.commissionedInstallations = InstallationBays.restoreCommissioned(state.commissionedInstallations, upgraded.installations, installationRegistry)
   upgraded.pets = PetCollection.restore(state.pets)

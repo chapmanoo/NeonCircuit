@@ -3,7 +3,7 @@ import type { EquipmentSlot } from './EquipmentItem'
 
 export type QuestLead =
   | { type: 'activity'; id: string }
-  | { type: 'tab'; tab: 'combat' | 'equipment' | 'inventory' | 'skills' | 'wiki' }
+  | { type: 'tab'; tab: 'combat' | 'equipment' | 'inventory' | 'skills' | 'lumen-field-guide' }
 
 interface ObjectiveDetails {
   readonly id: string

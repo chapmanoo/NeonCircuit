@@ -3,6 +3,7 @@ import { activities } from '../content/activities'
 import { items } from '../content/items'
 import {
   createInitialState,
+  createBoostState,
   processElapsed,
   upgradePlayerState,
 } from '../engine/progression'
@@ -15,6 +16,7 @@ import type { EquipmentSlot } from '../domain/EquipmentItem'
 import { validateContent } from '../content/validateContent'
 import { InventoryExpansion } from '../domain/InventoryExpansion'
 import { CombatSimulation, initialCombatState } from '../domain/CombatSimulation'
+import { CombatActivityDefinition } from '../domain/CombatActivity'
 import { HealingItem } from '../domain/HealingItem'
 import { PharmaceuticalItem } from '../domain/PharmaceuticalItem'
 import { ItemSale } from '../domain/ItemSale'
@@ -28,12 +30,14 @@ import { GearRental } from '../domain/GearRental'
 import { currentVersion } from '../content/patchNotes'
 import { PetCollection } from '../domain/PetCollection'
 import { petRegistry } from '../content/pets'
+import { boostDurationMs } from '../engine/boost'
+import { TutorialReplay } from '../domain/TutorialReplay'
 
 interface GameStore {
   state: PlayerState
   offlineSummary: SimulationSummary | null
   hydrated: boolean
-  activeTab: 'overview' | 'skills' | 'quests' | 'combat' | 'inventory' | 'equipment' | 'pets' | 'wiki' | 'settings'
+  activeTab: 'overview' | 'skills' | 'quests' | 'combat' | 'inventory' | 'equipment' | 'pets' | 'lumen-field-guide' | 'settings'
   notice: CommandResult | null
   dismissNotice: () => void
   dismissPatchNotes: () => void
@@ -66,6 +70,10 @@ interface GameStore {
   setPetPalette: (id: string, palette: PetPalette) => void
   purchasePet: (id: string) => void
   mergePets: (id: string) => void
+  activateBoost: () => void
+  setTutorialStage: (stage: number) => void
+  startTutorialReplay: () => void
+  advanceTutorialReplay: () => void
 }
 
 const bays = (state: PlayerState) => new InstallationBays(state, installationRegistry, itemRegistry)
@@ -74,6 +82,7 @@ const contentErrors = validateContent()
 if (contentErrors.length) throw new Error(`Invalid game content:\n${contentErrors.join('\n')}`)
 
 export const useGameStore = create<GameStore>((set, get) => {
+  let hydration: Promise<void> | null = null
   const snapshot = (state: PlayerState): PlayerState => {
     new QuestJournal(state).update()
     return { ...state }
@@ -122,32 +131,69 @@ export const useGameStore = create<GameStore>((set, get) => {
     set({ state })
     persist(state)
   },
+  setTutorialStage: (stage) => {
+    if (!Number.isSafeInteger(stage) || stage < 0 || stage > 5) return
+    const current = { ...get().state }
+    if (stage === 1) new TutorialReplay(current).begin()
+    const { replay, ...tutorial } = current.tutorial ?? { stage: 5, fieldGuideUnlocked: true }
+    const state = { ...current, tutorial: {
+      ...tutorial, stage, fieldGuideUnlocked: tutorial.fieldGuideUnlocked || stage >= 5,
+      ...(replay && stage < 5 ? { replay } : {}),
+    } }
+    set({ state })
+    persist(state)
+  },
+  startTutorialReplay: () => {
+    const state = { ...get().state }
+    new TutorialReplay(state).start()
+    set({ state })
+    persist(state)
+  },
+  advanceTutorialReplay: () => {
+    const state = { ...get().state }
+    if (!new TutorialReplay(state).advance()) return
+    set({ state })
+    persist(state)
+  },
 
-  hydrate: async () => {
-    try {
-      const loaded = await loadGame()
-      const saved = loaded ? upgradePlayerState(loaded) : null
-      if (saved) {
-        const elapsed = Math.max(0, Date.now() - saved.lastUpdatedAt)
-        const summary = processElapsed(saved, elapsed)
-        const ready = bays(saved).readyCount(Date.now())
-        const readyNotice = ready ? { success: true, message: `Rig grid ping: ${ready} installation${ready === 1 ? ' has a haul' : 's have hauls'} ready to collect in Automation.` } : null
-        set({ state: saved, offlineSummary: elapsed > 1000 ? summary : null, hydrated: true,
-          notice: summary.interruptionMessage ? { success: false, message: summary.interruptionMessage } : readyNotice })
-        if (!loaded?.questProgress || summary.questsCompleted?.length || summary.petsAcquired?.length ||
-          saved.pets!.ownedIds.length > (loaded.pets?.ownedIds.length ?? 0)) persist(saved)
-      } else {
-        set({ state: createInitialState(), hydrated: true })
+  hydrate: () => {
+    if (hydration) return hydration
+    const pending = (async () => {
+      try {
+        const loaded = await loadGame()
+        const saved = loaded ? upgradePlayerState(loaded) : null
+        if (saved) {
+          const elapsed = Math.max(0, Date.now() - saved.lastUpdatedAt)
+          const summary = processElapsed(saved, elapsed)
+          const ready = bays(saved).readyCount(Date.now())
+          const readyNotice = ready ? { success: true, message: `Rig grid ping: ${ready} installation${ready === 1 ? ' has a haul' : 's have hauls'} ready to collect in Automation.` } : null
+          set({ state: saved, offlineSummary: elapsed > 1000 ? summary : null, hydrated: true,
+            notice: summary.interruptionMessage ? { success: false, message: summary.interruptionMessage } : readyNotice })
+          if (!loaded?.questProgress || loaded.tutorial?.stage !== saved.tutorial?.stage ||
+            loaded.tutorial?.fieldGuideUnlocked !== saved.tutorial?.fieldGuideUnlocked ||
+            summary.questsCompleted?.length || summary.petsAcquired?.length ||
+            saved.pets!.ownedIds.length > (loaded.pets?.ownedIds.length ?? 0)) persist(saved)
+        } else {
+          set({ state: createInitialState(), hydrated: true })
+        }
+      } catch (error: unknown) {
+        set({ notice: { success: false, message: `Memory shard failed to load: ${error instanceof Error ? error.message : String(error)}. Your existing save is untouched.` } })
       }
-    } catch (error: unknown) {
-      set({ notice: { success: false, message: `Memory shard failed to load: ${error instanceof Error ? error.message : String(error)}. Your existing save is untouched.` } })
-    }
+    })()
+    hydration = pending
+    const clearHydration = () => { if (hydration === pending) hydration = null }
+    void pending.then(clearHydration, clearHydration)
+    return pending
   },
 
   tick: (elapsedMs) => {
     if (!get().hydrated) return null
     const state = get().state
-    const summary = processElapsed(state, elapsedMs)
+    const now = Date.now()
+    const summary = processElapsed(state, elapsedMs, undefined, now)
+    if (state.boost && state.boost.activeUntil <= now && state.boost.expiresAt <= now) {
+      state.boost = createBoostState(now)
+    }
     const returned = summary.gearReturned?.length ? ` Lease up: ${summary.gearReturned.map((id) => items[id]?.name ?? id).join(', ')} went back to the rental desk.` : ''
     const acquiredPets = (summary.petsAcquired ?? []).map((id) => petRegistry.get(id)?.name ?? id)
     const levelledPets = Object.entries(summary.petLevelsGained ?? {}).map(([id, level]) =>
@@ -195,6 +241,32 @@ export const useGameStore = create<GameStore>((set, get) => {
     persist(state)
   },
 
+  activateBoost: () => {
+    const state = get().state
+    const now = Date.now()
+    const activity = state.activeActivityId ? activities[state.activeActivityId] : undefined
+    if (!get().hydrated || !activity || !state.boost ||
+      now < state.boost.readyAt || now > state.boost.expiresAt ||
+      state.boost.activeUntil > now) {
+      set({ notice: { success: false, message: 'That boost is no longer available.' } })
+      return
+    }
+    let message = 'Overclock engaged: gig actions are 2x faster for 15 seconds.'
+    if (activity instanceof CombatActivityDefinition) {
+      const summary = new CombatSimulation().awardBoostExperience(state)
+      const defence = summary.skillExperienceGained?.defence ?? 0
+      const vitality = summary.skillExperienceGained?.vitality ?? 0
+      const petLevels = Object.entries(summary.petLevelsGained ?? {}).map(([id, level]) =>
+        `${petRegistry.get(id)?.name ?? id} reached level ${level}`)
+      message = `Combat boost: +${defence} Defence XP, +${vitality} Vitality XP.${petLevels.length ? ` ${petLevels.join('. ')}.` : ''}`
+      state.boost = createBoostState(now)
+    } else {
+      state.boost = { ...createBoostState(now), activeFrom: now, activeUntil: now + boostDurationMs }
+    }
+    set({ state: snapshot(state), notice: { success: true, message } })
+    persist(state)
+  },
+
   sellItem: (itemId, quantity) => {
     const state = get().state
     const item = items[itemId]
@@ -211,6 +283,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   equipItem: (itemId) => {
     const state = get().state
     const notice = new Equipment(state).equip(itemId)
+    if (notice.success) new TutorialReplay(state).confirmEquipment(itemId)
     set({ state: notice.success ? snapshot(state) : { ...state }, notice })
     if (notice.success) persist(state)
   },

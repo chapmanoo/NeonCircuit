@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGameStore } from './gameStore'
-import { createInitialState } from '../engine/progression'
+import { createInitialState, upgradePlayerState } from '../engine/progression'
 import { loadGame, saveGame } from '../engine/persistence'
 import { currentVersion } from '../content/patchNotes'
+import { SkillProgression } from '../domain/SkillProgression'
 
 vi.mock('../engine/persistence', () => ({
   saveGame: vi.fn(async () => {}),
@@ -15,6 +16,141 @@ beforeEach(() => {
 })
 
 describe('production commands', () => {
+  it('shares concurrent startup hydration and restores saved display preferences', async () => {
+    const saved = createInitialState(Date.now())
+    saved.colorScheme = 'ember'
+    saved.textSize = 'large'
+    saved.panelSize = 'small'
+    saved.fontStyle = 'classic'
+    let resolveLoad!: (state: typeof saved) => void
+    vi.mocked(loadGame).mockImplementationOnce(() => new Promise((resolve) => { resolveLoad = resolve }))
+    useGameStore.setState({ hydrated: false })
+    const first = useGameStore.getState().hydrate()
+    const second = useGameStore.getState().hydrate()
+    expect(second).toBe(first)
+    expect(loadGame).toHaveBeenCalledTimes(1)
+    resolveLoad(saved)
+    await first
+    expect(useGameStore.getState().state).toMatchObject({
+      colorScheme: 'ember', textSize: 'large', panelSize: 'small', fontStyle: 'classic',
+    })
+  })
+
+  it('reports a display preference save failure instead of implying it persisted', async () => {
+    vi.mocked(saveGame).mockRejectedValueOnce(new Error('storage unavailable'))
+    useGameStore.getState().setColorScheme('contrast')
+    await vi.waitFor(() => expect(useGameStore.getState().notice).toEqual({
+      success: false, message: 'Memory sync failed: storage unavailable',
+    }))
+  })
+
+  it('grants level-scaled combat XP once per prompt and persists it with the cooldown', () => {
+    const now = 100000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const state = createInitialState(now)
+      state.activeActivityId = 'combat_close_quarters_t0'
+      state.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
+      state.skills.defence.level = 50
+      state.skills.vitality.level = 10
+      state.pets!.ownedIds = ['green_slime']
+      state.pets!.activeId = 'green_slime'
+      state.pets!.progress.green_slime = { level: 1, experience: 0 }
+      useGameStore.setState({ state })
+
+      useGameStore.getState().activateBoost()
+      const defence = Math.floor(SkillProgression.experienceRequired(50) / 100)
+      const vitality = Math.floor(SkillProgression.experienceRequired(10) / 100)
+      expect(state.skills.defence.experience).toBe(defence)
+      expect(state.skills.vitality.experience).toBe(vitality)
+      expect(state.combat!.experienceBySkill).toMatchObject({ defence, vitality })
+      expect(state.pets!.progress.green_slime).toEqual({ level: 2,
+        experience: Math.floor(defence / 2) + Math.floor(vitality / 2) - SkillProgression.experienceRequired(1) })
+      expect(state.boost!.activeUntil).toBe(0)
+      expect(state.boost!.readyAt - now).toBeGreaterThanOrEqual(60000)
+      expect(state.boost!.readyAt - now).toBeLessThanOrEqual(90000)
+      expect(useGameStore.getState().notice?.message).toContain(`+${defence} Defence XP, +${vitality} Vitality XP`)
+      expect(useGameStore.getState().notice?.message).toContain('Green Slime reached level 2')
+      expect(saveGame).toHaveBeenCalledTimes(1)
+      expect(saveGame).toHaveBeenCalledWith(state)
+      const restored = upgradePlayerState(structuredClone(state))
+      expect(restored.boost).toEqual(state.boost)
+      expect(restored.skills.defence).toEqual(state.skills.defence)
+      expect(restored.combat!.experienceBySkill).toEqual(state.combat!.experienceBySkill)
+      useGameStore.getState().activateBoost()
+      expect(state.skills.defence.experience).toBe(defence)
+      expect(state.skills.vitality.experience).toBe(vitality)
+      expect(saveGame).toHaveBeenCalledTimes(1)
+      expect(useGameStore.getState().notice?.success).toBe(false)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('respects skill caps, level-ups, and expired combat prompts', () => {
+    const now = 100000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const state = createInitialState(now)
+      state.activeActivityId = 'combat_close_quarters_t0'
+      state.boost = { readyAt: now - 2000, expiresAt: now - 1, activeUntil: 0 }
+      state.skills.defence = { level: 1, experience: SkillProgression.experienceRequired(1) - 1, mastery: 0 }
+      state.skills.vitality.level = 99
+      useGameStore.setState({ state })
+      useGameStore.getState().activateBoost()
+      expect(state.skills.defence.level).toBe(1)
+      expect(saveGame).not.toHaveBeenCalled()
+      state.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
+      useGameStore.getState().activateBoost()
+      expect(state.skills.defence).toMatchObject({ level: 2, experience: 0 })
+      expect(state.skills.vitality).toMatchObject({ level: 99, experience: 0 })
+      expect(state.combat!.experienceBySkill).toMatchObject({ defence: 1 })
+      expect(state.combat!.experienceBySkill?.vitality).toBeUndefined()
+      const capped = useGameStore.getState().state
+      capped.skills.defence = { level: 99, experience: 0, mastery: 0 }
+      capped.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
+      useGameStore.getState().activateBoost()
+      expect(useGameStore.getState().notice?.message).toContain('+0 Defence XP, +0 Vitality XP')
+      expect(capped.combat!.experienceBySkill).toMatchObject({ defence: 1 })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('keeps the existing non-combat speed boost without awarding combat XP', () => {
+    const now = 100000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const state = createInitialState(now)
+      state.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
+      useGameStore.setState({ state })
+      useGameStore.getState().activateBoost()
+      expect(state.boost!.activeFrom).toBe(now)
+      expect(state.boost!.activeUntil).toBe(now + 15000)
+      expect(state.combat!.experienceBySkill).toEqual({})
+      expect(state.skills.defence.experience).toBe(0)
+      expect(state.skills.vitality.experience).toBe(0)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('processes the active boost before rescheduling an expired prompt after a long tick', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(100000)
+    try {
+      const state = createInitialState(0)
+      state.activeActivityId = 'relay_chain'
+      state.boost = { readyAt: 60000, expiresAt: 80000, activeFrom: 0, activeUntil: 15000 }
+      useGameStore.setState({ state })
+      const summary = useGameStore.getState().tick(100000)
+      expect(summary?.actionsCompleted).toBe(3)
+      expect(state.activityProgressMs).toBe(25000)
+      expect(state.boost!.readyAt).toBeGreaterThan(100000)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('keeps new notes pending across saves until the player acknowledges them', async () => {
     const legacy = createInitialState(Date.now())
     delete legacy.lastSeenVersion

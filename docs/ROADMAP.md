@@ -15,7 +15,7 @@
 - Input and currency consumption with atomic output transactions
 - Three crafted tools with equipment requirements and duration modifiers
 - Activity mastery tracking and integration with blockchain mastery buffs
-- Recipe sources, uses, equipment effects and requirements in the wiki
+- Recipe sources, uses, equipment effects and requirements in LUMEN-8's reference index
 - Offline production interruption and consumption summaries
 
 Acceptance: gather scrap, refine ingots and wire, assemble a circuit, fabricate and equip a multitool, and verify faster Scavenging. Recipes must stop without overspending when inputs are depleted. Tools, production progress and mastery must survive save/reload.
@@ -32,27 +32,36 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 
 ## Player Feedback — Implemented
 
+- Added periodic BOOST prompts that temporarily double non-combat action speed for 15 seconds or grant level-scaled Defence and Vitality XP in combat, with 60–90 second cooldown windows.
 - Added a tutorial drone that links new players to their first quest and gig.
-- Reordered the Operator Field Guide to Mechanics, Skills, Activities and Items; skills are grouped by category and alphabetized.
-- Renamed the in-game reference from Wiki to Field Guide.
+- Reordered LUMEN-8's knowledge to Mechanics, Skills, Activities and Items; skills are grouped by category and alphabetized.
+- Rebranded the in-game reference as LUMEN-8, the player's point of contact for knowledge and tips.
 - Added optional ballistic and tech weapon fabrication contracts after the melee loadout contract.
 - Kept the current gig in a sticky header across pages and show operator health there during combat.
 - Added the running skill's level and XP progress to the gig pane and the desktop header.
 - Animated combat health in the scene and header, with health-based colour, fading health changes and an out-of-patches warning.
-- Added high-contrast and warm-dark colour schemes plus independently adjustable text and panel sizes in settings.
-- Standardized player-facing references to muscle memory, including the Field Guide.
+- Added high-contrast and warm-dark colour schemes plus independently adjustable text and panel sizes in settings; display preferences are saved and restored between sessions.
+- Standardized player-facing references to muscle memory, including LUMEN-8's knowledge.
 - Added Defence and Vitality levels, progress bars and recorded combat XP to combat readiness and the expandable desktop combat tracker.
+- **Pet collection implemented:** Six colored slimes provide distinct bonuses with shared 1–99 XP and any-item/two-hour upkeep. Acquisition mixes existing contracts, a global rare drop and a level-50 Procurement purchase. A secret manual merge at six level-99 slimes creates an upkeep-free Prismatic companion with combined effects and selectable palettes. See the [pet implementation plan](./PETS_PLAN.md).
 
-## Player Feedback Round 2
+## Player Feedback TO-DO
 
-- **Slime collection implemented:** Six colored slimes provide distinct bonuses with shared 1–99 XP and any-item/two-hour upkeep. Acquisition mixes existing contracts, a global rare drop and a level-50 Procurement purchase. A secret manual merge at six level-99 slimes creates an upkeep-free Prismatic companion with combined effects and selectable palettes. See the [pet implementation plan](./PETS_PLAN.md).
+- No feedback items currently queued.
 
 ## Develop wants — Implemented
 
 - Added grouped, alphabetized skill shortcuts to the sidebar navigation.
-- Added release notes for returning players and a searchable patch history in the Field Guide.
+- Added release notes for returning players and a searchable patch history through LUMEN-8.
+- Added an Ask for a tip panel below LUMEN-8's ordered navigation categories with cycling gameplay tips. All four portraits gently hover with a separately pulsing jet; reduced-motion preferences disable both animations.
+- Revised LUMEN-8's onboarding, knowledge greeting and tips with a precise android voice: short status reports, explicit next actions and clear offers of assistance.
+- Established a typed NPC definition/registry and shared dialogue, portrait and tip components. LUMEN-8 is content-backed; future contacts can register their own identity, voice, artwork and optional tips without duplicating presentation or altering onboarding saves.
+- Added supply recovery to onboarding: missing crafting materials are traced to unlocked guaranteed sources, including nested inputs. LUMEN-8 highlights Skills, the relevant skill shortcut and the actual gig, then returns to the original recipe when stocked. Recovery waits support normal-view breaks; dry wallets are routed to free income.
+- Stabilized the LUMEN-8 guidance panel's corner during live progress and scrolling. It prefers bottom-right and only chooses top-right for a new target or viewport size when needed to keep the highlighted control unobstructed.
+- Added Minimize Guidance breaks while tutorial gigs run; monitoring continues and LUMEN-8 returns automatically when the waiting milestone completes. An optional Skip Tutorial link jumps to persistent on-call LUMEN-8 access without completing contracts or paying their rewards; the handoff dims the whole interface without retaining the previous quest spotlight. Existing saves retain their knowledge access through the legacy save key.
+- Automatic onboarding now applies only to newly created saves. Existing saves without the new eligibility marker have LUMEN-8 access immediately. Replay tutorial on LUMEN-8's page rehearses every opening milestone using separate, saved practice baselines and explicit equipment actions, without resetting the save or repeating completed contract rewards. Knowledge access remains available during replay; normal activity costs still apply.
 
-## Developer wants
-
-- visual novel style introduction with chat windows and highlighted buttons for navigating the first few tutorial mission and introducing characters to the player; the first NPC will be a service drone who leads the players through the first few steps of the quests and ends with handing the player a field guide (mechanically granting access to the field guide) after which the drone lets the players continue on their own.
+## Developer wants TO-DO
+- Implemented: LUMEN-8, a hovering service droid with bright headlight eyes and original pixel-art portraits (idle welcome, pointing, scanning while gigs run, and on-call handoff), welcomes new operators in a focused overlay, then dims the interface and spotlights the actual quest tab, contract lead, gig or equipment button to click (no proxy navigation buttons). One-step instructions follow the opening contract milestones across pages, unlock LUMEN-8's knowledge after Field Upgrade, and leave the player in control.
 - weather and daynight cycle; should be smooth/subtle changes when rain starts/stops and day/night should cycle over ~1hr 20 minutes (40 minutes day, 40 minutes night); weather should be rain/heavy rain/overcast/clear skys/foggy. This should make the background more dynamic.
+- obfuscate FE code to avoid technical exploitation or data mining

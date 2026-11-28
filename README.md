@@ -22,7 +22,7 @@ The `main` branch deploys automatically to GitHub Pages after tests pass. In the
 
 ## Release Notes
 
-For each release, update `currentVersion` and prepend a concise player-facing overview in `src/content/patchNotes.ts`. Summarize features, improvements and fixes; keep exact bonuses, prices, unlock requirements, formulas and artwork implementation details out of release notes. Document gameplay details in the Field Guide and technical details in the contributor guides. Set the matching npm version with `npm version <version> --no-git-tag-version` so both `package.json` and `package-lock.json` stay in sync. Keep earlier entries for the Field Guide history. Existing saves without a release version are treated as 0.0.1; the upgrade popup remains pending until dismissed.
+For each release, update `currentVersion` and prepend a concise player-facing overview in `src/content/patchNotes.ts`. Summarize features, improvements and fixes; keep exact bonuses, prices, unlock requirements, formulas and artwork implementation details out of release notes. Document gameplay details in LUMEN-8's knowledge index and technical details in the contributor guides. Set the matching npm version with `npm version <version> --no-git-tag-version` so both `package.json` and `package-lock.json` stay in sync. Keep earlier entries for LUMEN-8's patch history. Existing saves without a release version are treated as 0.0.1; the upgrade popup remains pending until dismissed.
 
 ## Playable Content
 
@@ -48,7 +48,9 @@ For each release, update `currentVersion` and prepend a concise player-facing ov
 - IndexedDB saves with JSON import/export
 - Responsive cyberpunk interface
 - Original pixel display typography for headings and navigation, with the original typeface available under **Settings > Display Typeface**; the choice is saved with your operator
-- Hand-drawn pixel-grid SVG icons for every item, activity and skill, shared across gameplay and wiki
+- Colour scheme, text size and panel size are saved with your operator and restored when you return
+- **Settings > About** includes a note from the creator on the use of AI in the project
+- Hand-drawn pixel-grid SVG icons for every item, activity and skill, shared across gameplay and LUMEN-8's reference index
 - Animated pixel action stage showing the operator rummaging, hammering, hacking, mining blocks or fighting, with themed settings, particle effects, reward floats and combat HP/damage readouts over a parallax neon-city backdrop (reduced-motion aware)
 
 ## Craft Your First Tool
@@ -67,9 +69,9 @@ The running gig's supply clock estimates how long its current materials and curr
 
 ## Progress Beyond the Starter Loop
 
-Use **Browse skills / combat** to switch between gathering, production, utility and combat, or open **Combat** directly. The progression panel shows your next unlock; enable **Show locked activities** to inspect the complete ladder. Missing-input guides jump to the relevant producer, and item links open wiki source/use articles.
+Use **Browse skills / combat** to switch between gathering, production, utility and combat, or open **Combat** directly. The progression panel shows your next unlock; enable **Show locked activities** to inspect the complete ladder. Missing-input guides jump to the relevant producer, and item links open LUMEN-8 source/use entries.
 
-Wiki activity articles include **Open in [skill]** (or **Open in Combat**) to return to the matching action card, including locked activities. This only navigates: choose **DEPLOY** or **ENGAGE** when ready to replace your current activity.
+LUMEN-8 activity entries include **Open in [skill]** (or **Open in Combat**) to return to the matching action card, including locked activities. This only navigates: choose **DEPLOY** or **ENGAGE** when ready to replace your current activity.
 
 Pixel-art corner badges numbered 1-8 identify district tiers, not your skill level. Activity icons also carry a small skill/action marker; item and enemy families use distinct silhouettes.
 

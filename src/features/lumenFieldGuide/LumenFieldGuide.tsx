@@ -24,10 +24,12 @@ import { PatchNotes } from '../shared/PatchNotes'
 import { questRegistry } from '../../content/quests'
 import { PetProgression } from '../../domain/PetProgression'
 import { PetCollection } from '../../domain/PetCollection'
+import { NpcTips } from '../npcs/NpcTips'
+import { lumen8 } from '../../content/npcs'
 
-type WikiCategory = 'activities' | 'items' | 'skills' | 'pets' | 'mechanics' | 'patch-notes'
+type LumenFieldGuideCategory = 'activities' | 'items' | 'skills' | 'pets' | 'mechanics' | 'patch-notes'
 
-interface WikiPageProps {
+interface LumenFieldGuideProps {
   playerSkills: Record<string, SkillState>
   inventory: Record<string, number>
   activityMastery: Record<string, number>
@@ -37,14 +39,15 @@ interface WikiPageProps {
   initialItemId?: string | null
   onOpenActivity: (id: string) => void
   onOpenSkill?: (id: string) => void
+  onReplayTutorial?: () => void
 }
 
 const mechanicTopics = ['Idle Progression', 'Experience & Levels', 'Inventory', 'Muscle Memory', 'Offline Progress',
   'Pulsecoin & Crypto-mining', 'Crafting', 'Equipment', 'Combat', 'Progression Loop', 'Automation', 'Fixer Contracts', 'Pets']
 const indexedActivities = Object.values(activities).filter((activity) => !(activity instanceof CombatActivityDefinition) || activity.isEncounter)
 
-export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0, equipment = {}, pets, initialItemId = null, onOpenActivity, onOpenSkill }: WikiPageProps) {
-  const [category, setCategory] = useState<WikiCategory>(initialItemId ? 'items' : 'activities')
+export function LumenFieldGuide({ playerSkills, inventory, activityMastery, balance = 0, equipment = {}, pets, initialItemId = null, onOpenActivity, onOpenSkill, onReplayTutorial }: LumenFieldGuideProps) {
+  const [category, setCategory] = useState<LumenFieldGuideCategory>(initialItemId ? 'items' : 'activities')
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState<string>(initialItemId ?? 'abandoned_alleyways')
 
@@ -85,7 +88,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
   const isUnlocked = (skillId: string, level: number) => (playerSkills[skillId]?.level ?? 1) >= level
   const ownedQuantity = (id: string) => (inventory[id] ?? 0) + Object.values(equipment).filter((equipped) => equipped === id).length
 
-  const chooseCategory = (nextCategory: WikiCategory) => {
+  const chooseCategory = (nextCategory: LumenFieldGuideCategory) => {
     setCategory(nextCategory)
     setSearch('')
     if (nextCategory === 'activities') setSelectedId('abandoned_alleyways')
@@ -114,59 +117,69 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
     : []
 
   return (
-    <section className="wiki-page">
-      <div className="wiki-heading">
+    <section className="lumen-field-guide-page">
+      <div className="lumen-field-guide-heading">
         <div>
-          <small>NEON//CIRCUIT DATABASE</small>
-          <h1>Operator Field Guide</h1>
+          <small>{lumen8.role} // KNOWLEDGE UPLINK</small>
+          <h1>{lumen8.name}</h1>
         </div>
-        <div className="wiki-version">LOCAL INDEX // V1.0</div>
+        <div className="lumen-field-guide-version">LOCAL INDEX // V1.0</div>
       </div>
 
-      <div className="wiki-search">
+      <p className="lumen-field-guide-lead">{lumen8.line('knowledgeGreeting')}</p>
+
+      {onReplayTutorial && <section className="tutorial-replay" aria-label="Tutorial replay">
+        <p>{lumen8.line('replayDescription')}</p>
+        <button className="train-button" onClick={onReplayTutorial}>{lumen8.line('replayButton')}</button>
+      </section>}
+
+      <div className="lumen-field-guide-search">
         <span aria-hidden="true">⌕</span>
         <input
-          aria-label="Search Field Guide"
+          aria-label={`Search ${lumen8.name}`}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search activities, items, skills, pets..."
+          placeholder="Ask about activities, items, skills, pets..."
         />
         <kbd>/</kbd>
       </div>
 
-      <div className="wiki-layout">
-        <aside className="wiki-sidebar">
-          <h2>Database</h2>
-          {([
-            ['mechanics', 'Mechanics', mechanicTopics.length],
-            ['skills', 'Skills', Object.keys(skills).length],
-            ['activities', 'Activities', indexedActivities.length],
-            ['items', 'Items', Object.keys(items).length],
-            ['pets', 'Pets', visiblePets.length],
-            ['patch-notes', 'Patch Notes', patchNotes.length],
-          ] as const).map(([id, label, count]) => (
-            <button
-              className={category === id ? 'wiki-nav active' : 'wiki-nav'}
-              key={id}
-              onClick={() => chooseCategory(id)}
-            >
-              <span>{label}</span><b>{count}</b>
-            </button>
-          ))}
+      <div className="lumen-field-guide-layout">
+        <aside className="lumen-field-guide-sidebar">
+          <div className="lumen-field-guide-categories">
+            <h2>My knowledge</h2>
+            {([
+              ['mechanics', 'Mechanics', mechanicTopics.length],
+              ['skills', 'Skills', Object.keys(skills).length],
+              ['activities', 'Activities', indexedActivities.length],
+              ['items', 'Items', Object.keys(items).length],
+              ['pets', 'Pets', visiblePets.length],
+              ['patch-notes', 'Patch Notes', patchNotes.length],
+            ] as const).map(([id, label, count]) => (
+              <button
+                className={category === id ? 'lumen-field-guide-nav active' : 'lumen-field-guide-nav'}
+                key={id}
+                onClick={() => chooseCategory(id)}
+              >
+                <span>{label}</span><b>{count}</b>
+              </button>
+            ))}
+          </div>
+          <NpcTips key={lumen8.id} npc={lumen8} />
         </aside>
 
-        <div className="wiki-list">
+        <div className="lumen-field-guide-list">
           {category === 'activities' && (
             <>
-              <div className="wiki-list-heading"><span>ACTIVITY INDEX</span><b>{activityEntries.length} RESULTS</b></div>
+              <div className="lumen-field-guide-list-heading"><span>ACTIVITY INDEX</span><b>{activityEntries.length} RESULTS</b></div>
               {activityEntries.map((activity) => (
                 <button
-                  className={selectedId === activity.id && category === 'activities' ? 'wiki-entry selected' : 'wiki-entry'}
+                  className={selectedId === activity.id && category === 'activities' ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
                   key={activity.id}
                   onClick={() => setSelectedId(activity.id)}
                 >
                   <PixelIcon kind="activity" id={activity.id} />
-                  <span className="wiki-entry-copy">
+                  <span className="lumen-field-guide-entry-copy">
                     <strong>{activity.name}</strong>
                     <small>{activity instanceof CombatActivityDefinition ? 'Encounter' : skills[activity.skillId]?.name} · Level {activity.requiredLevel}</small>
                   </span>
@@ -178,15 +191,15 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
 
           {category === 'items' && (
             <>
-              <div className="wiki-list-heading"><span>ITEM INDEX</span><b>{itemEntries.length} RESULTS</b></div>
+              <div className="lumen-field-guide-list-heading"><span>ITEM INDEX</span><b>{itemEntries.length} RESULTS</b></div>
               {itemEntries.map((item) => (
                 <button
-                  className={selectedId === item.id && category === 'items' ? 'wiki-entry selected' : 'wiki-entry'}
+                  className={selectedId === item.id && category === 'items' ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
                   key={item.id}
                   onClick={() => setSelectedId(item.id)}
                 >
                   <PixelIcon kind="item" id={item.id} />
-                  <span className="wiki-entry-copy">
+                  <span className="lumen-field-guide-entry-copy">
                     <strong>{item.name}</strong>
                     <small>{item.category} · {item.rarity}</small>
                   </span>
@@ -198,18 +211,18 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
 
           {category === 'skills' && (
             <>
-              <div className="wiki-list-heading"><span>SKILL INDEX</span><b>{skillEntries.length} RESULTS</b></div>
+              <div className="lumen-field-guide-list-heading"><span>SKILL INDEX</span><b>{skillEntries.length} RESULTS</b></div>
               {skillCategories.map((skillCategory) => (
-                <section className="wiki-skill-group" key={skillCategory} aria-label={`${skillCategory} skills`}>
+                <section className="lumen-field-guide-skill-group" key={skillCategory} aria-label={`${skillCategory} skills`}>
                   <h3>{skillCategory}</h3>
                   {skillEntries.filter((skill) => skill.category === skillCategory).map((skill) => (
                     <button
-                      className={selectedId === skill.id && category === 'skills' ? 'wiki-entry selected' : 'wiki-entry'}
+                      className={selectedId === skill.id && category === 'skills' ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
                       key={skill.id}
                       onClick={() => setSelectedId(skill.id)}
                     >
                       <PixelIcon kind="skill" id={skill.id} />
-                      <span className="wiki-entry-copy">
+                      <span className="lumen-field-guide-entry-copy">
                         <strong>{skill.name}</strong>
                         <small>{skill.category} · Maximum level {skill.maximumLevel}</small>
                       </span>
@@ -223,12 +236,12 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
 
           {category === 'pets' && (
             <>
-              <div className="wiki-list-heading"><span>PET INDEX</span><b>{petEntries.length} RESULTS</b></div>
+              <div className="lumen-field-guide-list-heading"><span>PET INDEX</span><b>{petEntries.length} RESULTS</b></div>
               {petEntries.map((pet) => (
-                <button className={selectedId === pet.id ? 'wiki-entry selected' : 'wiki-entry'}
+                <button className={selectedId === pet.id ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
                   key={pet.id} onClick={() => setSelectedId(pet.id)}>
                   <PixelIcon kind="pet" id={pet.id} />
-                  <span className="wiki-entry-copy"><strong>{pet.name}</strong>
+                  <span className="lumen-field-guide-entry-copy"><strong>{pet.name}</strong>
                     <small>{pet.feedPolicy.kind === 'none' ? 'No upkeep' : `${pet.feedQuantity} item per ${formatDuration(pet.feedIntervalMs)}`}</small></span>
                 </button>
               ))}
@@ -237,38 +250,38 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
 
           {category === 'mechanics' && (
             <>
-              <div className="wiki-list-heading"><span>MECHANICS INDEX</span><b>{mechanicTopics.length} TOPICS</b></div>
+              <div className="lumen-field-guide-list-heading"><span>MECHANICS INDEX</span><b>{mechanicTopics.length} TOPICS</b></div>
               {mechanicTopics.map((topic, index) => (
-                <button className="wiki-entry" key={topic} onClick={() => setSelectedId(`mechanic-${index}`)}>
-                  <span className="wiki-entry-mark">M</span>
-                  <span className="wiki-entry-copy"><strong>{topic}</strong><small>Core game mechanics</small></span>
+                <button className="lumen-field-guide-entry" key={topic} onClick={() => setSelectedId(`mechanic-${index}`)}>
+                  <span className="lumen-field-guide-entry-mark">M</span>
+                  <span className="lumen-field-guide-entry-copy"><strong>{topic}</strong><small>Core game mechanics</small></span>
                 </button>
               ))}
             </>
           )}
           {category === 'patch-notes' && (
             <>
-              <div className="wiki-list-heading"><span>RELEASE HISTORY</span><b>{patchEntries.length} RESULTS</b></div>
+              <div className="lumen-field-guide-list-heading"><span>RELEASE HISTORY</span><b>{patchEntries.length} RESULTS</b></div>
               {patchEntries.map((note) => (
-                <button className={selectedId === note.version ? 'wiki-entry selected' : 'wiki-entry'} key={note.version}
+                <button className={selectedId === note.version ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'} key={note.version}
                   onClick={() => setSelectedId(note.version)}>
-                  <span className="wiki-entry-mark">P</span>
-                  <span className="wiki-entry-copy"><strong>Version {note.version}</strong><small>{note.title}</small></span>
+                  <span className="lumen-field-guide-entry-mark">P</span>
+                  <span className="lumen-field-guide-entry-copy"><strong>Version {note.version}</strong><small>{note.title}</small></span>
                 </button>
               ))}
             </>
           )}
         </div>
 
-        <article className="wiki-article">
+        <article className="lumen-field-guide-article">
           {category === 'pets' && selectedPet && (
             <>
-              <div className="wiki-breadcrumb">Pets / {selectedPet.name}</div>
-              <header className="wiki-article-header">
+              <div className="lumen-field-guide-breadcrumb">Pets / {selectedPet.name}</div>
+              <header className="lumen-field-guide-article-header">
                 <PixelIcon kind="pet" id={selectedPet.id} size={48} />
                 <div><small>COMPANION</small><h2>{selectedPet.name}</h2></div>
               </header>
-              <p className="wiki-lead">{selectedPet.description}</p>
+              <p className="lumen-field-guide-lead">{selectedPet.description}</p>
               <h3>Bonus effects</h3>
               <ul>{selectedPet.modifiers.map((modifier) => (
                 <li key={modifier.skillId}>{modifier.durationReductionPercent}% shorter {skills[modifier.skillId].name} actions when fed;
@@ -287,7 +300,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
                   <li key={quest.id}>Contract reward: {quest.name}.</li>
                 ))}
                 {indexedActivities.filter((activity) => activity.petDrops.some((drop) => drop.petId === selectedPet.id)).map((activity) => (
-                  <li key={activity.id}><button className="wiki-link" onClick={() => { setCategory('activities'); setSelectedId(activity.id) }}>
+                  <li key={activity.id}><button className="reference-link" onClick={() => { setCategory('activities'); setSelectedId(activity.id) }}>
                     {activity.name}</button> rare find.</li>
                 ))}
                 {selectedPet.procurementOffer && <li>Procurement level {selectedPet.procurementOffer.requiredLevel}:
@@ -306,26 +319,26 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
           )}
           {category === 'patch-notes' && selectedPatch && (
             <>
-              <div className="wiki-breadcrumb">Patch Notes / {selectedPatch.version}</div>
-              <header className="wiki-article-header"><div><small>RELEASE HISTORY</small><h2>Patch Notes</h2></div></header>
+              <div className="lumen-field-guide-breadcrumb">Patch Notes / {selectedPatch.version}</div>
+              <header className="lumen-field-guide-article-header"><div><small>RELEASE HISTORY</small><h2>Patch Notes</h2></div></header>
               <PatchNotes notes={[selectedPatch]} />
             </>
           )}
           {category === 'activities' && selectedActivity && (
             <>
-              <div className="wiki-breadcrumb">Activities / {skills[selectedActivity.skillId]?.name ?? 'Unknown'} / {selectedActivity.name}</div>
-              <header className="wiki-article-header">
+              <div className="lumen-field-guide-breadcrumb">Activities / {skills[selectedActivity.skillId]?.name ?? 'Unknown'} / {selectedActivity.name}</div>
+              <header className="lumen-field-guide-article-header">
                 <PixelIcon kind="activity" id={selectedActivity.id} size={48} />
                 <div><small>{skills[selectedActivity.skillId]?.category.toUpperCase() ?? 'ACTIVITY'}</small><h2>{selectedActivity.name}</h2></div>
                 <span className={isUnlocked(activitySkillId(selectedActivity), selectedActivity.requiredLevel) ? 'status-badge open' : 'status-badge'}>{isUnlocked(activitySkillId(selectedActivity), selectedActivity.requiredLevel) ? 'UNLOCKED' : 'LOCKED'}</span>
               </header>
-              <p className="wiki-lead">{selectedActivity.description}</p>
+              <p className="lumen-field-guide-lead">{selectedActivity.description}</p>
               <button className="train-button" title="View this activity and its requirements without changing your active process."
                 onClick={() => onOpenActivity(selectedActivity.id)}>
                 Open in {selectedActivity instanceof CombatActivityDefinition ? 'Combat' : skills[selectedActivity.skillId].name}
               </button>
 
-              <dl className="wiki-infobox">
+              <dl className="lumen-field-guide-infobox">
                 <div><dt>Skill</dt><dd>{selectedActivity instanceof CombatActivityDefinition ? 'Equipped weapon, Defence and Vitality' : skills[selectedActivity.skillId]?.name}</dd></div>
                 <div><dt>Required level</dt><dd>{selectedActivity.requiredLevel}</dd></div>
                 <div><dt>{skills[selectedActivity.skillId].category === 'combat' ? 'Attack interval' : 'Base action time'}</dt><dd>{selectedActivity instanceof CombatActivityDefinition ? 'Determined by equipped weapon and muscle memory' : `${(selectedActivity.durationMs / 1000).toFixed(1)} seconds`}</dd></div>
@@ -364,13 +377,13 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
               )}
 
               <h3>Guaranteed rewards</h3>
-              <div className="wiki-rewards">
+              <div className="lumen-field-guide-rewards">
                 {selectedActivity.currencyReward > 0 && (
                   <p>+{selectedActivity.currencyReward} {currency.name} ({currency.symbol}) per {skills[selectedActivity.skillId].category === 'combat' ? 'victory' : 'completed action'}.
                     {selectedActivity.skillId === 'crypto_mining' && ' No input cost or inventory space required.'}</p>
                 )}
                 {selectedActivity.guaranteedDrops.map((drop) => (
-                  <button key={drop.itemId} className="wiki-reward" onClick={() => { setCategory('items'); setSelectedId(drop.itemId) }}>
+                  <button key={drop.itemId} className="lumen-field-guide-reward" onClick={() => { setCategory('items'); setSelectedId(drop.itemId) }}>
                     <PixelIcon kind="item" id={drop.itemId} />
                     <span><strong>{items[drop.itemId]?.name ?? drop.itemId}</strong><small>{drop.quantity} guaranteed{skills[selectedActivity.skillId].category === 'combat' ? ' per victory' : ''}</small></span>
                   </button>
@@ -390,32 +403,32 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
 
               <h3>Rare rewards</h3>
               {selectedActivity.rareDrops.length > 0 ? (
-                <table className="wiki-table">
+                <table className="lumen-field-guide-table">
                   <thead><tr><th>Item</th><th>Quantity</th><th>Chance per action</th></tr></thead>
                   <tbody>
                     {selectedActivity.rareDrops.map((drop) => (
                       <tr key={drop.itemId}>
-                        <td><button className="wiki-link" onClick={() => { setCategory('items'); setSelectedId(drop.itemId) }}><PixelIcon kind="item" id={drop.itemId} />{items[drop.itemId]?.name ?? drop.itemId}</button></td>
+                        <td><button className="reference-link" onClick={() => { setCategory('items'); setSelectedId(drop.itemId) }}><PixelIcon kind="item" id={drop.itemId} />{items[drop.itemId]?.name ?? drop.itemId}</button></td>
                         <td>{drop.quantity}</td>
                         <td>{(drop.chance * 100).toFixed(drop.chance < 0.1 ? 1 : 0)}%</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              ) : <p className="wiki-note">No rare reward table is currently assigned to this activity.</p>}
+              ) : <p className="lumen-field-guide-note">No rare reward table is currently assigned to this activity.</p>}
             </>
           )}
 
           {category === 'items' && selectedItem && (
             <>
-              <div className="wiki-breadcrumb">Items / {selectedItem.category} / {selectedItem.name}</div>
-              <header className="wiki-article-header">
+              <div className="lumen-field-guide-breadcrumb">Items / {selectedItem.category} / {selectedItem.name}</div>
+              <header className="lumen-field-guide-article-header">
                 <PixelIcon kind="item" id={selectedItem.id} size={48} />
                 <div><small>{selectedItem.rarity.toUpperCase()} {selectedItem.category.toUpperCase()}</small><h2>{selectedItem.name}</h2></div>
                 <span className={`status-badge ${selectedItem.rarity}`}>{selectedItem.rarity}</span>
               </header>
-              <p className="wiki-lead">{selectedItem.description}</p>
-              <dl className="wiki-infobox">
+              <p className="lumen-field-guide-lead">{selectedItem.description}</p>
+              <dl className="lumen-field-guide-infobox">
                 <div><dt>Category</dt><dd>{selectedItem.category}</dd></div>
                 <div><dt>Rarity</dt><dd>{selectedItem.rarity}</dd></div>
                 <div><dt>Base value</dt><dd>{selectedItem.baseValue} {currency.symbol}</dd></div>
@@ -432,7 +445,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
                   {selectedItem.weapon && <p>Style: {selectedItem.weapon.style}.
                     {' '}Attack interval: {(selectedItem.weapon.attackIntervalMs ?? 2500) / 1000}s before muscle memory.
                     {' '}Flat armour penetration: {selectedItem.weapon.armourPenetrationPercent ?? 0}%.
-                    {selectedItem.weapon.ammunitionItemId && <> Magazine: {selectedItem.weapon.magazineCapacity}. Uses <button className="wiki-link"
+                    {selectedItem.weapon.ammunitionItemId && <> Magazine: {selectedItem.weapon.magazineCapacity}. Uses <button className="reference-link"
                       onClick={() => setSelectedId(selectedItem.weapon!.ammunitionItemId!)}>{items[selectedItem.weapon.ammunitionItemId].name}</button>;
                       automatically reloads only identical supplies from inventory. Unused loaded rounds return on unequip.</>}
                     {selectedItem.weapon.chargeCapacity && <> Charges: {selectedItem.weapon.chargeCapacity}. Exhausted weapons cycle only through usable identical copies.
@@ -447,19 +460,19 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
                   Empty stock removes the boost without stopping combat; dose timers continue while idle and offline.</p></>}
               <h3>Acquired from</h3>
               {itemSources.length ? (
-                <div className="wiki-rewards">
+                <div className="lumen-field-guide-rewards">
                   {itemSources.map((activity) => (
-                    <button key={activity.id} className="wiki-reward" onClick={() => { setCategory('activities'); setSelectedId(activity.id) }}>
+                    <button key={activity.id} className="lumen-field-guide-reward" onClick={() => { setCategory('activities'); setSelectedId(activity.id) }}>
                       <PixelIcon kind="activity" id={activity.id} />
                       <span><strong>{activity.name}</strong><small>Level {activity.requiredLevel} {skills[activity.skillId]?.name}</small></span>
                     </button>
                   ))}
                 </div>
-              ) : <p className="wiki-note">No activities currently grant this item.</p>}
+              ) : <p className="lumen-field-guide-note">No activities currently grant this item.</p>}
               <h3>Used in</h3>
               {itemUses.length ? (
-                <div className="wiki-rewards">{itemUses.map((activity) => (
-                  <button key={activity.id} className="wiki-reward" onClick={() => { setCategory('activities'); setSelectedId(activity.id) }}>
+                <div className="lumen-field-guide-rewards">{itemUses.map((activity) => (
+                  <button key={activity.id} className="lumen-field-guide-reward" onClick={() => { setCategory('activities'); setSelectedId(activity.id) }}>
                     <PixelIcon kind="activity" id={activity.id} />
                     <span><strong>{activity.name}</strong><small>{activity.requiredEquipment.includes(selectedItem.id) ||
                       (selectedItem instanceof EquipmentItem && (activity.requiredSlots.includes(selectedItem.slot) || activity instanceof CombatActivityDefinition)) ? 'Must be equipped' :
@@ -469,8 +482,8 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
               ) : <p>No current recipes consume this item.</p>}
               {(installationSources.length > 0 || installationUses.length > 0) && <>
                 <h3>Automation installations</h3>
-                <div className="wiki-rewards">{[...installationSources, ...installationUses].map((installation) => (
-                  <button key={installation.id} className="wiki-reward" onClick={() => onOpenSkill?.(installation.skillId)}>
+                <div className="lumen-field-guide-rewards">{[...installationSources, ...installationUses].map((installation) => (
+                  <button key={installation.id} className="lumen-field-guide-reward" onClick={() => onOpenSkill?.(installation.skillId)}>
                     <PixelIcon kind="installation" id={installation.id} />
                     <span><strong>{installation.name}</strong><small>{installation.outputs.some((drop) => drop.itemId === selectedItem.id) ?
                       `Produces ${installation.outputs.find((drop) => drop.itemId === selectedItem.id)!.quantity} per ${formatDuration(installation.cycleMs)} cycle` :
@@ -483,14 +496,14 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
 
           {category === 'skills' && selectedSkill && (
             <>
-              <div className="wiki-breadcrumb">Skills / {selectedSkill.category} / {selectedSkill.name}</div>
-              <header className="wiki-article-header">
+              <div className="lumen-field-guide-breadcrumb">Skills / {selectedSkill.category} / {selectedSkill.name}</div>
+              <header className="lumen-field-guide-article-header">
                 <PixelIcon kind="skill" id={selectedSkill.id} size={48} />
                 <div><small>{selectedSkill.category.toUpperCase()} SKILL</small><h2>{selectedSkill.name}</h2></div>
                 <span className="status-badge open">MAX LVL {selectedSkill.maximumLevel}</span>
               </header>
-              <p className="wiki-lead">{selectedSkill.description}</p>
-              <dl className="wiki-infobox">
+              <p className="lumen-field-guide-lead">{selectedSkill.description}</p>
+              <dl className="lumen-field-guide-infobox">
                 <div><dt>Category</dt><dd>{selectedSkill.category}</dd></div>
                 <div><dt>Maximum level</dt><dd>{selectedSkill.maximumLevel}</dd></div>
                 <div><dt>{selectedSkill.category === 'combat' ? 'Encounters' : 'Activities'}</dt><dd>{indexedActivities.filter((activity) => selectedSkill.category === 'combat' ? activity instanceof CombatActivityDefinition : activity.skillId === selectedSkill.id).length}</dd></div>
@@ -499,18 +512,18 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
               {selectedSkill.category === 'combat' && <p>XP follows actual equipped weapon damage or defensive outcomes, not the selected skill page. Encounter levels use your equipped weapon's combat skill.</p>}
               {selectedSkill.category === 'passive' && <>
                 <p>Passive skills train through installations rather than the primary activity slot. Build one into a free bay, pay its upkeep, and collect when the real-time cycle ends.</p>
-                <div className="wiki-rewards">
+                <div className="lumen-field-guide-rewards">
                   {installationRegistry.all().filter((installation) => installation.skillId === selectedSkill.id).map((installation) => (
-                    <button key={installation.id} className="wiki-reward" onClick={() => onOpenSkill?.(selectedSkill.id)}>
+                    <button key={installation.id} className="lumen-field-guide-reward" onClick={() => onOpenSkill?.(selectedSkill.id)}>
                       <PixelIcon kind="installation" id={installation.id} />
                       <span><strong>{installation.name}</strong><small>Level {installation.requiredLevel} · {formatDuration(installation.cycleMs)} · {installation.experience.toLocaleString()} XP · upkeep {installation.upkeep.currency} {currency.symbol}</small></span>
                     </button>
                   ))}
                 </div>
               </>}
-              <div className="wiki-rewards">
+              <div className="lumen-field-guide-rewards">
                 {indexedActivities.filter((activity) => selectedSkill.category === 'combat' ? activity instanceof CombatActivityDefinition : activity.skillId === selectedSkill.id).map((activity) => (
-                  <button key={activity.id} className="wiki-reward" onClick={() => { setCategory('activities'); setSelectedId(activity.id) }}>
+                  <button key={activity.id} className="lumen-field-guide-reward" onClick={() => { setCategory('activities'); setSelectedId(activity.id) }}>
                     <PixelIcon kind="activity" id={activity.id} />
                     <span><strong>{activity.name}</strong><small>Level {activity.requiredLevel} · {activity instanceof CombatActivityDefinition ? 'Outcome-based XP' : `${activity.experience} XP`}</small></span>
                   </button>
@@ -521,11 +534,12 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
 
           {category === 'mechanics' && (
             <>
-              <div className="wiki-breadcrumb">Mechanics / Core Systems</div>
-              <header className="wiki-article-header"><div><small>REFERENCE</small><h2>Core Mechanics</h2></div></header>
-              <p className="wiki-lead">A concise reference for the shared systems used by the Neon's in-game simulation.</p>
+              <div className="lumen-field-guide-breadcrumb">Mechanics / Core Systems</div>
+              <header className="lumen-field-guide-article-header"><div><small>REFERENCE</small><h2>Core Mechanics</h2></div></header>
+              <p className="lumen-field-guide-lead">A concise reference for the shared systems used by the Neon's in-game simulation.</p>
               <h3>Idle Progression</h3>
               <p>The player may run one primary activity at a time. Completed actions award XP and rewards automatically.</p>
+              <p>When available, BOOST doubles non-combat action speed for 15 seconds. Partial action progress is preserved when the boost starts or expires.</p>
               <h3>Experience & Levels</h3>
               <p>The XP required for each level is <code>20 × level × (1 + level × 0.08)</code>. The maximum skill level is 99.</p>
               <h3>Inventory</h3>
@@ -559,6 +573,9 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
               <p>Select enemies in Combat. Melee damage trains Close Quarters, gun damage trains Ballistics, and tech damage trains Tech Warfare.
                 Actual damage earns immediate XP; overkill is capped to remaining enemy health. Evasion and mitigation earn Defence XP; battle damage earns Vitality XP.
                 Loot and muscle memory require victory. Higher enemies have style resistances and armour piercing, rewarding appropriate loadouts.</p>
+              <p>During combat, a periodic BOOST prompt grants Defence and Vitality XP instead of speeding attacks.
+                Each skill gains 1% of its current next-level requirement, rounded down to at least 1 XP, unless already at maximum level.
+                The next prompt is scheduled 60–90 seconds after a claim or missed opportunity.</p>
               <p>Configure healing from 1-95% health and select a timed pharmaceutical. Higher tiers provide stronger boosts.
                 Doses renew on expiry while fighting, never stack, and expire during other activities and offline time. Empty pharmaceutical stock does not stop combat.
                 Magazines automatically reload identical inventory ammunition or energy; charged weapons use only usable identical replacement copies.

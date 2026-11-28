@@ -11,6 +11,7 @@ import { PharmaceuticalItem } from './PharmaceuticalItem'
 import { CombatRules } from './CombatRules'
 import { PetCollection } from './PetCollection'
 import { petRegistry } from '../content/pets'
+import { skillRegistry } from '../content/skills'
 import type { PetCatalogue } from './PetCollection'
 import type { CombatStyle } from './Enemy'
 import type { CommandResult, CombatState, PlayerState, Rng, SimulationSummary } from '../engine/types'
@@ -108,6 +109,23 @@ export class CombatSimulation {
     const combat = state.combat ??= initialCombatState()
     combat.experienceBySkill ??= {}
     combat.experienceBySkill[skillId] = (combat.experienceBySkill[skillId] ?? 0) + amount
+  }
+
+  awardBoostExperience(state: PlayerState): SimulationSummary {
+    const summary: SimulationSummary = {
+      elapsedMs: 0, simulatedMs: 0, actionsCompleted: 0, experienceGained: 0,
+      currencyGained: 0, currencySpent: 0, itemsAcquired: {}, itemsConsumed: {},
+      interruption: 'none', interruptionMessage: null,
+    }
+    for (const id of ['defence', 'vitality'] as const) {
+      const skill = state.skills[id]
+      const definition = skillRegistry.get(id)
+      if (!skill || !definition) throw new Error(`Missing combat skill: ${id}`)
+      if (skill.level < definition.maximumLevel) {
+        this.experience(state, summary, id, Math.max(1, Math.floor(SkillProgression.experienceRequired(skill.level) / 100)))
+      }
+    }
+    return summary
   }
 
   expirePharmaceutical(state: PlayerState, at: number): void {

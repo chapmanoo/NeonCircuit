@@ -18,7 +18,7 @@ export function ActivityResources({ activity, inventory, balance, onItemClick }:
       {activity.inputs.map((input) => (
         <span key={input.itemId} className={(inventory[input.itemId] ?? 0) >= input.quantity ? 'cost-met' : 'cost-missing'}>
           <PixelIcon kind="item" id={input.itemId} />
-          {onItemClick ? <button className="wiki-link" onClick={() => onItemClick(input.itemId)}>{items[input.itemId].name}</button> : items[input.itemId].name}
+          {onItemClick ? <button className="reference-link" onClick={() => onItemClick(input.itemId)}>{items[input.itemId].name}</button> : items[input.itemId].name}
           {' '}{inventory[input.itemId] ?? 0}/{input.quantity}
         </span>
       ))}

@@ -12,6 +12,7 @@ import { petRegistry } from '../content/pets'
 import type { PetCatalogue } from '../domain/PetCollection'
 import type { RequirementCheck } from '../domain/ActivityRequirements'
 import type { PlayerState, Rng, SimulationSummary } from './types'
+import { boostSpeedMultiplier, boostWindow } from './boost'
 
 export class GameSimulation {
   private readonly rng: Rng
@@ -141,17 +142,23 @@ export class GameSimulation {
         if (!state.activeActivityId) break
         continue
       }
-      const needed = Math.max(0, modifiers.resolveDuration(activity, state, clock).durationMs - progress)
+      const normalNeeded = Math.max(0, modifiers.resolveDuration(activity, state, clock).durationMs - progress)
+      const boost = boostWindow(state.boost)
+      const boosted = clock >= boost.start && clock < boost.end
+      const speed = boosted ? boostSpeedMultiplier : 1
+      const needed = normalNeeded / speed
+      const untilBoostBoundary = boosted ? boost.end - clock :
+        clock < boost.start ? boost.start - clock : Number.POSITIVE_INFINITY
       const untilPetFeed = pets.nextFeedAt(clock) - clock
-      const untilEvent = Math.min(untilReturn, untilPetFeed)
+      const untilEvent = Math.min(untilReturn, untilPetFeed, untilBoostBoundary)
       if (untilEvent < needed && untilEvent < remaining) {
-        progress += untilEvent
+        progress += untilEvent * speed
         summary.simulatedMs += untilEvent
         remaining -= untilEvent
         continue
       }
       if (remaining < needed) {
-        progress += remaining
+        progress += remaining * speed
         summary.simulatedMs += remaining
         remaining = 0
         break

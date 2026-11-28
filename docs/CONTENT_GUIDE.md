@@ -4,7 +4,7 @@ Content uses stable IDs and typed definitions.
 
 ## Writing Voice
 
-Player-facing text outside the wiki (UI labels, notices, combat log, descriptions, contracts) speaks in-universe: a street-level fixer voice using terms such as *gig*, *jack in*, *stash*, *slot in*, *rig*, *haul*, *stim*, *patch*, *flatline* and *fence*. Keep every number, requirement and consequence explicit; the flavour frames the mechanic and never hides it. Wiki articles stay instructive and documentation-first. Accessible names (`aria-label`) stay plain.
+Player-facing text outside LUMEN-8's reference index (UI labels, notices, combat log, descriptions, contracts) speaks in-universe: a street-level fixer voice using terms such as *gig*, *jack in*, *stash*, *slot in*, *rig*, *haul*, *stim*, *patch*, *flatline* and *fence*. Keep every number, requirement and consequence explicit; the flavour frames the mechanic and never hides it. LUMEN-8 reference articles stay instructive and documentation-first. Accessible names (`aria-label`) stay plain.
 
 ## Adding an Activity
 
@@ -16,11 +16,25 @@ The final optional constructor argument is `ActivityCosts`. Set `items` to posit
 
 ## Adding a Skill
 
-Register a `SkillDefinition` in `src/content/skills.ts`, then add its activities to the activity registry. Initial and upgraded saves receive its level-1 state automatically. The skill browser, skill cards and wiki read these registries.
+Register a `SkillDefinition` in `src/content/skills.ts`, then add its activities to the activity registry. Initial and upgraded saves receive its level-1 state automatically. The skill browser, skill cards and LUMEN-8 reference index read these registries.
+
+## Adding an NPC
+
+Register an `NpcDefinition` in `src/content/npcs.ts` with a stable ID, name, role, description, default pose, portrait map and dialogue entries. `npcRegistry` follows the same `ContentEntity`/`ContentRegistry` protocol as other content; `validateContent` checks every NPC at startup. LUMEN-8 is the first registered NPC, not a special case in the shared renderers.
+
+Portraits require an imported image `src`. Static portraits omit `motion`; hovering portraits use `motion: 'hover'`. An optional `thrusterSplitPercent` between 0 and 100 separates the body and jet for independently animated thrust. Do not assign drone motion to human NPCs. All shared motion respects reduced-motion preferences.
+
+Dialogue keys are inferred from the definition. Use `npc.line('key', { objective, progress, target })` to substitute named `{objective}`, `{progress}` and `{target}` placeholders. Missing entries, variables or requested poses throw descriptive errors, never another NPC's dialogue or artwork. Keep voice and copy in content, not in React components.
+
+Use `NpcDialogue` and `NpcPortrait` from `src/features/npcs` for presentation. Feature controllers choose dialogue, poses, highlighted controls and callbacks; definitions and renderers do not mutate quests, rewards or saves. Supply a unique `instructionId` when a surrounding dialogue references its instruction with `aria-describedby`.
+
+NPCs may provide `tips: { greeting, entries, pose? }`. Render these with `<NpcTips key={npc.id} npc={npc} />`; the key starts a fresh conversation when switching contacts. Each panel has its own accessible controls and conversation state. NPCs without tips do not need this capability. Adding another contact requires definition/artwork registration and a feature entry point, not changes to the shared components. Preserve the legacy `tutorial.fieldGuideUnlocked` save key for existing LUMEN-8 knowledge access.
+
+`onboardingQuestIds` in `src/content/quests.ts` is the shared introductory sequence. Its replay currently supports acquisition and equipment objectives; extend `TutorialReplay` explicitly before adding another objective kind. Replay records new receipts relative to each step's saved baseline, not existing contract completion, and requires a successful equipment action. Never clear contract history to replay guidance. Only new saves receive `tutorial.autoOnboarding`; existing saves can opt in through LUMEN-8's Replay tutorial action.
 
 ## Adding a Passive Installation
 
-Add an `InstallationFamily` to `families` in `src/content/installations.ts` with a key, base cycle hours, and setup, upkeep and output item builders. The generator creates all eight district tiers with scaled PLS costs, cycle lengths and XP. Then give the key an entry in `installationArtwork` (`src/content/icons.ts`), using a sprite from `pixelSprites.ts`. Validation checks the skill, level, icon and every referenced item. A new passive skill needs `category: 'passive'`. The App renders the bay panel instead of activity cards for passive skills, and the wiki lists their installations.
+Add an `InstallationFamily` to `families` in `src/content/installations.ts` with a key, base cycle hours, and setup, upkeep and output item builders. The generator creates all eight district tiers with scaled PLS costs, cycle lengths and XP. Then give the key an entry in `installationArtwork` (`src/content/icons.ts`), using a sprite from `pixelSprites.ts`. Validation checks the skill, level, icon and every referenced item. A new passive skill needs `category: 'passive'`. The App renders the bay panel instead of activity cards for passive skills, and LUMEN-8 lists their installations.
 
 ## Adding an Item
 
@@ -34,11 +48,11 @@ Quest rewards can grant registered pet IDs through `QuestRewards.pets`; activity
 
 Use `procurementOffer: { requiredLevel, price }` for one-time Menagerie purchases. Nova Ferret, Cockatiel and NEKO-01 follow the concept art in `poc/pets`; their agreed offers, fixed feed items and bonuses are listed in [PETS_PLAN.md](./PETS_PLAN.md). Fixed-feed pets consume only their registered item, not another tier or a player-selected substitute. Add a family selector under `.scene-pet .pixel-icon[data-icon-family="..."]` in `src/effects.css` for suitable scene idle motion. Pet artwork may specify `frameSize: 16 | 24 | 32`; slimes use the compact default, Cockatiel uses 24, and NEKO-01 and Nova Ferret use 32. Keep the visible feet at zero-based sprite row `frameSize - 2`, leaving the final row transparent. NEKO-01, Nova Ferret and Cockatiel use transparent reference-image cutouts fitted to the same ground anchor instead of their pixel-grid paths, with matching golden images; NEKO-01 also has a shared blink overlay. Scene icons render at two screen pixels per frame unit, with a size-aware wrapper, ground-level transform origin and extra operator spacing. Base and golden variants share their frame size, family and motion.
 
-Cockatiel uses matching foreground and wing image layers for each palette: its raised wing moves briefly after an eight-second hold. Menagerie and Field Guide icons stay static, and reduced motion freezes the reference pose.
+Cockatiel uses matching foreground and wing image layers for each palette: its raised wing moves briefly after an eight-second hold. Menagerie and LUMEN-8's pet icons stay static, and reduced motion freezes the reference pose.
 
 Use definition `activityDropChance` for finds from every completed action or combat victory; `PetCollection.rollActivityDrops` is shared by both simulations and skips owned/consumed pets before rolling. Black Slime uses 0.0001, not a percentage value. Existing contract rewards are backfilled on load/import without repeating currency/XP payouts.
 
-Use `mergeFrom` to define a secret merge result. Every ingredient must be owned at level 99 before the Menagerie reveals the merge button; `PetCollection.merge` permanently consumes the ingredients and creates the result at level 99. Prismatic combines the six colored slimes' modifiers, uses feed policy `none`, and offers its prismatic base, six colors and golden palette. It is not a drop, quest reward or purchase. Consumed IDs are derived from owned merge-result definitions and cannot be reacquired, including by contract backfills. `visibleDefinitions` is shared by the Menagerie and Field Guide, hiding the secret until eligible and hiding consumed ingredients afterward. See [PETS_PLAN.md](./PETS_PLAN.md) for slime bonuses and acquisition routes.
+Use `mergeFrom` to define a secret merge result. Every ingredient must be owned at level 99 before the Menagerie reveals the merge button; `PetCollection.merge` permanently consumes the ingredients and creates the result at level 99. Prismatic combines the six colored slimes' modifiers, uses feed policy `none`, and offers its prismatic base, six colors and golden palette. It is not a drop, quest reward or purchase. Consumed IDs are derived from owned merge-result definitions and cannot be reacquired, including by contract backfills. `visibleDefinitions` is shared by the Menagerie and LUMEN-8, hiding the secret until eligible and hiding consumed ingredients afterward. See [PETS_PLAN.md](./PETS_PLAN.md) for slime bonuses and acquisition routes.
 
 ## Pixel Artwork
 
@@ -66,9 +80,9 @@ Add connected tier definitions in `src/content/progressionContent.ts`; the curre
 
 `ActivityCosts.skills` adds supporting skill requirements. `slots` requires an equipped slot without tying a recipe to one specific item; `equipment` still supports exact-item prerequisites. Non-mining activities receive local mastery duration reductions automatically, and the shared modifier resolver caps total reduction at 50%.
 
-For combat, register an `EnemyDefinition` with level, XP multiplier, style resistances and optional armour piercing. `defenceRatings` maps damage types to non-negative hit-defence ratings; `armour` maps types to signed flat armour (positive reduces successful-hit damage, negative increases it). `combat.ts` creates canonical `CombatActivityDefinition` entries with `isEncounter` set to true; register them in the activity registry. Legacy entries remain registered for saves but are excluded from primary encounter/wiki browsing. Combat skill and supplies come from the equipped `WeaponProfile`, not the activity's legacy style or recipe inputs. Damage and defensive outcomes award XP immediately; mastery and loot require victory.
+For combat, register an `EnemyDefinition` with level, XP multiplier, style resistances and optional armour piercing. `defenceRatings` maps damage types to non-negative hit-defence ratings; `armour` maps types to signed flat armour (positive reduces successful-hit damage, negative increases it). `combat.ts` creates canonical `CombatActivityDefinition` entries with `isEncounter` set to true; register them in the activity registry. Legacy entries remain registered for saves but are excluded from primary encounter/LUMEN-8 browsing. Combat skill and supplies come from the equipped `WeaponProfile`, not the activity's legacy style or recipe inputs. Damage and defensive outcomes award XP immediately; mastery and loot require victory.
 
-`WeaponProfile.attackIntervalMs` controls base combat cadence, `armourPenetrationPercent` affects positive target armour, and `role` documents the family's purpose in combat and wiki views. Omitted fields preserve legacy cadence and zero penetration. `CombatRules` owns the counter cycle, accuracy, signed-armour damage and exact expected-hit calculations; predictions and real attacks share it. New enemies and weapon families need data registration, not item-ID branches. Verify a concrete preferred same-tier matchup instead of making one weapon uniformly superior.
+`WeaponProfile.attackIntervalMs` controls base combat cadence, `armourPenetrationPercent` affects positive target armour, and `role` documents the family's purpose in combat and LUMEN-8 views. Omitted fields preserve legacy cadence and zero penetration. `CombatRules` owns the counter cycle, accuracy, signed-armour damage and exact expected-hit calculations; predictions and real attacks share it. New enemies and weapon families need data registration, not item-ID branches. Verify a concrete preferred same-tier matchup instead of making one weapon uniformly superior.
 
 Content validation runs when the application store initializes and in automated tests. It checks input/output references, positive quantities, currency costs, attainable level requirements, equipment references and modifier skill references.
 
