@@ -17,6 +17,7 @@
 The simulation accepts elapsed milliseconds and an injected random function. It completes actions in batches, validates inventory capacity, awards experience once per action, and updates activity progress.
 
 Online and offline progress call the same `processElapsed` function.
+Work and pet upkeep cover at most the first 24 hours of an elapsed span; remaining wall-clock lease and pharmaceutical timers still expire at the current time.
 
 ## Currency and mastery
 
@@ -55,6 +56,10 @@ Persistence snapshots state before asynchronously opening IndexedDB, keeping the
 ## Passive Installations
 
 `InstallationDefinition` (setup and upkeep `ResourceBundle`s, outputs, cycle length, XP) is a `ContentEntity` held in `installationRegistry`. `InstallationBays` is the single command/query object for `PlayerState.installations`: it handles bay unlocks, phase derivation (`locked`/`empty`/`idle`/`running`/`ready`) from `startedAt` and a supplied `now`, build/start/collect/decommission, and save restoration. It reuses `Inventory`, `SkillProgression` and `QuestJournal` instead of duplicating payment, XP or quest tracking. Because phases are derived from timestamps, `processElapsed` never touches installations, and online, offline and reload behave identically. Store commands persist each successful transaction; the UI only reads `BayStatus`.
+
+## Pet Platform
+
+`PetDefinition` entries are held in `petRegistry`, with six colored slimes and a secret Prismatic merge result. `PetCollection` owns validated collection state, one active pet, Procurement purchases, player-selected/fixed/no-upkeep feed policies, and feed deadlines. `GameSimulation` advances inactive upkeep in the shared online/offline clock, including while idle; fed pet-specific duration modifiers are resolved by `ActivityModifiers`, with the active pet doubled and the existing 50% cap retained. Active pets receive floor(50% of each activity/combat XP award); paid upkeep grants passive XP from the consumed item's fence value. Both simulations share global and activity-specific pet drop processing. A definition's `mergeFrom` list gates its secret discovery until all ingredients reach 99; merging consumes them and creates a level-99 result. Owned merge results prevent ingredient reacquisition and preserve combined bonuses without duplicate ownership flags. Palette choices are definition-driven and validated on restore. Optional pet state upgrades legacy saves and backfills missing archived rewards without changing the save schema version; shared secret-aware indexes, the Menagerie, Pet Module and overview scene consume definitions without pet-ID branches.
 
 ## Combat Simulation
 

@@ -7,7 +7,7 @@ import {
   upgradePlayerState,
 } from '../engine/progression'
 import { loadGame, saveGame } from '../engine/persistence'
-import type { ColorScheme, DisplaySize, FontStyle, PlayerState, SimulationSummary } from '../engine/types'
+import type { ColorScheme, DisplaySize, FontStyle, PetPalette, PlayerState, SimulationSummary } from '../engine/types'
 import type { CommandResult } from '../engine/types'
 import { ActivityRequirements } from '../domain/ActivityRequirements'
 import { Equipment } from '../domain/Equipment'
@@ -26,12 +26,14 @@ import { installationRegistry } from '../content/installations'
 import { itemRegistry } from '../content/items'
 import { GearRental } from '../domain/GearRental'
 import { currentVersion } from '../content/patchNotes'
+import { PetCollection } from '../domain/PetCollection'
+import { petRegistry } from '../content/pets'
 
 interface GameStore {
   state: PlayerState
   offlineSummary: SimulationSummary | null
   hydrated: boolean
-  activeTab: 'overview' | 'skills' | 'quests' | 'combat' | 'inventory' | 'equipment' | 'wiki' | 'settings'
+  activeTab: 'overview' | 'skills' | 'quests' | 'combat' | 'inventory' | 'equipment' | 'pets' | 'wiki' | 'settings'
   notice: CommandResult | null
   dismissNotice: () => void
   dismissPatchNotes: () => void
@@ -59,6 +61,11 @@ interface GameStore {
   collectInstallation: (bay: number) => void
   collectAllInstallations: () => void
   decommissionInstallation: (bay: number) => void
+  setActivePet: (id: string | null) => void
+  setPetFeedItem: (id: string, itemId: string | null) => void
+  setPetPalette: (id: string, palette: PetPalette) => void
+  purchasePet: (id: string) => void
+  mergePets: (id: string) => void
 }
 
 const bays = (state: PlayerState) => new InstallationBays(state, installationRegistry, itemRegistry)
@@ -127,7 +134,8 @@ export const useGameStore = create<GameStore>((set, get) => {
         const readyNotice = ready ? { success: true, message: `Rig grid ping: ${ready} installation${ready === 1 ? ' has a haul' : 's have hauls'} ready to collect in Automation.` } : null
         set({ state: saved, offlineSummary: elapsed > 1000 ? summary : null, hydrated: true,
           notice: summary.interruptionMessage ? { success: false, message: summary.interruptionMessage } : readyNotice })
-        if (!loaded?.questProgress || summary.questsCompleted?.length) persist(saved)
+        if (!loaded?.questProgress || summary.questsCompleted?.length || summary.petsAcquired?.length ||
+          saved.pets!.ownedIds.length > (loaded.pets?.ownedIds.length ?? 0)) persist(saved)
       } else {
         set({ state: createInitialState(), hydrated: true })
       }
@@ -141,12 +149,21 @@ export const useGameStore = create<GameStore>((set, get) => {
     const state = get().state
     const summary = processElapsed(state, elapsedMs)
     const returned = summary.gearReturned?.length ? ` Lease up: ${summary.gearReturned.map((id) => items[id]?.name ?? id).join(', ')} went back to the rental desk.` : ''
-    const notice = summary.interruptionMessage ? { success: false, message: summary.interruptionMessage + returned } :
-      returned ? { success: true, message: returned.trim() } :
+    const acquiredPets = (summary.petsAcquired ?? []).map((id) => petRegistry.get(id)?.name ?? id)
+    const levelledPets = Object.entries(summary.petLevelsGained ?? {}).map(([id, level]) =>
+      `${petRegistry.get(id)?.name ?? id} reached level ${level}`)
+    const petMessages = [
+      ...(acquiredPets.length ? [`Companion secured: ${acquiredPets.join(', ')}.`] : []),
+      ...levelledPets,
+    ]
+    const petNotice = petMessages.length ? ` ${petMessages.join('. ')}.` : ''
+    const notice = summary.interruptionMessage ? { success: false, message: summary.interruptionMessage + returned + petNotice } :
+      returned ? { success: true, message: `${returned.trim()}${petNotice}` } :
       summary.questsCompleted?.length ? { success: true,
-        message: `Contract complete: ${summary.questsCompleted.map((id) => questRegistry.get(id)!.name).join(', ')}. Your fixer wired the PLS and the skill XP is in your head.` } : null
+        message: `Contract complete: ${summary.questsCompleted.map((id) => questRegistry.get(id)!.name).join(', ')}. Your fixer wired the PLS and the skill XP is in your head.${petNotice}` } :
+      acquiredPets.length || levelledPets.length ? { success: true, message: petNotice.trim() } : null
     set({ state: { ...state }, ...(notice ? { notice } : {}) })
-    if (summary.questsCompleted?.length) persist(state)
+    if (summary.questsCompleted?.length || summary.petsAcquired?.length) persist(state)
     return summary
   },
 
@@ -259,5 +276,10 @@ export const useGameStore = create<GameStore>((set, get) => {
   collectInstallation: (bay) => command((state) => bays(state).collect(bay, Date.now())),
   collectAllInstallations: () => command((state) => bays(state).collectAll(Date.now())),
   decommissionInstallation: (bay) => command((state) => bays(state).decommission(bay)),
+  setActivePet: (id) => command((state) => new PetCollection(state).activate(id, Date.now())),
+  setPetFeedItem: (id, itemId) => command((state) => new PetCollection(state).setFeedItem(id, itemId, Date.now())),
+  setPetPalette: (id, palette) => command((state) => new PetCollection(state).setPalette(id, palette)),
+  purchasePet: (id) => command((state) => new PetCollection(state).purchase(id, Date.now())),
+  mergePets: (id) => command((state) => new PetCollection(state).merge(id)),
   })
 })

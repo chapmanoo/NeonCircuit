@@ -1,4 +1,4 @@
-export const currentVersion = '0.0.2'
+export const currentVersion = '0.1.0'
 export const legacyVersion = '0.0.1'
 
 export interface PatchNote {
@@ -10,19 +10,26 @@ export interface PatchNote {
 // Keep releases newest first and add an entry whenever currentVersion changes.
 export const patchNotes: PatchNote[] = [
   {
+    version: '0.1.0',
+    title: 'Companions on the circuit',
+    changes: [
+      'Pets have arrived! Manage your collection and choose one active companion in the new Menagerie.',
+      'Meet Green Slime and its colorful companions, alongside Nova Ferret, Cockatiel and NEKO-01, through contracts, rare finds and Procurement.',
+      'Raise and feed your pets for skill bonuses, and manage your active companion through the Equipment Pet Module.',
+      'Animated companions now accompany your operator, with distinctive artwork and reduced-motion support.',
+      'Explore the new Pets index in the Field Guide for detailed companion and progression information.',
+      'Existing saves remain compatible, including companion rewards from contracts you already completed.',
+    ],
+  },
+  {
     version: '0.0.2',
     title: 'A clearer view from the street',
     changes: [
-      'A guidance drone points new operators towards their first contract and gig.',
-      'The Field Guide replaces the Wiki, with reorganized sections and alphabetized skills grouped by category.',
-      'Open the Skills sidebar menu to jump straight to any skill without interrupting your current gig.',
-      'Your current gig stays visible in the header. On desktop, it also shows the running skill level and XP.',
-      'Combat health bars animate damage and healing, change colour as health falls, and warn when no patches are ready. Health changes also appear in the header.',
-      'Combat readiness now shows Defence and Vitality levels and XP. Hover over or focus the desktop combat tracker to see them in the header.',
-      'Choose a high-contrast or warm-dark palette, and adjust text and panel sizes independently in Settings.',
-      'Activity mastery is now called muscle memory throughout the interface and Field Guide.',
-      'Optional contracts guide you towards crafting ballistic and tech weapons after the melee loadout.',
-      'Returning operators can read new patch notes at login and revisit the release history in the Field Guide.',
+      'A guidance drone and expanded contracts help operators find their next steps.',
+      'The new Field Guide and improved skill navigation make the circuit easier to explore.',
+      'Clearer activity tracking and combat health displays keep your progress and readiness in view.',
+      'New display themes and sizing options improve readability and accessibility.',
+      'Read release summaries at login and revisit them in the Field Guide.',
     ],
   },
 ]

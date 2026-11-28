@@ -13,6 +13,7 @@ import { GearRental } from './GearRental'
 import { SkillProgression } from './SkillProgression'
 import { CombatActivityDefinition } from './CombatActivity'
 import { enemyRegistry } from '../content/combat'
+import { PetCollection } from './PetCollection'
 import type { QuestDefinition, QuestObjective } from './QuestDefinition'
 import type { PlayerState, QuestProgress, SimulationSummary } from '../engine/types'
 
@@ -47,7 +48,7 @@ export class QuestJournal {
     }
   }
 
-  seedLegacyHistory(summary?: SimulationSummary): void {
+  seedLegacyHistory(summary?: SimulationSummary, now = Date.now()): void {
     const progress = this.state.questProgress ??= QuestJournal.restore(undefined)
     const proven: Record<string, number> = {}
     for (const activity of activityRegistry.all()) {
@@ -56,7 +57,7 @@ export class QuestJournal {
     }
     for (const [id, count] of Object.entries(proven)) if (count > 0) progress.acquiredItems[id] = Math.max(progress.acquiredItems[id] ?? 0, count)
     for (const id of this.state.discoveries) if (itemRegistry.has(id)) progress.acquiredItems[id] = Math.max(progress.acquiredItems[id] ?? 0, 1)
-    this.update(summary)
+    this.update(summary, now)
   }
 
   acquire(itemId: string, quantity: number): void {
@@ -136,7 +137,7 @@ export class QuestJournal {
     }
   }
 
-  update(summary?: SimulationSummary): void {
+  update(summary?: SimulationSummary, now = Date.now()): void {
     const progress = this.state.questProgress ??= QuestJournal.restore(undefined)
     const owned = { ...this.state.inventory }
     const leased = GearRental.leasedItemIds(this.state)
@@ -150,15 +151,33 @@ export class QuestJournal {
         for (const objective of quest.objectives) values[objective.id] = Math.max(values[objective.id] ?? 0, Math.min(objective.target, this.value(objective)))
         if (this.status(quest) === 'available' && quest.objectives.every((objective) => this.progress(quest.id, objective.id) >= objective.target)) {
           progress.completedIds.push(quest.id)
-          this.reward(quest, summary)
+          this.reward(quest, summary, now)
           changed = true
         }
       }
     } while (changed)
   }
 
-  private reward(quest: QuestDefinition, summary?: SimulationSummary): void {
+  restorePetRewards(now = Date.now()): void {
+    for (const id of this.state.questProgress?.completedIds ?? []) {
+      this.rewardPets(questRegistry.get(id)!, undefined, now)
+    }
+  }
+
+  private rewardPets(quest: QuestDefinition, summary: SimulationSummary | undefined, now: number): void {
+    for (const id of quest.rewards.pets ?? []) {
+      if (new PetCollection(this.state).acquire(id, now)) {
+        if (summary) {
+          summary.petsAcquired ??= []
+          summary.petsAcquired.push(id)
+        }
+      }
+    }
+  }
+
+  private reward(quest: QuestDefinition, summary?: SimulationSummary, now = Date.now()): void {
     this.state.credits += quest.rewards.currency
+    this.rewardPets(quest, summary, now)
     const experience = { ...quest.rewards.experience }
     if (quest.rewards.weaponExperience) {
       const skillId = new CombatSimulation().skillId(this.state)

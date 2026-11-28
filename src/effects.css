@@ -64,8 +64,12 @@
 
 /* ---------- Pixel sprites ---------- */
 .pixel-animation { display: inline-block; overflow: hidden; vertical-align: bottom; image-rendering: pixelated; }
-.pixel-animation-sheet { display: block; animation: pixel-sheet var(--cycle) steps(var(--frames)) infinite; }
+.pixel-animation-sheet { display: block; transform-box: fill-box; animation: pixel-sheet var(--cycle) steps(var(--frames)) infinite; }
+.pixel-image-idle { opacity: 0; animation: pixel-image-blink 6s steps(1, end) infinite; }
+.pixel-image-wing { transform-box: fill-box; transform-origin: 76% 69%; animation: pixel-wing 9.6s steps(2) infinite; }
 @keyframes pixel-sheet { to { transform: translateX(-100%); } }
+@keyframes pixel-image-blink { 0%, 93%, 98%, 100% { opacity: 0; } 94%, 97% { opacity: 1; } }
+@keyframes pixel-wing { 0%, 83.33%, 100% { transform: rotate(0); } 91.67% { transform: rotate(18deg); } }
 
 /* ---------- Activity stage ---------- */
 .activity-scene { --glow: #64dbe8; --sky-top: #050913; --sky-bottom: #10263a; --ground: #10171f; --ground-line: #1d3340; --particle: #9fb0bb;
@@ -87,7 +91,16 @@
   background: repeating-linear-gradient(90deg, var(--ground) 0 22px, var(--ground-line) 22px 24px);
   box-shadow: 0 -2px 14px color-mix(in srgb, var(--glow) 28%, transparent); }
 .effect-scan .scene-ground { animation: ground-scroll .9s linear infinite; }
-.scene-actor { position: absolute; left: 13%; bottom: 26px; width: 96px; height: 96px; }
+.scene-actor { position: absolute; left: calc(13% + var(--pet-space, 0px)); bottom: 26px; width: 96px; height: 96px; }
+.scene-pet { position: absolute; left: max(0px, calc(13% - 20px)); bottom: 18px; width: var(--pet-size, 48px); height: var(--pet-size, 48px); }
+.scene-pet::before { content: ''; position: absolute; left: 10px; bottom: 10px; width: calc(var(--pet-size, 48px) - 20px); height: 4px;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, .65), transparent 70%); }
+.scene-pet .pixel-icon { transform-origin: 50% calc(100% - 12px); }
+.scene-pet .pixel-icon[data-icon-family="slime"] { animation: slime-idle 2.4s steps(5) infinite; }
+.scene-pet .pixel-icon[data-icon-family="cyberCat"] { animation: cyber-cat-idle 3.2s steps(6) infinite; }
+.scene-pet .pixel-icon[data-icon-family="ferret"] { animation: ferret-idle 2.8s steps(6) infinite; }
+.scene-pet .pixel-icon[data-icon-family="cockatiel"] { animation: cockatiel-idle 3s steps(6) infinite; }
+.is-idle .scene-pet { left: calc(50% - 68px - var(--pet-space, 0px)); }
 .scene-actor-body { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--glow) 60%, transparent)); }
 .scene-actor-body.hurt { animation: hurt .4s steps(2); }
 .scene-target { position: absolute; right: 14%; bottom: 30px; display: grid; justify-items: center; }
@@ -133,16 +146,42 @@
 .effect-slash .scene-effects i { --particle: #a9e4ef; bottom: 46px; --dy: -10px; }
 .effect-tracer .scene-effects i { --particle: #e4ad62; left: 72px; bottom: 50px; width: 2px; height: 3px; --dx: calc((var(--i) - 3) * -4px); --dy: 36px; }
 .effect-bolt .scene-effects i { --particle: #b9a0ed; bottom: 42px; --dy: -16px; box-shadow: 0 0 4px #b9a0ed; }
-.scene-projectile { position: absolute; z-index: 1; bottom: 72px; left: calc(13% + 92px); width: 12px; height: 3px; background: #ffd36e; box-shadow: 0 0 6px #ffd36e;
+.scene-projectile { position: absolute; z-index: 1; bottom: 72px; left: calc(13% + var(--pet-space, 0px) + 92px); width: 12px; height: 3px; background: #ffd36e; box-shadow: 0 0 6px #ffd36e;
   animation: projectile .32s linear forwards; }
 .effect-bolt .scene-projectile { height: 5px; width: 18px; background: #e7d6ff; box-shadow: 0 0 10px #b9a0ed, 0 0 2px #fff; }
-.effect-slash .scene-projectile { left: calc(13% + 80px); bottom: 54px; width: 22px; height: 44px; background: none; box-shadow: none;
+.effect-slash .scene-projectile { left: calc(13% + var(--pet-space, 0px) + 80px); bottom: 54px; width: 22px; height: 44px; background: none; box-shadow: none;
   border-right: 3px solid #e8fbff; border-radius: 0 50% 50% 0; filter: drop-shadow(0 0 4px #a9e4ef); animation: slash-arc .3s steps(3) forwards; }
 
 @keyframes particle-burst { 0% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); } }
 @keyframes float-up { 0% { opacity: 0; transform: translate(-50%, 6px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -30px); } }
 @keyframes bob { 50% { transform: translateY(-5px); } }
 @keyframes enemy-idle { 50% { transform: translateY(-2px); } }
+@keyframes slime-idle {
+  0%, 100% { transform: scale(1, 1); }
+  35% { transform: scale(1.12, .86); }
+  55% { transform: scale(.94, 1.1); }
+  75% { transform: scale(1.04, .96); }
+}
+@keyframes cyber-cat-idle {
+  0%, 100% { transform: scale(1, 1); }
+  40% { transform: scale(1.02, 1.04); }
+  65% { transform: scale(1, 1) skewX(-3deg); }
+  80% { transform: scale(1, 1) skewX(2deg); }
+}
+@keyframes ferret-idle {
+  0%, 100% { transform: scale(1, 1); }
+  30% { transform: scale(1.04, .96) skewX(-4deg); }
+  60% { transform: scale(.98, 1.03) skewX(3deg); }
+  80% { transform: scale(1.02, .98); }
+}
+@keyframes cockatiel-idle {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  20% { transform: translateY(0) rotate(-4deg); }
+  35% { transform: translateY(0) rotate(3deg); }
+  50% { transform: translateY(-4px) rotate(0); }
+  65% { transform: translateY(0) scale(1.05, .94); }
+  80% { transform: translateY(0) rotate(0); }
+}
 @keyframes hit { 0% { filter: brightness(3) drop-shadow(0 0 6px #fff); transform: translateX(4px); } 100% { filter: none; transform: none; } }
 @keyframes hurt { 0% { filter: brightness(2) sepia(1) hue-rotate(-50deg) saturate(5); transform: translateX(-4px); } 100% { filter: none; transform: none; } }
 @keyframes projectile { from { opacity: 1; } 90% { opacity: 1; } to { opacity: 0; left: calc(90% - 110px); } }
@@ -152,11 +191,13 @@
 
 @media (max-width: 620px) {
   .activity-scene { height: 150px; }
-  .scene-actor { left: 4%; }
+  .scene-actor { left: calc(4% + var(--pet-space, 0px)); }
+  .scene-pet { left: max(0px, calc(4% - 20px)); }
+  .is-idle .scene-pet { left: calc(50% - 68px - var(--pet-space, 0px)); }
   .scene-target { right: 6%; }
   .scene-target.enemy { right: 3%; }
-  .scene-projectile { left: calc(4% + 92px); }
-  .effect-slash .scene-projectile { left: calc(4% + 80px); }
+  .scene-projectile { left: calc(4% + var(--pet-space, 0px) + 92px); }
+  .effect-slash .scene-projectile { left: calc(4% + var(--pet-space, 0px) + 80px); }
   .scene-meter { width: 47%; grid-template-columns: 1fr auto; }
   .scene-meter div { grid-column: 1 / -1; grid-row: 2; }
 }
@@ -164,4 +205,6 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .scene-float, .scene-projectile { display: none; }
+  .pixel-image-idle { animation: none !important; opacity: 0; }
+  .pixel-image-wing { animation: none !important; transform: none; }
 }

@@ -45,7 +45,7 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 
 ## Player Feedback Round 2
 
-- player suggested collectable pets; a menagerie of critters that provide passive buffs as long as they're fed - possible skill to maintaining them; aquasition can be through accomplishments/achievements/extremely rare finds - allow one pet to be present next to the player in the animated overview picutre, this active pet is "free" to maintain and provides double it's effect while it is active. Some pets can be purchased as a one time purchase at certain levels of procurement skill
+- **Slime collection implemented:** Six colored slimes provide distinct bonuses with shared 1–99 XP and any-item/two-hour upkeep. Acquisition mixes existing contracts, a global rare drop and a level-50 Procurement purchase. A secret manual merge at six level-99 slimes creates an upkeep-free Prismatic companion with combined effects and selectable palettes. See the [pet implementation plan](./PETS_PLAN.md).
 
 ## Develop wants — Implemented
 

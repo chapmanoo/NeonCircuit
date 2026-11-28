@@ -31,12 +31,41 @@ describe('production commands', () => {
   })
 
   it('reports a newer-version save without overwriting it', async () => {
-    vi.mocked(loadGame).mockResolvedValueOnce({ ...createInitialState(), lastSeenVersion: '0.0.10' })
+    vi.mocked(loadGame).mockResolvedValueOnce({ ...createInitialState(), lastSeenVersion: '0.2.0' })
     useGameStore.setState({ hydrated: false })
     await useGameStore.getState().hydrate()
     expect(useGameStore.getState().hydrated).toBe(false)
     expect(useGameStore.getState().notice?.message).toContain('Unsupported saved game version')
     expect(saveGame).not.toHaveBeenCalled()
+  })
+
+  it('persists missing archived-contract pets on hydration even with no elapsed time', async () => {
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const saved = createInitialState(now)
+      saved.activeActivityId = null
+      saved.questProgress = {
+        acquiredItems: { scrap_metal: 24 },
+        objectives: { salvage_sweep: { scrap: 24 } },
+        completedIds: ['salvage_sweep'],
+      }
+      vi.mocked(loadGame).mockResolvedValueOnce(saved)
+      await useGameStore.getState().hydrate()
+      const restored = useGameStore.getState().state
+      expect(restored.pets!.ownedIds).toEqual(['green_slime'])
+      expect(restored.credits).toBe(saved.credits)
+      expect(restored.skills).toEqual(saved.skills)
+      expect(saveGame).toHaveBeenCalledWith(restored)
+      expect(saved.pets!.ownedIds).toEqual([])
+      vi.clearAllMocks()
+      vi.mocked(loadGame).mockResolvedValueOnce(structuredClone(restored))
+      await useGameStore.getState().hydrate()
+      expect(useGameStore.getState().state.pets).toEqual(restored.pets)
+      expect(saveGame).not.toHaveBeenCalled()
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('persists a completed contract and its payout together without paying it again', () => {

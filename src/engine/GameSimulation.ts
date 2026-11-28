@@ -7,19 +7,27 @@ import { CombatActivityDefinition } from '../domain/CombatActivity'
 import { CombatSimulation } from '../domain/CombatSimulation'
 import { QuestJournal } from '../domain/QuestJournal'
 import { GearRental } from '../domain/GearRental'
+import { PetCollection } from '../domain/PetCollection'
+import { petRegistry } from '../content/pets'
+import type { PetCatalogue } from '../domain/PetCollection'
 import type { RequirementCheck } from '../domain/ActivityRequirements'
 import type { PlayerState, Rng, SimulationSummary } from './types'
 
 export class GameSimulation {
   private readonly rng: Rng
+  private readonly petCatalogue: PetCatalogue
 
-  constructor(rng: Rng = Math.random) {
+  constructor(rng: Rng = Math.random, petCatalogue: PetCatalogue = petRegistry) {
     this.rng = rng
+    this.petCatalogue = petCatalogue
   }
 
   processElapsed(state: PlayerState, elapsedMs: number, now: number = Date.now()): SimulationSummary {
     const journal = new QuestJournal(state)
-    const elapsed = Math.max(0, Math.min(elapsedMs, 24 * 60 * 60 * 1000))
+    const actualElapsed = Math.max(0, elapsedMs)
+    const elapsed = Math.min(actualElapsed, 24 * 60 * 60 * 1000)
+    const startedAt = now - actualElapsed
+    const simulatedUntil = startedAt + elapsed
     const summary: SimulationSummary = {
       elapsedMs,
       simulatedMs: 0,
@@ -32,13 +40,14 @@ export class GameSimulation {
       interruption: 'none',
       interruptionMessage: null,
     }
-    if (!state.questProgress) journal.seedLegacyHistory(summary)
-    journal.update(summary)
+    if (!state.questProgress) journal.seedLegacyHistory(summary, startedAt)
+    journal.update(summary, startedAt)
 
-    const combat = new CombatSimulation(this.rng)
+    const combat = new CombatSimulation(this.rng, this.petCatalogue)
     const rental = new GearRental(state)
-    const startedAt = now - Math.max(0, elapsedMs)
+    const pets = new PetCollection(state, this.petCatalogue)
     if (!state.activeActivityId) {
+      pets.processIdle(startedAt, simulatedUntil, summary)
       rental.expire(now, summary)
       combat.resetEncounter(state)
       combat.expirePharmaceutical(state, now)
@@ -59,6 +68,7 @@ export class GameSimulation {
       combat.resetEncounter(state)
       combat.expirePharmaceutical(state, now)
       rental.expire(now, summary)
+      pets.processIdle(startedAt, simulatedUntil, summary)
       state.lastUpdatedAt = now
       return summary
     }
@@ -72,6 +82,7 @@ export class GameSimulation {
       combat.resetEncounter(state)
       combat.expirePharmaceutical(state, now)
       rental.expire(now, summary)
+      pets.processIdle(startedAt, simulatedUntil, summary)
       state.lastUpdatedAt = now
       return summary
     }
@@ -79,7 +90,7 @@ export class GameSimulation {
     let remaining = elapsed
     if (!(activity instanceof CombatActivityDefinition)) combat.resetEncounter(state)
     let progress = state.activityProgressMs
-    const modifiers = new ActivityModifiers()
+    const modifiers = new ActivityModifiers(this.petCatalogue)
     const requirements = new ActivityRequirements()
     const interrupt = (check: RequirementCheck): boolean => {
       summary.interruption = check.reason
@@ -108,6 +119,7 @@ export class GameSimulation {
     while (remaining > 0) {
       const clock = startedAt + summary.simulatedMs
       rental.expire(clock, summary)
+      pets.processDue(clock, summary, startedAt)
       const untilReturn = rental.nextExpiry() - clock
       const check = requirements.check(activity, state)
       if (check.reason !== 'none') {
@@ -117,22 +129,25 @@ export class GameSimulation {
       if (activity instanceof CombatActivityDefinition) {
         state.activityProgressMs = progress
         const priorItems = { ...summary.itemsAcquired }
-        const used = combat.advance(activity, state, Math.min(remaining, untilReturn), summary, clock)
+        const untilPetFeed = pets.nextFeedAt(clock) - clock
+        const used = combat.advance(activity, state, Math.min(remaining, untilReturn, untilPetFeed), summary, clock)
         for (const [id, count] of Object.entries(summary.itemsAcquired)) {
           const acquired = count - (priorItems[id] ?? 0)
           if (acquired > 0) journal.acquire(id, acquired)
         }
-        journal.update(summary)
+        journal.update(summary, clock + used)
         remaining -= used
         progress = state.activityProgressMs
         if (!state.activeActivityId) break
         continue
       }
-      const needed = Math.max(0, modifiers.resolveDuration(activity, state).durationMs - progress)
-      if (untilReturn < needed && untilReturn < remaining) {
-        progress += untilReturn
-        summary.simulatedMs += untilReturn
-        remaining -= untilReturn
+      const needed = Math.max(0, modifiers.resolveDuration(activity, state, clock).durationMs - progress)
+      const untilPetFeed = pets.nextFeedAt(clock) - clock
+      const untilEvent = Math.min(untilReturn, untilPetFeed)
+      if (untilEvent < needed && untilEvent < remaining) {
+        progress += untilEvent
+        summary.simulatedMs += untilEvent
+        remaining -= untilEvent
         continue
       }
       if (remaining < needed) {
@@ -170,6 +185,7 @@ export class GameSimulation {
       }
 
       skillProgression.addExperience(activity.skillId, activity.experience)
+      pets.awardPlayerExperience(activity.experience, summary)
       skill.mastery += activity.masteryExperience
       state.activityMastery ??= {}
       state.activityMastery[activity.id] = (state.activityMastery[activity.id] ?? 0) + activity.masteryExperience
@@ -179,18 +195,23 @@ export class GameSimulation {
       summary.skillExperienceGained ??= {}
       summary.skillExperienceGained[activity.skillId] = (summary.skillExperienceGained[activity.skillId] ?? 0) + activity.experience
       summary.actionsCompleted += 1
-      journal.update(summary)
+      pets.rollActivityDrops(activity.petDrops, this.rng, clock + needed, summary)
+      journal.update(summary, clock + needed)
     }
 
     if (state.activeActivityId) {
       const check = requirements.check(activity, state)
       if (check.reason !== 'none') interrupt(check)
+      else if (remaining === 0) pets.processDue(simulatedUntil, summary, startedAt)
+    }
+    if (!state.activeActivityId && remaining > 0) {
+      pets.processIdle(startedAt + summary.simulatedMs, simulatedUntil, summary)
     }
     state.activityProgressMs = progress
     combat.expirePharmaceutical(state, now)
     rental.expire(now, summary)
     state.lastUpdatedAt = now
-    journal.update(summary)
+    journal.update(summary, now)
     return summary
   }
 }

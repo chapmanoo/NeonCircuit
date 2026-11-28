@@ -1,4 +1,82 @@
+import { PixelCanvas } from '../domain/PixelCanvas'
+
+const cockatielTail = [
+  '.......oooo..', '.....oobbbbo.', '...oobbbbmo..', '.oobbbbmoo...', 'obbbbmoo.....', 'oooooo.......',
+]
+const cockatielBody = [
+  '...ooooooo....', '..omlllllmoo..', '.ommbbbbmmmmo.', 'ommmmbbbmmmmmo', 'ommsmbbbbmmmmo',
+  'omssmbbbbmmmmo', 'omsslbbbbbmmmo', 'omsslbbbbbmmmo', '.omslbbbbmmmo.', '..osssbbbsso..',
+  '...ooooooo....', '....op.op.....', '...ooooooo....',
+]
+const cockatielHead = [
+  '....oo........', '...ollo.......', '..ollllo......', '.olllloo......', '..olllloooo...',
+  '...olllllllo..', '..ollllllllmo.', '.ollleoollllmo', 'olllloolllkko.', 'ollaaalllllko.',
+  '.ollaaallllmo.', '..ollllllmoo..',
+]
+const cockatielFolded = new PixelCanvas(24, 24)
+  .stamp(cockatielTail, 0, 15)
+  .stamp(cockatielBody, 6, 10)
+  .stamp([
+    '..oooo..', '.ombbmo.', 'ommmbbmo', 'omssmbmo', 'omssmbmo', 'omssbbmo', '.obbbmo.', '..oooo..',
+  ], 5, 13)
+  .stamp(cockatielHead, 8, 2).rows()
+
 export const pixelSprites = {
+  cyberCat: new PixelCanvas(32, 32)
+    .stamp([
+      '..oooo..', '.olmmlo.', 'olmaaamo', 'ommooomo', 'omo..omo', 'omo..ooo', 'omo.....',
+      'omo.....', 'ommo....', '.ommo...', '..ommoo.', '...ommoo', '....oooo',
+    ], 0, 12)
+    .stamp([
+      '....oooooooooooooo......', '..oolllllllmmmmmmoo.....', '.olllllmmmmmmmmmmmmmmo..',
+      'olllllmmmmmaammmmmmmmmo.', 'ommmssssmmmaammmmmmmmmo.', 'ommmssssmmmmmmmcmmmmmmo.',
+      '.osssssmmmmmmmmmmmmmmo..', '..ooooooooooooooooooo...',
+    ], 5, 19)
+    .stamp([
+      'ommmmmmmo', 'ommmmmmmo', 'ommmmmmmo', 'osmmmmmmo', 'osmmssmmo',
+    ], 22, 22)
+    .stamp(['ommo', 'ommo', 'olmo', 'oaao', 'oooo'], 6, 26)
+    .stamp(['ommo', 'ommo', 'olmo', 'oaao', 'oooo'], 10, 26)
+    .stamp(['ommo', 'ommo', 'olmo', 'oaao', 'oooo'], 22, 26)
+    .stamp(['ommo', 'ommo', 'olmo', 'oaao', 'oooo'], 26, 26)
+    .stamp(['.aaaa.', 'aaaaaa'], 5, 20)
+    .stamp([
+      '...o..........o...', '...omo......omo...', '...opmo....ompo...', '...opmmo..ommpo...',
+      '...opmmmoommmpo...', '..omllllllllllmo..', '.omlllllmlllllmmo.', 'olmmmvvvvvvvvmmmlo',
+      'ommvvvvvvvvvvvvmmo', 'ommvvvvvvvvvvvvmmo', 'ommvvvvvvvvvvvvmmo', 'ommvvvvvvvvvvvvmmo',
+      'olmmvvvvvvvvvvmmlo', '.ommmmssssssmmmmo.', '..omllllllllllmo..', '...oooooooooooo...',
+    ], 13, 7)
+    .stamp(['ee', '..', 'ee'], 16, 15)
+    .stamp(['.e.', 'e.e', '...'], 19, 15)
+    .stamp(['.', '.', 'e'], 21, 15)
+    .stamp(['.e.', 'e.e', '...'], 23, 15)
+    .stamp(['ee', '..', 'ee'], 27, 15)
+    .stamp(['.ccc.', 'cmmmc', 'cmemc', 'cmmmc', '.ccc.'], 11, 16).rows(),
+  ferret: new PixelCanvas(32, 32)
+    .stamp([
+      '..oooooo..', '.ollllllo.', 'olllmmmmmo', 'ollmmssmmo', '.ommssoooo', '..omso....',
+      '..ommo....', '...ommo...', '...ommmo..', '....ommmo.', '....ommmo.', '...ommmso.',
+      '..ommmso..', '.ommmso...', 'ommmso....', 'ommso.....', 'osso......', 'ooo.......',
+    ], 22, 7)
+    .stamp([
+      '....ooooooooo.....', '..oolllllllmmoo...', '.olllllllllmmmmo..', 'ollllmmmmmammmmmo.',
+      'omllllmmmmammmmmo.', 'osllllmmmmammmmmo.', 'osmmmllllmmmmmmmo.', '.osmmmmmmmmmmmoo..',
+      '..ommooooooommo...', '..olllo....olllo..', '..ooooo....ooooo..',
+    ], 10, 20)
+    .stamp(['aao', 'aao', 'aao', 'apo', 'aao', 'ooo'], 15, 22)
+    .stamp([
+      '..oo......oo..', '.olpo....oplo.', 'olllpooooplllo', 'ollllllllllllo', 'olllssllsslllo',
+      'olllsellselllo', 'ollloolloolllo', 'ollloolloolllo', 'olllllpplllllo', '.olllloollllo.',
+      '..ollllllllo..', '...oooooooo...',
+    ], 1, 16)
+    .stamp(['ollo', 'ollo', 'oooo'], 3, 28).rows(),
+  cockatiel: cockatielFolded,
+  slime: [
+    '................', '................', '......oooo......', '....oolllloo....',
+    '...olmllllmlo...', '..olmmllllmmlo..', '.olmmmllllmmmlo.', '.ommmmmmmmmmmmo.',
+    '.ommmmmmmmmmmmo.',     '.ommooammmooamm.', '.ommoolloommmmo.', '.ommmmmmmmmmmmo.',
+    '..ommmmmmmmmmo..', '...osssssssso...', '....oooooooo....', '................',
+  ],
   scrap: [
     '................', '.........ooo....', '........omlo....', '..oooo..omso....',
     '..omlo..ooo.....', '..omso.....oooo.', '..ooo.....omllo.', '......ooo.omsoo.',

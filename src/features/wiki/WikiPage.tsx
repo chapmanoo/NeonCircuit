@@ -3,7 +3,7 @@ import { activities } from '../../content/activities'
 import { items } from '../../content/items'
 import { skills } from '../../content/skills'
 import { currency } from '../../content/currency'
-import type { SkillState } from '../../engine/types'
+import type { PetCollectionState, SkillState } from '../../engine/types'
 import { EquipmentItem } from '../../domain/EquipmentItem'
 import { GearRental } from '../../domain/GearRental'
 import type { EquipmentSlot } from '../../domain/EquipmentItem'
@@ -21,8 +21,11 @@ import { installationRegistry } from '../../content/installations'
 import { InstallationBays, formatDuration } from '../../domain/InstallationBays'
 import { patchNotes } from '../../content/patchNotes'
 import { PatchNotes } from '../shared/PatchNotes'
+import { questRegistry } from '../../content/quests'
+import { PetProgression } from '../../domain/PetProgression'
+import { PetCollection } from '../../domain/PetCollection'
 
-type WikiCategory = 'activities' | 'items' | 'skills' | 'mechanics' | 'patch-notes'
+type WikiCategory = 'activities' | 'items' | 'skills' | 'pets' | 'mechanics' | 'patch-notes'
 
 interface WikiPageProps {
   playerSkills: Record<string, SkillState>
@@ -30,16 +33,17 @@ interface WikiPageProps {
   activityMastery: Record<string, number>
   balance?: number
   equipment?: Partial<Record<EquipmentSlot, string>>
+  pets?: PetCollectionState
   initialItemId?: string | null
   onOpenActivity: (id: string) => void
   onOpenSkill?: (id: string) => void
 }
 
 const mechanicTopics = ['Idle Progression', 'Experience & Levels', 'Inventory', 'Muscle Memory', 'Offline Progress',
-  'Pulsecoin & Crypto-mining', 'Crafting', 'Equipment', 'Combat', 'Progression Loop', 'Automation', 'Fixer Contracts']
+  'Pulsecoin & Crypto-mining', 'Crafting', 'Equipment', 'Combat', 'Progression Loop', 'Automation', 'Fixer Contracts', 'Pets']
 const indexedActivities = Object.values(activities).filter((activity) => !(activity instanceof CombatActivityDefinition) || activity.isEncounter)
 
-export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0, equipment = {}, initialItemId = null, onOpenActivity, onOpenSkill }: WikiPageProps) {
+export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0, equipment = {}, pets, initialItemId = null, onOpenActivity, onOpenSkill }: WikiPageProps) {
   const [category, setCategory] = useState<WikiCategory>(initialItemId ? 'items' : 'activities')
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState<string>(initialItemId ?? 'abandoned_alleyways')
@@ -63,6 +67,10 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
     [search],
   )
   const skillCategories = [...new Set(skillEntries.map((skill) => skill.category))]
+  const visiblePets = PetCollection.visibleDefinitions(pets)
+  const petEntries = visiblePets.filter((pet) =>
+    `${pet.name} ${pet.description} ${pet.modifiers.map((modifier) => skills[modifier.skillId].name).join(' ')}`
+      .toLowerCase().includes(search.toLowerCase()))
   const patchEntries = patchNotes.filter((note) =>
     `${note.version} ${note.title} ${note.changes.join(' ')}`.toLowerCase().includes(search.toLowerCase()))
   const selectedPatch = patchNotes.find((note) => note.version === selectedId)
@@ -70,6 +78,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
   const selectedActivity = selectedId ? activities[selectedId] : undefined
   const selectedItem = selectedId ? items[selectedId] : undefined
   const selectedSkill = selectedId ? skills[selectedId] : undefined
+  const selectedPet = visiblePets.find((pet) => pet.id === selectedId)
   const weapon = items[equipment.weapon ?? '']
   const combatSkillId = combatSkillIds[weapon instanceof EquipmentItem ? weapon.weapon?.style ?? 'melee' : 'melee']
   const activitySkillId = (activity: typeof indexedActivities[number]) => activity instanceof CombatActivityDefinition ? combatSkillId : activity.skillId
@@ -82,6 +91,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
     if (nextCategory === 'activities') setSelectedId('abandoned_alleyways')
     if (nextCategory === 'items') setSelectedId('scrap_metal')
     if (nextCategory === 'skills') setSelectedId('scavenging')
+    if (nextCategory === 'pets') setSelectedId(visiblePets[0]?.id ?? '')
     if (nextCategory === 'patch-notes') setSelectedId(patchNotes[0]?.version ?? '')
   }
 
@@ -119,7 +129,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
           aria-label="Search Field Guide"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search activities, items, skills..."
+          placeholder="Search activities, items, skills, pets..."
         />
         <kbd>/</kbd>
       </div>
@@ -132,6 +142,7 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
             ['skills', 'Skills', Object.keys(skills).length],
             ['activities', 'Activities', indexedActivities.length],
             ['items', 'Items', Object.keys(items).length],
+            ['pets', 'Pets', visiblePets.length],
             ['patch-notes', 'Patch Notes', patchNotes.length],
           ] as const).map(([id, label, count]) => (
             <button
@@ -210,6 +221,20 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
             </>
           )}
 
+          {category === 'pets' && (
+            <>
+              <div className="wiki-list-heading"><span>PET INDEX</span><b>{petEntries.length} RESULTS</b></div>
+              {petEntries.map((pet) => (
+                <button className={selectedId === pet.id ? 'wiki-entry selected' : 'wiki-entry'}
+                  key={pet.id} onClick={() => setSelectedId(pet.id)}>
+                  <PixelIcon kind="pet" id={pet.id} />
+                  <span className="wiki-entry-copy"><strong>{pet.name}</strong>
+                    <small>{pet.feedPolicy.kind === 'none' ? 'No upkeep' : `${pet.feedQuantity} item per ${formatDuration(pet.feedIntervalMs)}`}</small></span>
+                </button>
+              ))}
+            </>
+          )}
+
           {category === 'mechanics' && (
             <>
               <div className="wiki-list-heading"><span>MECHANICS INDEX</span><b>{mechanicTopics.length} TOPICS</b></div>
@@ -236,6 +261,49 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
         </div>
 
         <article className="wiki-article">
+          {category === 'pets' && selectedPet && (
+            <>
+              <div className="wiki-breadcrumb">Pets / {selectedPet.name}</div>
+              <header className="wiki-article-header">
+                <PixelIcon kind="pet" id={selectedPet.id} size={48} />
+                <div><small>COMPANION</small><h2>{selectedPet.name}</h2></div>
+              </header>
+              <p className="wiki-lead">{selectedPet.description}</p>
+              <h3>Bonus effects</h3>
+              <ul>{selectedPet.modifiers.map((modifier) => (
+                <li key={modifier.skillId}>{modifier.durationReductionPercent}% shorter {skills[modifier.skillId].name} actions when fed;
+                  {' '}{modifier.durationReductionPercent * 2}% while active.</li>
+              ))}</ul>
+              <h3>Inactive upkeep</h3>
+              {selectedPet.feedPolicy.kind === 'none' ? <p>No upkeep required. All bonus effects remain available while inactive.</p>
+                : <p>{selectedPet.feedQuantity} item every {formatDuration(selectedPet.feedIntervalMs)}.
+                {' '}{selectedPet.feedPolicy.kind === 'player-selected'
+                  ? 'Choose any item in your stash as feed in the Menagerie. Your selection stays saved when that stack runs out.'
+                  : `Consumes ${items[selectedPet.feedPolicy.itemId].name}.`}
+                {' '}Active pets consume no upkeep. Without feed, an inactive pet's bonus pauses, but you keep the pet.</p>}
+              <h3>Acquired from</h3>
+              <ul>
+                {questRegistry.all().filter((quest) => quest.rewards.pets?.includes(selectedPet.id)).map((quest) => (
+                  <li key={quest.id}>Contract reward: {quest.name}.</li>
+                ))}
+                {indexedActivities.filter((activity) => activity.petDrops.some((drop) => drop.petId === selectedPet.id)).map((activity) => (
+                  <li key={activity.id}><button className="wiki-link" onClick={() => { setCategory('activities'); setSelectedId(activity.id) }}>
+                    {activity.name}</button> rare find.</li>
+                ))}
+                {selectedPet.procurementOffer && <li>Procurement level {selectedPet.procurementOffer.requiredLevel}:
+                  {' '}{selectedPet.procurementOffer.price.toLocaleString()} {currency.symbol} (one-time purchase).</li>}
+                {selectedPet.activityDropChance !== undefined && <li>Any completed activity or combat victory:
+                  {' '}{selectedPet.activityDropChance * 100}% chance. Drops stop after acquisition.</li>}
+                {selectedPet.mergeFrom.length > 0 && <li>{selectedPet.acquisitionDescription} The merged companion starts at level 99.</li>}
+              </ul>
+              <h3>Experience & Levels</h3>
+              <p>All pets level independently from 1 to {PetProgression.maximumLevel} using the skill XP curve.
+                {' '}The active pet receives {PetProgression.activeExperiencePercent}% of each individual activity or combat XP award,
+                rounded down, without reducing your XP. Contract and installation XP do not count.</p>
+              <p>Successfully paid inactive upkeep grants {PetProgression.upkeepExperiencePercentPerHour}% of the consumed item's
+                fence value per hour of the feeding interval. Fractional XP is retained; unpaid upkeep grants no XP.</p>
+            </>
+          )}
           {category === 'patch-notes' && selectedPatch && (
             <>
               <div className="wiki-breadcrumb">Patch Notes / {selectedPatch.version}</div>
@@ -509,6 +577,18 @@ export function WikiPage({ playerSkills, inventory, activityMastery, balance = 0
                 Milestones retain credit after materials are spent, and the preflight checklist requires a simultaneously prepared loadout.
                 Completion automatically pays one-time PLS and related-skill XP, including offline; combat reward XP follows your equipped weapon.
                 Payouts grant no muscle memory and respect skill caps. Archived preparation is historical: always check current health, medicine and weapon supplies before fighting.</p>
+              <h3>Pets</h3>
+              <p>Manage companions in the Menagerie. Equipment's Pet Module shows your active companion:
+                Select Pet opens the Menagerie, where you can make a pet active; Remove Pet dismisses it.
+                Each pet has its own bonus effects, feed items and appetite.
+                One pet can be active: it consumes no upkeep and doubles its bonus. Other fed pets keep their normal bonuses;
+                hungry pets stop granting bonuses but remain owned. Upkeep runs online, offline and while idle, within the shared 24-hour cap.
+                Pet duration reductions share the existing 50% cap with other bonuses.</p>
+              <p>Each pet levels from 1 to {PetProgression.maximumLevel} using the skill XP curve.
+                The active pet gains {PetProgression.activeExperiencePercent}% of each individual activity or combat XP award,
+                rounded down, without reducing player XP. Contract and installation XP do not count.
+                Paid inactive upkeep grants {PetProgression.upkeepExperiencePercentPerHour}% of the consumed item's fence value per hour
+                of the feeding interval, retaining fractional XP. Browse the Pets index for each companion's effects, upkeep and acquisition sources.</p>
             </>
           )}
         </article>

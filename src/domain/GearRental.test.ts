@@ -135,6 +135,32 @@ describe('GearRental', () => {
     expect(state.activeActivityId).toBeNull()
   })
 
+  it('preserves work during a lease before a long absence and expires later wall-clock leases', () => {
+    const state = operator()
+    state.inventory.software_t1 = 5000
+    expect(new GearRental(state).rent('deck_t1', 1, 0).success).toBe(true)
+    state.activeActivityId = 'hack_network_t1'
+    const reference = structuredClone(state)
+    const expected = processElapsed(reference, 3 * hour, () => 0.99, 3 * hour)
+
+    const result = processElapsed(state, 48 * hour, () => 0.99, 48 * hour)
+    expect(result.actionsCompleted).toBeGreaterThan(0)
+    expect(result.actionsCompleted).toBe(expected.actionsCompleted)
+    expect(result.experienceGained).toBe(expected.experienceGained)
+    expect(result.gearReturned).toEqual(['deck_t1'])
+    expect(result.interruption).toBe('requirements-unmet')
+    expect(state.equipment?.cyberdeck).toBeUndefined()
+
+    const later = operator()
+    expect(new GearRental(later).rent('deck_t1', 1, 0).success).toBe(true)
+    later.gearLeases!.cyberdeck!.expiresAt = 30 * hour
+    later.activeActivityId = 'relay_chain'
+    const laterResult = processElapsed(later, 48 * hour, () => 0.99, 48 * hour)
+    expect(laterResult.simulatedMs).toBe(24 * hour)
+    expect(laterResult.gearReturned).toEqual(['deck_t1'])
+    expect(later.equipment?.cyberdeck).toBeUndefined()
+  })
+
   it('round-trips active leases through save upgrades and rejects mismatched ones', () => {
     const state = operator()
     state.skills.defence.level = 10

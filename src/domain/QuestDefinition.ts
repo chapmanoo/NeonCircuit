@@ -24,6 +24,7 @@ export interface QuestRewards {
   readonly currency: number
   readonly experience: Readonly<Record<string, number>>
   readonly weaponExperience?: number
+  readonly pets?: readonly string[]
 }
 
 export class QuestDefinition extends ContentEntity {
@@ -51,6 +52,7 @@ export class QuestDefinition extends ContentEntity {
     const errors = super.validate()
     if (![this.rewards.currency, this.rewards.weaponExperience ?? 0, ...Object.values(this.rewards.experience)]
       .every((amount) => Number.isSafeInteger(amount) && amount >= 0)) errors.push(`${this.id}: invalid contract reward`)
+    if (this.rewards.pets && new Set(this.rewards.pets).size !== this.rewards.pets.length) errors.push(`${this.id}: duplicate pet reward`)
     if (!this.objectives.length) errors.push(`${this.id}: objectives are required`)
     const ids = new Set<string>()
     for (const objective of this.objectives) {

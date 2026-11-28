@@ -1,0 +1,57 @@
+import { ContentRegistry } from '../domain/ContentRegistry'
+import { PetDefinition } from '../domain/Pet'
+
+const coloredSlimes = [
+  new PetDefinition(
+    'green_slime',
+    'Green Slime',
+    'A little friendly blob who sticks close and helps with simple scavenging.',
+    { kind: 'player-selected' },
+    1,
+    2 * 60 * 60 * 1000,
+    [{ skillId: 'scavenging', durationReductionPercent: 2 }],
+  ),
+  new PetDefinition('purple_slime', 'Purple Slime', 'A curious violet blob with a knack for code and digital locks.',
+    { kind: 'player-selected' }, 1, 2 * 60 * 60 * 1000,
+    [{ skillId: 'programming', durationReductionPercent: 2 }, { skillId: 'hacking', durationReductionPercent: 2 }]),
+  new PetDefinition('blue_slime', 'Blue Slime', 'A calm blue blob who helps turn rough resources into useful materials.',
+    { kind: 'player-selected' }, 1, 2 * 60 * 60 * 1000,
+    [{ skillId: 'extraction', durationReductionPercent: 2 }, { skillId: 'refining', durationReductionPercent: 2 }]),
+  new PetDefinition('red_slime', 'Red Slime', 'An energetic scarlet blob who loves a busy workbench.',
+    { kind: 'player-selected' }, 1, 2 * 60 * 60 * 1000,
+    [{ skillId: 'fabrication', durationReductionPercent: 2 }, { skillId: 'electronics', durationReductionPercent: 2 }]),
+  new PetDefinition('black_slime', 'Black Slime', 'A quiet charcoal blob with street smarts and a talent for slipping past trouble.',
+    { kind: 'player-selected' }, 1, 2 * 60 * 60 * 1000,
+    [{ skillId: 'infiltration', durationReductionPercent: 2 }, { skillId: 'streetwise', durationReductionPercent: 2 }],
+    undefined, 'A rare find from any completed activity or combat victory (0.01% chance).',
+    { activityDropChance: 0.0001 }),
+  new PetDefinition('white_slime', 'White Slime', 'A gentle pearl-white blob who tends cultures and keeps the medicine bench tidy.',
+    { kind: 'player-selected' }, 1, 2 * 60 * 60 * 1000,
+    [{ skillId: 'biocultivation', durationReductionPercent: 2 }, { skillId: 'pharmacology', durationReductionPercent: 2 }],
+    { requiredLevel: 50, price: 50_000 }),
+]
+
+export const petRegistry = new ContentRegistry<PetDefinition>([
+  ...coloredSlimes,
+  new PetDefinition('nova_ferret', 'Nova Ferret', 'A long, mischievous companion with a neon harness and a nose for salvage.',
+    { kind: 'fixed', itemId: 'culture_t0' }, 1, 60 * 60 * 1000,
+    [{ skillId: 'scavenging', durationReductionPercent: 3 }, { skillId: 'infiltration', durationReductionPercent: 3 }],
+    { requiredLevel: 10, price: 5_000 }),
+  new PetDefinition('cockatiel', 'Cockatiel', 'A chirpy, curious bird who keeps your supplier contacts in good spirits.',
+    { kind: 'fixed', itemId: 'culture_t0' }, 1, 2 * 60 * 60 * 1000,
+    [{ skillId: 'procurement', durationReductionPercent: 3 }, { skillId: 'streetwise', durationReductionPercent: 3 }],
+    { requiredLevel: 25, price: 15_000 }),
+  new PetDefinition('neko_01', 'NEKO-01', 'A loyal cyber-cat with pink status lights and a knack for workshop efficiency.',
+    { kind: 'fixed', itemId: 'wire_bundle' }, 1, 4 * 60 * 60 * 1000,
+    [{ skillId: 'electronics', durationReductionPercent: 3 }, { skillId: 'robotics', durationReductionPercent: 3 }],
+    { requiredLevel: 40, price: 35_000 }),
+  new PetDefinition('prismatic_slime', 'Prismatic Slime', 'Six companions united into one shimmering, self-sustaining megaslime.',
+    { kind: 'none' }, 1, 2 * 60 * 60 * 1000,
+    coloredSlimes.flatMap((pet) => pet.modifiers), undefined,
+    'Merge all six colored slimes at level 99. The merge consumes them permanently and preserves all their bonus effects.',
+    { mergeFrom: coloredSlimes.map((pet) => pet.id), palettes: [
+      { id: 'base', name: 'Prismatic' }, { id: 'green', name: 'Green' }, { id: 'purple', name: 'Purple' },
+      { id: 'blue', name: 'Blue' }, { id: 'red', name: 'Red' }, { id: 'black', name: 'Black' },
+      { id: 'white', name: 'White' }, { id: 'golden', name: 'Golden' },
+    ] }),
+])

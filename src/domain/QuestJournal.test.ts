@@ -137,6 +137,7 @@ describe('fixer contracts', () => {
     const state = createInitialState(0)
     const summary = processElapsed(state, 60000, () => 0.99, 60000)
     expect(summary.questsCompleted).toEqual(['salvage_sweep'])
+    expect(summary.petsAcquired).toEqual(['green_slime'])
     expect(summary.currencyGained).toBe(5)
     expect(summary.experienceGained).toBe(12 * 8 + 12)
     expect(summary.skillExperienceGained?.scavenging).toBe(108)
@@ -148,6 +149,37 @@ describe('fixer contracts', () => {
     expect(repeat.currencyGained).toBe(0)
     expect(repeat.experienceGained).toBe(0)
     expect(repeat.questsCompleted).toBeUndefined()
+    expect(repeat.petsAcquired).toBeUndefined()
+  })
+
+  it('backfills pets from archived contracts without replaying payouts or changing existing pet state', () => {
+    const saved = createInitialState(0)
+    saved.questProgress = {
+      acquiredItems: { scrap_metal: 24 },
+      objectives: { salvage_sweep: { scrap: 24 } },
+      completedIds: ['salvage_sweep'],
+    }
+    saved.activeActivityId = null
+    delete saved.pets
+    const before = structuredClone(saved)
+    const loaded = upgradePlayerState(saved)
+    expect(loaded.pets!.ownedIds).toEqual(['green_slime'])
+    expect(loaded.pets!.progress.green_slime).toEqual({ level: 1, experience: 0 })
+    expect(loaded.pets!.fedUntil.green_slime).toBeGreaterThan(Date.now())
+    expect(loaded.credits).toBe(before.credits)
+    expect(loaded.skills).toEqual(before.skills)
+    expect(loaded.questProgress).toEqual(before.questProgress)
+    expect(saved).toEqual(before)
+
+    loaded.pets!.activeId = 'green_slime'
+    loaded.pets!.feedItemIds.green_slime = 'scrap_metal'
+    loaded.pets!.progress.green_slime = { level: 99, experience: 0 }
+    loaded.pets!.palettes.green_slime = 'golden'
+    expect(upgradePlayerState(loaded)).toEqual(loaded)
+    const repeat = processElapsed(loaded, 0, () => 0.99, loaded.lastUpdatedAt)
+    expect(repeat.currencyGained).toBe(0)
+    expect(repeat.experienceGained).toBe(0)
+    expect(repeat.petsAcquired).toBeUndefined()
   })
 
   it('pays first-breach weapon XP to the actual loadout and preserves reward-boundary combat parity', () => {

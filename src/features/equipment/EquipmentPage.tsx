@@ -9,19 +9,25 @@ import type { PlayerState } from '../../engine/types'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { PixelIcon } from '../shared/PixelIcon'
+import { petRegistry } from '../../content/pets'
+import { PetCollection } from '../../domain/PetCollection'
 
 interface EquipmentPageProps {
   state: PlayerState
   onEquip: (id: string) => void
   onUnequip: (slot: EquipmentSlot) => void
   onRent: (id: string, hours: number) => void
+  onSetActivePet: (id: string | null) => void
+  onSelectPet: () => void
 }
 
-export function EquipmentPage({ state, onEquip, onUnequip, onRent }: EquipmentPageProps) {
+export function EquipmentPage({ state, onEquip, onUnequip, onRent, onSetActivePet, onSelectPet }: EquipmentPageProps) {
   const [showLocked, setShowLocked] = useState(false)
   const [slotFilter, setSlotFilter] = useState('all')
   const now = state.lastUpdatedAt
   const equipment = new Equipment(state)
+  const pets = new PetCollection(state)
+  const activePet = pets.activeId ? petRegistry.get(pets.activeId) : undefined
   const rental = new GearRental(state)
   const leased = GearRental.leasedItemIds(state)
   const allGear = Object.values(items).filter((item): item is EquipmentItem => item instanceof EquipmentItem)
@@ -47,6 +53,15 @@ export function EquipmentPage({ state, onEquip, onUnequip, onRent }: EquipmentPa
             </article>
           )
         })}
+        <article className="equipment-slot" aria-label="Pet Module">
+          <small>PET MODULE</small>
+          <h2 className="icon-heading">{activePet && <PixelIcon kind="pet" id={activePet.id} size={48} palette={pets.palette(activePet.id)} />}
+            {activePet?.name ?? 'Empty socket'}</h2>
+          <p>Select a pet in the Menagerie to make it your active companion: feed-free with twice its bonus.</p>
+          {pets.ownedIds.length === 0 && <p>No companions owned yet. Earn a pet to use this module.</p>}
+          <button onClick={onSelectPet}>Select Pet</button>
+          <button disabled={!activePet} onClick={() => onSetActivePet(null)}>Remove Pet</button>
+        </article>
       </div>
       <div className="progression-controls">
         <label>Slot<select aria-label="Filter equipment slot" value={slotFilter} onChange={(event) => setSlotFilter(event.target.value)}>

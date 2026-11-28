@@ -11,6 +11,11 @@ export interface RareDrop extends RewardDrop {
   readonly chance: number
 }
 
+export interface RarePetDrop {
+  readonly petId: string
+  readonly chance: number
+}
+
 export interface ActivityMasteryBonus {
   readonly requiredExperience: number
   readonly durationReductionPercent: number
@@ -38,6 +43,7 @@ export class ActivityDefinition extends ContentEntity {
   readonly rareDrops: readonly RareDrop[]
   readonly currencyReward: number
   readonly masteryBonuses: readonly ActivityMasteryBonus[]
+  readonly petDrops: readonly RarePetDrop[]
   readonly inputs: readonly RewardDrop[]
   readonly currencyCost: number
   readonly requiredEquipment: readonly string[]
@@ -58,6 +64,7 @@ export class ActivityDefinition extends ContentEntity {
     currencyReward = 0,
     masteryBonuses: readonly ActivityMasteryBonus[] = [],
     costs: ActivityCosts = {},
+    petDrops: readonly RarePetDrop[] = [],
   ) {
     super()
     this.id = id
@@ -72,6 +79,7 @@ export class ActivityDefinition extends ContentEntity {
     this.rareDrops = rareDrops
     this.currencyReward = currencyReward
     this.masteryBonuses = masteryBonuses
+    this.petDrops = petDrops
     this.inputs = costs.items ?? []
     this.currencyCost = costs.currency ?? 0
     this.requiredEquipment = costs.equipment ?? []
@@ -112,6 +120,9 @@ export class ActivityDefinition extends ContentEntity {
     for (const drop of this.rareDrops) {
       if (drop.chance < 0 || drop.chance > 1) errors.push(`${this.id}: invalid rare drop chance`)
       if (!Number.isSafeInteger(drop.quantity) || drop.quantity < 1) errors.push(`${this.id}: rare quantity must be positive`)
+    }
+    for (const drop of this.petDrops) {
+      if (!Number.isFinite(drop.chance) || drop.chance < 0 || drop.chance > 1) errors.push(`${this.id}: invalid rare pet drop chance`)
     }
     return errors
   }

@@ -17,6 +17,7 @@ import { InstallationBays } from '../domain/InstallationBays'
 import { installationRegistry } from '../content/installations'
 import { GearRental } from '../domain/GearRental'
 import { compareVersions, currentVersion, legacyVersion } from '../content/patchNotes'
+import { PetCollection } from '../domain/PetCollection'
 
 export function experienceRequired(level: number): number {
   return new SkillProgression(createInitialState(0)).experienceRequired(level)
@@ -53,6 +54,7 @@ export function createInitialState(now: number = Date.now()): PlayerState {
     installations: [],
     commissionedInstallations: [],
     gearLeases: {},
+    pets: PetCollection.restore(undefined),
   }
   new QuestJournal(state).update()
   return state
@@ -130,8 +132,10 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
   upgraded.questProgress = QuestJournal.restore(state.questProgress)
   upgraded.installations = InstallationBays.restore(state.installations, installationRegistry)
   upgraded.commissionedInstallations = InstallationBays.restoreCommissioned(state.commissionedInstallations, upgraded.installations, installationRegistry)
+  upgraded.pets = PetCollection.restore(state.pets)
   const journal = new QuestJournal(upgraded)
   if (!state.questProgress) journal.seedLegacyHistory()
+  journal.restorePetRewards()
   return upgraded
 }
 

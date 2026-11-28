@@ -1,17 +1,29 @@
 import { ContentRegistry } from '../domain/ContentRegistry'
 import { PixelArtIcon } from '../domain/PixelArtIcon'
-import type { PixelPalette } from '../domain/PixelArtIcon'
+import type { IconImage, PixelPalette } from '../domain/PixelArtIcon'
+import nekoImage from '../assets/neko_01.png'
+import nekoGoldenImage from '../assets/neko_01_golden.png'
+import nekoBlinkImage from '../assets/neko_01_blink.png'
+import novaImage from '../assets/nova_ferret.png'
+import novaGoldenImage from '../assets/nova_ferret_golden.png'
+import cockatielImage from '../assets/cockatiel.png'
+import cockatielFront from '../assets/cockatiel_front.png'
+import cockatielWing from '../assets/cockatiel_wing.png'
+import cockatielGoldenImage from '../assets/cockatiel_golden.png'
+import cockatielGoldenFront from '../assets/cockatiel_golden_front.png'
+import cockatielGoldenWing from '../assets/cockatiel_golden_wing.png'
 import { CombatActivityDefinition } from '../domain/CombatActivity'
 import { itemRegistry } from './items'
 import { activityRegistry } from './activities'
 import { skillRegistry } from './skills'
 import { enemyRegistry } from './combat'
 import { installationRegistry } from './installations'
+import { petRegistry } from './pets'
 import { progressionLevels } from './progressionContent'
 import { pixelSprites } from './pixelSprites'
 import type { PixelSpriteName } from './pixelSprites'
 
-interface Artwork { family: PixelSpriteName; palette?: PixelPalette }
+interface Artwork { family: PixelSpriteName; palette?: PixelPalette; sprite?: readonly string[]; frameSize?: 16 | 24 | 32; image?: IconImage; goldenImage?: IconImage }
 interface SkillArtwork extends Artwork { marker: readonly string[] }
 
 const itemArtwork: Record<string, Artwork> = {
@@ -64,6 +76,28 @@ const installationArtwork: Record<string, Artwork> = {
   server_rack: { family: 'serverRack', palette: { a: '#88deba' } },
   leach_rig: { family: 'leachRig', palette: { a: '#a0acbb' } },
 }
+const petArtwork: Record<string, Artwork> = {
+  neko_01: { family: 'cyberCat', frameSize: 32, image: { src: nekoImage, idleOverlay: nekoBlinkImage },
+    goldenImage: { src: nekoGoldenImage, idleOverlay: nekoBlinkImage },
+    palette: { s: '#223447', m: '#3f5d78', l: '#8aa5bb', a: '#ff78b0', c: '#66e4dc', e: '#ff91c5', p: '#ffb5ca', v: '#101320' } },
+  nova_ferret: { family: 'ferret', frameSize: 32, image: { src: novaImage }, goldenImage: { src: novaGoldenImage },
+    palette: { o: '#292431', s: '#694a4f', m: '#b78c6b', l: '#ffe3bd', a: '#65e4dc', e: '#fff9e7', p: '#f5a5a7' } },
+  cockatiel: { family: 'cockatiel', frameSize: 24,
+    image: { src: cockatielImage, idleLayers: { back: cockatielWing, front: cockatielFront } },
+    goldenImage: { src: cockatielGoldenImage, idleLayers: { back: cockatielGoldenWing, front: cockatielGoldenFront } },
+    palette: { s: '#4a6277', m: '#8fa2b3', l: '#ffe695', a: '#ff8d89', b: '#fff1d2', e: '#fffaf0', k: '#d49a62', p: '#ec9b9f' } },
+  green_slime: { family: 'slime', palette: { s: '#347c45', m: '#58d65e', l: '#a5f58a', a: '#efffc4' } },
+  purple_slime: { family: 'slime', palette: { s: '#67428d', m: '#ab72e1', l: '#d6a5ff', a: '#f5e8ff' } },
+  blue_slime: { family: 'slime', palette: { s: '#28598d', m: '#519ee8', l: '#99d7ff', a: '#e0f5ff' } },
+  red_slime: { family: 'slime', palette: { s: '#8e3243', m: '#e86576', l: '#ffadb5', a: '#ffe9cf' } },
+  black_slime: { family: 'slime', palette: { s: '#202530', m: '#424b60', l: '#77849b', a: '#d0dced' } },
+  white_slime: { family: 'slime', palette: { s: '#8998ad', m: '#dbe5ef', l: '#ffffff', a: '#b9e8ff' } },
+  prismatic_slime: { family: 'slime',
+    sprite: pixelSprites.slime.map((row, index) => row.replace(/m/g, ['r', 'p', 'b', 'g', 'w'][Math.min(4, Math.floor(index / 3))])),
+    palette: { s: '#5e567d', l: '#fff4dc', a: '#ffffff', r: '#ef748d', p: '#c28bea',
+      b: '#65b9f3', g: '#72e9a1', w: '#f2dd92' } },
+}
+const goldenPetPalette: PixelPalette = { m: '#d8ad4c', l: '#fff0a8', a: '#ffd45c' }
 const scenes: Record<string, PixelSpriteName> = {
   abandoned_alleyways: 'dumpster', residential_waste: 'appliance', industrial_scrapyards: 'wreck',
 }
@@ -87,7 +121,7 @@ function itemDefinition(id: string): { artwork: Artwork; tier?: number } {
 }
 
 function create(id: string, name: string, artwork: Artwork, tier?: number, marker?: readonly string[], tone?: string) {
-  return new PixelArtIcon(id, name, artwork.family, pixelSprites[artwork.family], artwork.palette, tier, marker, tone)
+  return new PixelArtIcon(id, name, artwork.family, artwork.sprite ?? pixelSprites[artwork.family], artwork.palette, tier, marker, tone, artwork.frameSize, artwork.image)
 }
 
 export const iconRegistry = new ContentRegistry<PixelArtIcon>()
@@ -108,6 +142,18 @@ for (const installation of installationRegistry.all()) {
   if (!match) throw new Error(`Installation ids must end in a tier: ${installation.id}`)
   iconRegistry.add(create(`installation:${installation.id}`, installation.name, requireArtwork(installationArtwork, match[1]), Number(match[2]),
     skillArtwork.automation.marker, tones.passive))
+}
+for (const pet of petRegistry.all()) {
+  const artwork = requireArtwork(petArtwork, pet.id)
+  iconRegistry.add(create(`pet:${pet.id}`, pet.name, artwork))
+  for (const palette of pet.palettes.filter((palette) => palette.id !== 'base')) {
+    if (palette.id === 'golden' && artwork.image && !artwork.goldenImage) throw new Error(`Missing golden artwork: ${pet.id}`)
+    const variant = palette.id === 'golden'
+      ? { ...artwork, sprite: pixelSprites[artwork.family], palette: { ...artwork.palette, ...goldenPetPalette, s: '#897039' },
+        image: artwork.goldenImage }
+      : requireArtwork(petArtwork, `${palette.id}_slime`)
+    iconRegistry.add(create(`pet:${pet.id}:${palette.id}`, `${pet.name} - ${palette.name}`, variant))
+  }
 }
 for (const activity of activityRegistry.all()) {
   if (activity instanceof CombatActivityDefinition) {

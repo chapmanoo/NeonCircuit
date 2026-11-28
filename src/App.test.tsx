@@ -8,6 +8,8 @@ import { skills } from './content/skills'
 import { items } from './content/items'
 import { loadGame, saveGame } from './engine/persistence'
 import { GearRental } from './domain/GearRental'
+import { PetCollection } from './domain/PetCollection'
+import { petRegistry } from './content/pets'
 
 vi.mock('./engine/persistence', () => ({
   loadGame: vi.fn(async () => null),
@@ -25,6 +27,157 @@ async function openApp() {
 }
 
 describe('progression interface', () => {
+  it('shows an empty Menagerie before the first contract awards a pet', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'pets' }))
+    expect(screen.getByRole('heading', { name: 'Menagerie' })).toBeDefined()
+    expect(screen.getByRole('status').textContent).toBe('No companions in your menagerie yet.')
+    expect(screen.getByRole('heading', { name: 'Procurement Offers' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'White Slime' })).toBeDefined()
+    expect(screen.getAllByRole('button', { name: 'LEVEL LOCKED' })).toHaveLength(4)
+    for (const button of screen.getAllByRole('button', { name: 'LEVEL LOCKED' })) {
+      expect(button).toHaveProperty('disabled', true)
+    }
+  })
+
+  it('procures a concept companion and reveals its golden palette only at max level', async () => {
+    await openApp()
+    act(() => {
+      const state = useGameStore.getState().state
+      state.skills.procurement.level = 10
+      state.credits = 5_000
+      useGameStore.setState({ state: { ...state } })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'pets' }))
+    fireEvent.click(screen.getByRole('button', { name: 'PROCURE · 5,000 PLS' }))
+    expect(screen.getByText(/^Level 1\/99/)).toBeDefined()
+    expect(screen.getByText('Feed: Algae Culture (Undercity)')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'GOLDEN PALETTE UNLOCKED' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'PROCURE · 5,000 PLS' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'MAKE ACTIVE' }))
+    act(() => {
+      const state = useGameStore.getState().state
+      state.pets!.progress.nova_ferret = { level: 99, experience: 0 }
+      useGameStore.setState({ state: { ...state } })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'GOLDEN PALETTE UNLOCKED' }))
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
+      pets: expect.objectContaining({ ownedIds: ['nova_ferret'], activeId: 'nova_ferret', palettes: { nova_ferret: 'golden' } }),
+    }))
+    fireEvent.click(screen.getByRole('button', { name: 'overview' }))
+    const sprite = document.querySelector('.scene-pet svg')
+    expect(sprite?.getAttribute('data-icon-id')).toBe('pet:nova_ferret:golden')
+    expect(sprite?.getAttribute('data-icon-family')).toBe('ferret')
+    expect(sprite?.getAttribute('viewBox')).toBe('0 0 40 40')
+    expect(sprite?.getAttribute('width')).toBe('80')
+    expect(document.querySelector('.activity-scene')?.getAttribute('style')).toContain('--pet-space: 32px')
+  })
+
+  it('animates Cockatiel wings in the scene while keeping collection artwork static', async () => {
+    await openApp()
+    act(() => {
+      const state = useGameStore.getState().state
+      const pets = new PetCollection(state)
+      pets.acquire('cockatiel', Date.now())
+      pets.activate('cockatiel', Date.now())
+      state.pets!.progress.cockatiel = { level: 99, experience: 0 }
+      pets.setPalette('cockatiel', 'golden')
+      useGameStore.setState({ state: { ...state } })
+    })
+    const scene = document.querySelector('.scene-pet [data-icon-id="pet:cockatiel:golden"]')
+    expect(scene?.querySelector('.pixel-image-wing')?.getAttribute('href')).toContain('cockatiel_golden_wing')
+    expect(scene?.querySelector('image:not(.pixel-image-wing)')?.getAttribute('href')).toContain('cockatiel_golden_front')
+    fireEvent.click(screen.getByRole('button', { name: 'pets' }))
+    const card = screen.getByRole('heading', { name: 'Cockatiel' }).closest('article')!
+    expect(card.querySelector('[data-icon-id="pet:cockatiel:golden"]')).not.toBeNull()
+    expect(card.querySelector('.pixel-image-wing')).toBeNull()
+  })
+
+  it('keeps the prismatic discovery secret until eligible and merges into one persistent palette-selectable companion', async () => {
+    await openApp()
+    act(() => {
+      const state = useGameStore.getState().state
+      const collection = new PetCollection(state)
+      for (const id of petRegistry.get('prismatic_slime')!.mergeFrom) {
+        collection.acquire(id, Date.now())
+        state.pets!.progress[id] = { level: 99, experience: 0 }
+      }
+      state.pets!.progress.white_slime.level = 98
+      useGameStore.setState({ state: { ...state } })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'pets' }))
+    expect(screen.queryByRole('button', { name: 'MERGE SLIMES' })).toBeNull()
+    expect(screen.queryByText(/Prismatic/)).toBeNull()
+    act(() => {
+      const state = useGameStore.getState().state
+      state.pets!.progress.white_slime.level = 99
+      useGameStore.setState({ state: { ...state } })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'pets' }))
+    fireEvent.click(screen.getByRole('button', { name: 'MERGE SLIMES' }))
+    expect(screen.getByRole('heading', { name: 'Prismatic Slime' })).toBeDefined()
+    expect(screen.queryByRole('heading', { name: 'Green Slime' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Procurement Offers' })).toBeDefined()
+    expect(screen.queryByRole('heading', { name: 'White Slime' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Nova Ferret' })).toBeDefined()
+    expect(screen.getByText('No upkeep required. Bonus effects remain available while inactive.')).toBeDefined()
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
+      pets: expect.objectContaining({ ownedIds: ['prismatic_slime'] }),
+    }))
+    for (const palette of ['purple', 'golden']) {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Palette for Prismatic Slime' }), { target: { value: palette } })
+      expect(document.querySelector('.pet-card-art svg')?.getAttribute('data-icon-id'))
+        .toBe(`pet:prismatic_slime:${palette}`)
+    }
+  })
+
+  it('keeps the Equipment Pet Module and Menagerie active companion synchronized and persisted', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+    const emptyModule = screen.getByRole('article', { name: 'Pet Module' })
+    expect(within(emptyModule).queryByRole('combobox')).toBeNull()
+    expect(within(emptyModule).getByRole('button', { name: 'Remove Pet' })).toHaveProperty('disabled', true)
+    const initialPetState = structuredClone(useGameStore.getState().state.pets)
+    fireEvent.click(within(emptyModule).getByRole('button', { name: 'Select Pet' }))
+    expect(screen.getByRole('heading', { name: 'Menagerie' })).toBeDefined()
+    expect(useGameStore.getState().state.pets).toEqual(initialPetState)
+    fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+    act(() => {
+      const state = useGameStore.getState().state
+      new PetCollection(state).acquire('green_slime', Date.now())
+      useGameStore.setState({ state: { ...state } })
+    })
+    const progress = structuredClone(useGameStore.getState().state.pets!.progress)
+    fireEvent.click(screen.getByRole('button', { name: 'Select Pet' }))
+    expect(useGameStore.getState().state.pets!.activeId).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'MAKE ACTIVE' }))
+    expect(useGameStore.getState().state.pets!.activeId).toBe('green_slime')
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
+      pets: expect.objectContaining({ activeId: 'green_slime' }),
+    }))
+    fireEvent.click(screen.getByRole('button', { name: 'pets' }))
+    expect(screen.getByRole('button', { name: 'DISMISS' })).toHaveProperty('ariaPressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'DISMISS' }))
+    fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+    expect(within(screen.getByRole('article', { name: 'Pet Module' })).getByRole('heading', { name: 'Empty socket' })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Select Pet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'MAKE ACTIVE' }))
+    fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+    expect(within(screen.getByRole('article', { name: 'Pet Module' })).getByRole('heading', { name: 'Green Slime' })).toBeDefined()
+    expect(screen.getByRole('article', { name: 'Pet Module' }).querySelector('svg')?.getAttribute('data-icon-id')).toBe('pet:green_slime')
+    fireEvent.click(screen.getByRole('button', { name: 'Select Pet' }))
+    expect(useGameStore.getState().state.pets!.activeId).toBe('green_slime')
+    fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Pet' }))
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
+      pets: expect.objectContaining({ activeId: null }),
+    }))
+    expect(useGameStore.getState().state.pets!.progress).toEqual(progress)
+    expect(useGameStore.getState().state.pets!.ownedIds).toEqual(['green_slime'])
+    fireEvent.click(screen.getByRole('button', { name: 'pets' }))
+    expect(screen.getByRole('button', { name: 'MAKE ACTIVE' })).toBeDefined()
+  })
+
   it('shows release notes after the offline summary and persists dismissal', async () => {
     const legacy = createInitialState(Date.now() - 2000)
     delete legacy.lastSeenVersion
@@ -33,22 +186,24 @@ describe('progression interface', () => {
     expect(screen.getByRole('heading', { name: 'While You Were Offline' })).toBeDefined()
     expect(screen.queryByRole('dialog')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'COPY THAT' }))
-    const dialog = screen.getByRole('dialog', { name: "What's New in 0.0.2" })
+    const dialog = screen.getByRole('dialog', { name: "What's New in 0.1.0" })
     expect(within(dialog).getByText(/Changes since version 0\.0\.1/)).toBeDefined()
     expect(within(dialog).getByText(/guidance drone/)).toBeDefined()
+    expect(within(dialog).getByText(/Meet Green Slime/)).toBeDefined()
+    expect(dialog.textContent).not.toMatch(/golden|palette swap/i)
     expect(document.activeElement).toBe(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: 'GOT IT' }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.0.2' }))
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.1.0' }))
     fireEvent.click(screen.getByRole('button', { name: 'Field Guide' }))
     fireEvent.click(screen.getByRole('button', { name: /^Patch Notes/ }))
-    expect(within(screen.getByRole('article')).getByText(/guidance drone/)).toBeDefined()
+    expect(within(screen.getByRole('article')).getByText(/Meet Green Slime/)).toBeDefined()
   })
 
   it('does not show upgrade notes for a new player', async () => {
     await openApp()
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(useGameStore.getState().state.lastSeenVersion).toBe('0.0.2')
+    expect(useGameStore.getState().state.lastSeenVersion).toBe('0.1.0')
   })
 
   it('shows the update after importing a legacy save', async () => {
@@ -59,12 +214,12 @@ describe('progression interface', () => {
     const backup = new File(['backup'], 'backup.json', { type: 'application/json' })
     Object.defineProperty(backup, 'text', { value: async () => JSON.stringify(legacy) })
     fireEvent.change(screen.getByLabelText('Import save'), { target: { files: [backup] } })
-    expect(await screen.findByRole('dialog', { name: "What's New in 0.0.2" })).toBeDefined()
+    expect(await screen.findByRole('dialog', { name: "What's New in 0.1.0" })).toBeDefined()
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.0.1' }))
   })
 
   it('blocks gameplay when a save belongs to a newer game version', async () => {
-    vi.mocked(loadGame).mockResolvedValueOnce({ ...createInitialState(), lastSeenVersion: '0.0.10' })
+    vi.mocked(loadGame).mockResolvedValueOnce({ ...createInitialState(), lastSeenVersion: '0.2.0' })
     render(<App />)
     expect((await screen.findByRole('alert')).textContent).toContain('Unsupported saved game version')
     expect(screen.queryByRole('navigation')).toBeNull()
@@ -72,7 +227,7 @@ describe('progression interface', () => {
     Object.defineProperty(backup, 'text', { value: async () => JSON.stringify(createInitialState()) })
     fireEvent.change(screen.getByLabelText('Import save'), { target: { files: [backup] } })
     await waitFor(() => expect(screen.getByRole('navigation')).toBeDefined())
-    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.0.2' }))
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.1.0' }))
   })
 
   it('updates the running supply clock as time passes and hides it for resource-free jobs', async () => {
@@ -145,6 +300,33 @@ describe('progression interface', () => {
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ colorScheme: 'contrast', textSize: 'large', panelSize: 'small' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Colour scheme' }), { target: { value: 'ember' } })
     expect(document.querySelector('.app-shell')?.classList.contains('theme-ember')).toBe(true)
+  })
+
+  it('updates the sell panel offset when the topbar changes height', async () => {
+    let notifyResize: (() => void) | undefined
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { notifyResize = callback }
+      observe() {}
+      disconnect() { disconnect() }
+    })
+    try {
+      await openApp()
+      const header = document.querySelector<HTMLElement>('.topbar')!
+      const main = header.parentElement!
+      const bounds = vi.spyOn(header, 'getBoundingClientRect')
+      bounds.mockReturnValue(new DOMRect(0, 0, 320, 126))
+      expect(notifyResize).toBeDefined()
+      notifyResize?.()
+      expect(main.style.getPropertyValue('--sell-panel-top')).toBe('126px')
+      bounds.mockReturnValue(new DOMRect(0, 0, 320, 142.5))
+      notifyResize?.()
+      expect(main.style.getPropertyValue('--sell-panel-top')).toBe('142.5px')
+      cleanup()
+      expect(disconnect).toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('sells any amount of an item across its stacks from the sell panel', async () => {
