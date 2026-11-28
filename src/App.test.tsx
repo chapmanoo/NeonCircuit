@@ -37,6 +37,18 @@ async function openApp(newPlayer = false) {
   }
 }
 
+function stateAtMissingSalvageTool(inventory: PlayerState['inventory'] = {}, tutorialStage = 1) {
+  const state = createInitialState()
+  state.tutorial = { stage: tutorialStage, fieldGuideUnlocked: true }
+  state.inventory = inventory
+  state.activeActivityId = null
+  state.questProgress!.acquiredItems = {
+    scrap_metal: 24, alloy_ingot: 3, wire_bundle: 2, circuit: 1, salvage_tool: 1,
+  }
+  new QuestJournal(state).update()
+  return state
+}
+
 describe('progression interface', () => {
   it.each([undefined, { stage: 0, fieldGuideUnlocked: false }])('opens existing saves without onboarding: %j', async (tutorial) => {
     const state = createInitialState()
@@ -49,6 +61,33 @@ describe('progression interface', () => {
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
       tutorial: { stage: 5, fieldGuideUnlocked: true },
     }))
+  })
+
+  it('guides a sold multitool through crafting and supply recovery before equipping', async () => {
+    await openApp()
+    act(() => useGameStore.setState({ state: stateAtMissingSalvageTool({}, 2) }))
+
+    const source = document.querySelector<HTMLButtonElement>('.play-main [data-tutorial-target="activity:abandoned_alleyways"]')
+    expect(source).not.toBeNull()
+    expect(source?.textContent).toBe('JACK IN')
+    expect(screen.getByText(/Input check: more Scrap Metal required/)).toBeDefined()
+    expect(screen.getByText(/direct you back to Fabricate Salvage Multitools/)).toBeDefined()
+  })
+
+  it('reopens a collapsed contract before focusing its tutorial lead', async () => {
+    await openApp()
+    act(() => useGameStore.setState({ state: stateAtMissingSalvageTool({ alloy_ingot: 2, circuit: 1 }) }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'quests' }))
+    const lead = document.querySelector<HTMLButtonElement>('[data-tutorial-target="activity:craft_salvage_tool"]')!
+    const contract = lead.closest<HTMLDetailsElement>('.contract-card')!
+    expect(contract.open).toBe(true)
+    expect(document.activeElement).toBe(lead)
+
+    fireEvent.click(contract.querySelector('summary')!)
+    expect(contract.open).toBe(false)
+    fireEvent.scroll(window)
+    await waitFor(() => expect(contract.open).toBe(true))
   })
 
   it('replays every completed introductory milestone without resetting the save or repeating contract rewards', async () => {

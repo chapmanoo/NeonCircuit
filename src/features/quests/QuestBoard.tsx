@@ -52,8 +52,13 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
   const objective = skipped ? undefined : replay ? replayEntry?.objective
     : quest?.objectives.find((entry) => journal.progress(quest.id, entry.id) < entry.target)
   const progress = objective && quest ? replay ? replaySession.progress() : journal.progress(quest.id, objective.id) : 0
-  const lead = objective?.kind === 'equip'
+  const missingEquipmentItem = objective?.kind === 'equip' && !!objective.itemId &&
+    state.equipment?.[objective.slot] !== objective.itemId && !(state.inventory[objective.itemId] > 0)
+  const equipmentLead = objective?.kind === 'equip'
     ? objective.leads.find((entry) => entry.type === 'tab' && entry.tab === 'equipment')
+    : undefined
+  const lead = objective?.kind === 'equip'
+    ? missingEquipmentItem ? objective.leads.find((entry) => entry.type === 'activity') ?? equipmentLead : equipmentLead
     : objective?.leads[0]
   const objectiveActivity = lead?.type === 'activity' ? activities[lead.id] : undefined
   const recovery = objectiveActivity ? supplyRecovery.next(objectiveActivity, state) : null
@@ -65,7 +70,8 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
   const targetId = tutorial.stage === 0 ? null : restocking ? `activity:${restocking.activity.id}`
     : tutorial.stage === 1 && activeTab !== 'quests'
     ? 'navigation:quests' : objective?.kind === 'equip'
-    ? rehearsingEquipment ? `unequip:${objective.slot}` : `equip:${objective.itemId}`
+      ? rehearsingEquipment ? `unequip:${objective.slot}`
+        : missingEquipmentItem && lead?.type === 'activity' ? `activity:${lead.id}` : `equip:${objective.itemId}`
     : lead?.type === 'activity' ? `activity:${lead.id}` : null
   const button = useRef<HTMLButtonElement>(null)
   const coach = useRef<HTMLElement>(null)
@@ -96,6 +102,8 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
     const findTarget = () => {
       const target = [...document.querySelectorAll<HTMLElement>(`[data-tutorial-target="${targetId}"]`)]
         .find((element) => !element.closest('[hidden]') && (!recovering || !element.closest('.quest-board')))
+      const contract = target?.closest<HTMLDetailsElement>('.contract-card')
+      if (contract) contract.open = true
       if (target) return target
       if (guidedActivity && (tutorial.stage > 1 || recovering)) {
         return document.querySelector<HTMLElement>(skillsMenuOpen
