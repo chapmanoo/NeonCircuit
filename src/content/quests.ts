@@ -8,6 +8,7 @@ import { skillRegistry } from './skills'
 import { enemyRegistry } from './combat'
 import { progressionDistricts, progressionLevels } from './progressionContent'
 import { equipmentSlots } from '../domain/EquipmentItem'
+import { petRegistry } from './pets'
 
 const action = (id: string): QuestLead => ({ type: 'activity', id })
 const tab = (name: Extract<QuestLead, { type: 'tab' }>['tab']): QuestLead => ({ type: 'tab', tab: name })
@@ -24,20 +25,20 @@ export const questRegistry = new ContentRegistry<QuestDefinition>([
   new QuestDefinition('salvage_sweep', 'Dead Drop: Salvage Sweep',
     'Your fixer needs an operator, not another casualty. Collect 24 Scrap Metal from the alleyways; 15 builds your first tool, with a small reserve. Stop gathering once stocked.',
     'tutorial', [], [acquire('scrap', 'Collect Scrap Metal', 24, ['scrap_metal'], 'abandoned_alleyways')],
-    { currency: 5, experience: { scavenging: 12 } }),
+    { currency: 5, experience: { scavenging: 12 }, pets: ['green_slime'] }),
   new QuestDefinition('wire_the_bench', 'Wire the Bench',
     'Smelt three ingots, reclaim two wire, then assemble one circuit board. These are lifetime production milestones: spending ingredients never removes credit.',
     'tutorial', ['salvage_sweep'], [
       acquire('alloy', 'Produce Alloy Ingots', 3, ['alloy_ingot'], 'smelt_scrap'),
       acquire('wire', 'Recover Copper Wire', 2, ['wire_bundle'], 'reclaim_wire'),
       acquire('circuit', 'Assemble a Circuit Board', 1, ['circuit'], 'assemble_circuit'),
-    ], { currency: 8, experience: { refining: 12, electronics: 12 } }),
+    ], { currency: 8, experience: { refining: 12, electronics: 12 }, pets: ['blue_slime'] }),
   new QuestDefinition('field_upgrade', 'Field Upgrade',
     'Spend the remaining two ingots, circuit board and 5 PLS on a Salvage Multitool. Equip it in your utility slot for faster Scavenging. Short on PLS? Follow the Mesh Safety Net side contract.',
     'tutorial', ['wire_the_bench'], [
       acquire('tool', 'Build a Salvage Multitool', 1, ['salvage_tool'], 'craft_salvage_tool'),
       equipped('utility', 'Equip the Salvage Multitool', 'utility', 'craft_salvage_tool', 1, 'salvage_tool'),
-    ], { currency: 8, experience: { fabrication: 15 } }),
+    ], { currency: 8, experience: { fabrication: 15 }, pets: ['red_slime'] }),
   new QuestDefinition('district_supplies', 'Undercity Supply Cache',
     'Combat gear uses district resources, NOT the starter ingots or circuit boards. Gather local salvage, ore, network data and cultures. This cache funds a blade, armour, six medkits and two Overclock doses.',
     'tutorial', ['field_upgrade'], [
@@ -69,7 +70,7 @@ export const questRegistry = new ContentRegistry<QuestDefinition>([
     'side', ['armour_up'], [
       { id: 'weapon', label: 'Fabricate a Tech Weapon', target: 1, kind: 'activity',
         activityIds: ['fabricate_tech_t0'], leads: [action('fabricate_tech_t0')] },
-    ], { currency: 5, experience: { fabrication: 10 } }),
+    ], { currency: 5, experience: { fabrication: 10 }, pets: ['purple_slime'] }),
   new QuestDefinition('trauma_insurance', 'Trauma Insurance',
     'Prepare six medkits (three actions) and two Overclock doses (one action). Aegis is an alternative defensive boost; it needs one extra culture, so grow more if needed. Do not enter combat with an empty medical reserve.',
     'tutorial', ['armour_up'], [
@@ -119,6 +120,10 @@ export function validateQuests(): string[] {
   for (const quest of questRegistry.all()) {
     errors.push(...quest.validate())
     for (const id of Object.keys(quest.rewards.experience)) if (!skillRegistry.has(id)) errors.push(`${quest.id}: unknown reward skill`)
+    for (const id of quest.rewards.pets ?? []) {
+      if (!petRegistry.has(id)) errors.push(`${quest.id}: unknown pet reward ${id}`)
+      if (petRegistry.get(id)?.mergeFrom.length) errors.push(`${quest.id}: merged pets cannot be quest rewards`)
+    }
     for (const id of quest.prerequisites) if (!questRegistry.has(id)) errors.push(`${quest.id}: unknown prerequisite ${id}`)
     for (const objective of quest.objectives) {
       if (objective.kind === 'acquire' && (!objective.itemIds.length || objective.itemIds.some((id) => !itemRegistry.has(id)))) errors.push(`${quest.id}: unknown objective item`)

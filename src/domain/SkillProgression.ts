@@ -8,8 +8,12 @@ export class SkillProgression {
     this.state = state
   }
 
-  experienceRequired(level: number): number {
+  static experienceRequired(level: number): number {
     return Math.floor(20 * level * (1 + level * 0.08))
+  }
+
+  experienceRequired(level: number): number {
+    return SkillProgression.experienceRequired(level)
   }
 
   addExperience(skillId: string, amount: number): number {

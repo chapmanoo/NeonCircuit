@@ -5,16 +5,26 @@ import type { ActivityDefinition } from './Activity'
 import { itemRegistry } from '../content/items'
 import { EquipmentItem } from './EquipmentItem'
 import { CombatActivityDefinition } from './CombatActivity'
+import { PetCollection } from './PetCollection'
+import { petRegistry } from '../content/pets'
+import type { PetCatalogue } from './PetCollection'
 
 export interface DurationModifierSource {
   readonly activityId?: string
   readonly itemId?: string
+  readonly petId?: string
   readonly name: string
   readonly percent: number
 }
 
 export class ActivityModifiers {
-  resolveDuration(activity: ActivityDefinition, state: PlayerState) {
+  private readonly petCatalogue: PetCatalogue
+
+  constructor(petCatalogue: PetCatalogue = petRegistry) {
+    this.petCatalogue = petCatalogue
+  }
+
+  resolveDuration(activity: ActivityDefinition, state: PlayerState, now = Date.now()) {
     const category = skillRegistry.get(activity.skillId)?.category
     const sources: DurationModifierSource[] = []
     if (activity.skillId !== 'crypto_mining') {
@@ -38,6 +48,9 @@ export class ActivityModifiers {
           sources.push({ itemId: item.id, name: item.name, percent: modifier.durationReductionPercent })
         }
       }
+    }
+    for (const modifier of new PetCollection(state, this.petCatalogue).modifiers(activity.skillId, now)) {
+      sources.push({ petId: modifier.petId, name: modifier.name, percent: modifier.durationReductionPercent })
     }
     const reductionPercent = Math.min(50, sources.reduce((total, source) => total + source.percent, 0))
     const weapon = itemRegistry.get(state.equipment?.weapon ?? '')

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './App.css'
 import './effects.css'
 import brandMark from './assets/neon-circuit.svg'
@@ -27,6 +27,7 @@ import { EncounterList } from './features/skills/EncounterList'
 import { NextContract, QuestBoard, TutorialDrone } from './features/quests/QuestBoard'
 import type { QuestLead } from './domain/QuestDefinition'
 import { questRegistry } from './content/quests'
+import { petRegistry } from './content/pets'
 import { PixelIcon } from './features/shared/PixelIcon'
 import { ActivityScene } from './features/shared/ActivityScene'
 import { CityBackdrop } from './features/shared/CityBackdrop'
@@ -36,6 +37,7 @@ import { AutomationPanel } from './features/automation/AutomationPanel'
 import { AutomationSummary } from './features/automation/AutomationSummary'
 import { PatchNotes } from './features/shared/PatchNotes'
 import { InstallationBays } from './domain/InstallationBays'
+import { PetPage } from './features/pets/PetPage'
 import type { SkillDefinition } from './domain/Skill'
 import type { PlayerState, SkillState } from './engine/types'
 
@@ -128,9 +130,26 @@ function App() {
   const [skillsMenuOpen, setSkillsMenuOpen] = useState(false)
   const skillsButton = useRef<HTMLButtonElement>(null)
   const patchDialog = useRef<HTMLElement>(null)
+  const topbar = useRef<HTMLElement>(null)
   const showPatchNotes = store.hydrated && !store.offlineSummary && lastSeenVersion !== currentVersion
   const lastTick = useRef(Date.now())
   const [clock, setClock] = useState(() => Date.now())
+
+  useLayoutEffect(() => {
+    const header = topbar.current
+    const main = header?.parentElement
+    if (!header || !main) return
+    const update = () => main.style.setProperty('--sell-panel-top', `${header.getBoundingClientRect().height}px`)
+    update()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(header)
+    window.addEventListener('resize', update)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', update)
+      main.style.removeProperty('--sell-panel-top')
+    }
+  }, [store.hydrated])
 
   useEffect(() => {
     if (showPatchNotes) patchDialog.current?.focus({ preventScroll: true })
@@ -248,7 +267,7 @@ function App() {
             skillsButton.current?.focus()
           }
         }}>
-          {(['overview', 'skills', 'quests', 'combat', 'inventory', 'equipment', 'wiki', 'settings'] as const).map((tab) => (
+          {(['overview', 'skills', 'quests', 'combat', 'inventory', 'equipment', 'pets', 'wiki', 'settings'] as const).map((tab) => (
             <Fragment key={tab}>
               <button className={store.activeTab === tab ? 'nav-item active' : 'nav-item'} ref={tab === 'skills' ? skillsButton : undefined}
                 aria-expanded={tab === 'skills' ? skillsMenuOpen : undefined} aria-controls={tab === 'skills' ? 'sidebar-skill-shortcuts' : undefined}
@@ -280,7 +299,7 @@ function App() {
       </aside>
 
       <main>
-        <header className="topbar">
+        <header className="topbar" ref={topbar}>
           <div className="header-identity">
             <div><small>OPERATOR 01</small><strong>STREET-LEVEL CLEARANCE</strong></div>
             <div className="credits"><small>{currency.name.toUpperCase()}</small><strong>{state.credits.toLocaleString()} {currency.symbol}</strong></div>
@@ -543,10 +562,14 @@ function App() {
             </section>
           )}
 
-          {store.activeTab === 'equipment' && <EquipmentPage state={state} onEquip={store.equipItem} onUnequip={store.unequipItem} onRent={store.rentGear} />}
+          {store.activeTab === 'equipment' && <EquipmentPage state={state} onEquip={store.equipItem} onUnequip={store.unequipItem}
+            onRent={store.rentGear} onSetActivePet={store.setActivePet} onSelectPet={() => store.setTab('pets')} />}
+
+          {store.activeTab === 'pets' && <PetPage state={state} now={clock} onSetActive={store.setActivePet}
+            onPurchase={store.purchasePet} onSetFeedItem={store.setPetFeedItem} onSetPalette={store.setPetPalette} onMerge={store.mergePets} />}
 
           {store.activeTab === 'wiki' && (
-            <WikiPage key={wikiItemId ?? 'home'} initialItemId={wikiItemId} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} onOpenActivity={openActivity} onOpenSkill={(id) => { selectSkill(id); store.setTab('overview') }} />
+            <WikiPage key={wikiItemId ?? 'home'} initialItemId={wikiItemId} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} onOpenActivity={openActivity} onOpenSkill={(id) => { selectSkill(id); store.setTab('overview') }} />
           )}
 
           {store.activeTab === 'settings' && (
@@ -607,7 +630,15 @@ function App() {
             {store.offlineSummary.questsCompleted?.length ? <><h3>Contracts paid out</h3><ul>
               {store.offlineSummary.questsCompleted.map((id) => <li key={id}>{questRegistry.get(id)!.name}</li>)}
             </ul></> : null}
+            {store.offlineSummary.petsAcquired?.length ? <><h3>Companions secured</h3><ul>
+              {store.offlineSummary.petsAcquired.map((id) => <li key={id}>{petRegistry.get(id)?.name ?? id}</li>)}
+            </ul></> : null}
             {store.offlineSummary.skillExperienceGained && <p>{Object.entries(store.offlineSummary.skillExperienceGained).map(([id, amount]) => `${skills[id].name}: +${amount} XP`).join(' · ')}</p>}
+            {store.offlineSummary.petExperienceGained && <><h3>Companion progress</h3><ul>
+              {Object.entries(store.offlineSummary.petExperienceGained).map(([id, amount]) =>
+                <li key={id}>{petRegistry.get(id)?.name ?? id}: +{Number(amount.toFixed(2))} XP
+                  {store.offlineSummary?.petLevelsGained?.[id] ? ` · Level ${store.offlineSummary.petLevelsGained[id]}` : ''}</li>)}
+            </ul></>}
             {store.offlineSummary.currencySpent > 0 && <p>Burned: {store.offlineSummary.currencySpent} {currency.symbol}</p>}
             {Object.keys(store.offlineSummary.itemsConsumed).length > 0 && (
               <><h3>Used up</h3><ul>{Object.entries(store.offlineSummary.itemsConsumed).map(([id, quantity]) => <li key={id}>{quantity} {items[id]?.name ?? id}</li>)}</ul></>

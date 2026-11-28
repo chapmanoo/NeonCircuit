@@ -134,11 +134,13 @@ describe('combat', () => {
     state.equipment!.body = 'armour_t0'
     const early = processElapsed(state, 2500, () => 0, 2500)
     expect(early.actionsCompleted).toBe(0)
+    expect(state.pets!.ownedIds).not.toContain('black_slime')
     expect(state.skills.close_quarters.experience).toBe(10)
     expect(state.activityMastery?.[activity('close_quarters').id]).toBeUndefined()
     expect(state.inventory.scrap_metal).toBeUndefined()
     const later = processElapsed(state, 10000, () => 0, 12500)
     expect(later.actionsCompleted).toBe(1)
+    expect(later.petsAcquired).toContain('black_slime')
     expect(state.inventory.scrap_metal).toBe(1)
     expect(state.inventory.intel_t0).toBe(1)
     expect(state.activityMastery?.[activity('close_quarters').id]).toBeGreaterThan(0)

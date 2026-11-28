@@ -21,6 +21,16 @@ describe('progression engine', () => {
     expect(state.credits).toBe(50)
     expect(state.skills.scavenging.level).toBe(1)
     expect(state.activeActivityId).toBe('abandoned_alleyways')
+    expect(state.pets).toEqual({ ownedIds: [], activeId: null, fedUntil: {}, feedItemIds: {}, progress: {}, palettes: {} })
+  })
+
+  it('upgrades legacy saves without pet data and rejects malformed pet collections', () => {
+    const legacy = createInitialState(1000)
+    delete legacy.pets
+    expect(upgradePlayerState(legacy).pets).toEqual({ ownedIds: [], activeId: null, fedUntil: {}, feedItemIds: {}, progress: {}, palettes: {} })
+    expect(() => upgradePlayerState({ ...legacy, pets: {
+      ownedIds: ['missing'], activeId: null, fedUntil: {}, feedItemIds: {}, progress: {}, palettes: {},
+    } })).toThrow('Invalid saved pets')
   })
 
   it('preserves release acknowledgement and recognizes legacy saves', () => {
@@ -31,10 +41,12 @@ describe('progression engine', () => {
     expect(restored.lastSeenVersion).toBe('0.0.1')
     expect(state.lastSeenVersion).toBeUndefined()
     expect(upgradePlayerState(restored).lastSeenVersion).toBe('0.0.1')
-    expect(notesSince(restored.lastSeenVersion!).map((note) => note.version)).toEqual(['0.0.2'])
+    expect(notesSince(restored.lastSeenVersion!).map((note) => note.version)).toEqual(['0.1.0', '0.0.2'])
+    expect(notesSince('0.0.2').map((note) => note.version)).toEqual(['0.1.0'])
+    expect(upgradePlayerState({ ...state, lastSeenVersion: '0.0.2' }).lastSeenVersion).toBe('0.0.2')
     expect(notesSince(currentVersion)).toEqual([])
     expect(compareVersions('0.0.10', '0.0.2')).toBeGreaterThan(0)
-    expect(() => upgradePlayerState({ ...state, lastSeenVersion: '0.0.10' })).toThrow('Unsupported saved game version')
+    expect(() => upgradePlayerState({ ...state, lastSeenVersion: '0.2.0' })).toThrow('Unsupported saved game version')
     expect(() => upgradePlayerState({ ...state, lastSeenVersion: 'bad' })).toThrow('Invalid saved game version')
   })
 

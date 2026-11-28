@@ -22,7 +22,7 @@ The `main` branch deploys automatically to GitHub Pages after tests pass. In the
 
 ## Release Notes
 
-For each release, update `currentVersion` and prepend its player-facing changes in `src/content/patchNotes.ts`. Keep earlier entries for the Field Guide history. Existing saves without a release version are treated as 0.0.1; the upgrade popup remains pending until dismissed.
+For each release, update `currentVersion` and prepend a concise player-facing overview in `src/content/patchNotes.ts`. Summarize features, improvements and fixes; keep exact bonuses, prices, unlock requirements, formulas and artwork implementation details out of release notes. Document gameplay details in the Field Guide and technical details in the contributor guides. Set the matching npm version with `npm version <version> --no-git-tag-version` so both `package.json` and `package-lock.json` stay in sync. Keep earlier entries for the Field Guide history. Existing saves without a release version are treated as 0.0.1; the upgrade popup remains pending until dismissed.
 
 ## Playable Content
 

@@ -11,6 +11,7 @@ import { sceneRegistry } from './scenes'
 import { combatSceneId, idleSceneId, skillSceneId } from '../domain/ActionSceneDirector'
 import { ArbitrageAudit } from '../domain/Market'
 import { installationRegistry } from './installations'
+import { petRegistry } from './pets'
 
 export function validateContent(): string[] {
   const errors: string[] = []
@@ -65,6 +66,10 @@ export function validateContent(): string[] {
         errors.push(`${activity.id}: unknown item ${drop.itemId}`)
       }
     }
+    for (const drop of activity.petDrops) {
+      if (!petRegistry.has(drop.petId)) errors.push(`${activity.id}: unknown rare pet ${drop.petId}`)
+      if (petRegistry.get(drop.petId)?.mergeFrom.length) errors.push(`${activity.id}: merged pets cannot be drops`)
+    }
     for (const id of activity.requiredEquipment) {
       if (!(itemRegistry.get(id) instanceof EquipmentItem)) errors.push(`${activity.id}: invalid required equipment ${id}`)
     }
@@ -80,6 +85,25 @@ export function validateContent(): string[] {
     if (!iconRegistry.has(`installation:${installation.id}`)) errors.push(`${installation.id}: missing installation artwork`)
     for (const drop of [...installation.setup.items, ...installation.upkeep.items, ...installation.outputs]) {
       if (!itemRegistry.has(drop.itemId)) errors.push(`${installation.id}: unknown item ${drop.itemId}`)
+    }
+  }
+  for (const pet of petRegistry.all()) {
+    errors.push(...pet.validate())
+    if (pet.feedPolicy.kind === 'fixed' && !itemRegistry.has(pet.feedPolicy.itemId)) {
+      errors.push(`${pet.id}: unknown feed item ${pet.feedPolicy.itemId}`)
+    }
+    for (const modifier of pet.modifiers) {
+      if (!skillRegistry.has(modifier.skillId)) errors.push(`${pet.id}: unknown modifier skill ${modifier.skillId}`)
+    }
+    for (const id of pet.mergeFrom) {
+      const ingredient = petRegistry.get(id)
+      if (!ingredient || ingredient.mergeFrom.length) errors.push(`${pet.id}: invalid merge ingredient ${id}`)
+    }
+    if (!iconRegistry.has(`pet:${pet.id}`)) errors.push(`${pet.id}: missing pet artwork`)
+    for (const palette of pet.palettes) {
+      if (!iconRegistry.has(`pet:${pet.id}${palette.id === 'base' ? '' : `:${palette.id}`}`)) {
+        errors.push(`${pet.id}: missing ${palette.id} palette artwork`)
+      }
     }
   }
   return [...errors, ...validateQuests()]

@@ -58,7 +58,27 @@ export interface PlayerState {
   commissionedInstallations?: string[]
   /** Rented gear by slot; the leased item occupies `equipment[slot]` but is never in the inventory. */
   gearLeases?: Partial<Record<EquipmentSlot, { itemId: string; expiresAt: number }>>
+  /** Pet ownership and feed deadlines; absent for saves created before the menagerie. */
+  pets?: PetCollectionState
 }
+
+export interface PetCollectionState {
+  ownedIds: string[]
+  activeId: string | null
+  /** Feed deadline by pet ID; a missing deadline means hungry. */
+  fedUntil: Record<string, number>
+  /** Player-selected feed item for pets with a player-selected feed policy. */
+  feedItemIds: Record<string, string>
+  progress: Record<string, PetProgressState>
+  palettes: Record<string, PetPalette>
+}
+
+export interface PetProgressState {
+  level: number
+  experience: number
+}
+
+export type PetPalette = 'base' | 'golden' | 'green' | 'purple' | 'blue' | 'red' | 'black' | 'white'
 
 export interface InstalledRig {
   installationId: string
@@ -90,6 +110,9 @@ export interface SimulationSummary {
   interruptionMessage: string | null
   skillExperienceGained?: Record<string, number>
   questsCompleted?: string[]
+  petsAcquired?: string[]
+  petExperienceGained?: Record<string, number>
+  petLevelsGained?: Record<string, number>
   /** Leased equipment item IDs returned to the rental desk during this span. */
   gearReturned?: string[]
 }

@@ -9,6 +9,9 @@ import { SkillProgression } from './SkillProgression'
 import { WeaponLoadout } from './WeaponLoadout'
 import { PharmaceuticalItem } from './PharmaceuticalItem'
 import { CombatRules } from './CombatRules'
+import { PetCollection } from './PetCollection'
+import { petRegistry } from '../content/pets'
+import type { PetCatalogue } from './PetCollection'
 import type { CombatStyle } from './Enemy'
 import type { CommandResult, CombatState, PlayerState, Rng, SimulationSummary } from '../engine/types'
 
@@ -22,8 +25,12 @@ export function initialCombatState(): CombatState {
 
 export class CombatSimulation {
   private readonly rng: Rng
+  private readonly petCatalogue: PetCatalogue
 
-  constructor(rng: Rng = Math.random) { this.rng = rng }
+  constructor(rng: Rng = Math.random, petCatalogue: PetCatalogue = petRegistry) {
+    this.rng = rng
+    this.petCatalogue = petCatalogue
+  }
 
   resetEncounter(state: PlayerState): void {
     const combat = state.combat ??= initialCombatState()
@@ -94,6 +101,7 @@ export class CombatSimulation {
   private experience(state: PlayerState, summary: SimulationSummary, skillId: string, amount: number): void {
     if (amount <= 0) return
     new SkillProgression(state).addExperience(skillId, amount)
+    new PetCollection(state, this.petCatalogue).awardPlayerExperience(amount, summary)
     summary.experienceGained += amount
     summary.skillExperienceGained ??= {}
     summary.skillExperienceGained[skillId] = (summary.skillExperienceGained[skillId] ?? 0) + amount
@@ -159,7 +167,7 @@ export class CombatSimulation {
       .reduce((total, item) => total + (item.combatStats.accuracy ?? 0), 0)
     const baseAccuracy = Math.max(0.05, Math.min(0.95, weaponAccuracy + accuracyBonus + (effects.accuracyPercent ?? 0) / 100 - (enemy?.statistics.evasion ?? 0)))
     const accuracy = CombatRules.hitChance(baseAccuracy, attackRating, targetDefence, matchup)
-    const attackIntervalMs = new ActivityModifiers().resolveDuration(activity, state).durationMs
+    const attackIntervalMs = new ActivityModifiers(this.petCatalogue).resolveDuration(activity, state, at).durationMs
     const expectedDamage = CombatRules.expectedDamage(rawMinimumDamage, rawMaximumDamage, powerMultiplier, effectiveArmour, resistance) * accuracy
     const damagePerSecond = expectedDamage * 1000 / attackIntervalMs
     const risks = [
@@ -218,7 +226,7 @@ export class CombatSimulation {
     const inventory = new Inventory(state)
     this.renewPharmaceutical(state, summary, at)
     this.heal(state, summary, inventory)
-    const duration = new ActivityModifiers().resolveDuration(activity, state).durationMs
+    const duration = new ActivityModifiers(this.petCatalogue).resolveDuration(activity, state, at).durationMs
     const step = Math.min(remaining, Math.max(0, duration - state.activityProgressMs),
       Math.max(0, enemy.statistics.attackIntervalMs - combat.enemyAttackProgressMs),
       combat.activePharmaceutical ? combat.activePharmaceutical.expiresAt - at : Infinity)
@@ -256,6 +264,8 @@ export class CombatSimulation {
         state.activityMastery ??= {}
         state.activityMastery[activity.id] = (state.activityMastery[activity.id] ?? 0) + activity.masteryExperience
         summary.actionsCompleted++
+        const pets = new PetCollection(state, this.petCatalogue)
+        pets.rollActivityDrops(activity.petDrops, this.rng, at + step, summary)
         combat.victories = (combat.victories ?? 0) + 1
         this.event(state, `${enemy.name} is down. Loot bagged.`)
         this.resetEncounter(state)

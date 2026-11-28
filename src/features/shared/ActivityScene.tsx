@@ -14,6 +14,9 @@ import { PixelAnimationView } from './PixelAnimationView'
 import { PixelIcon } from './PixelIcon'
 import { PixelSkylineView } from './PixelSkylineView'
 import { HealthBar } from './HealthBar'
+import { petRegistry } from '../../content/pets'
+import { iconRegistry } from '../../content/icons'
+import { PetCollection } from '../../domain/PetCollection'
 
 const combatSimulation = new CombatSimulation()
 const stageSkylines = Object.fromEntries(sceneSettings.map((setting, index) => [setting,
@@ -53,6 +56,12 @@ function Meter({ label, value, maximum, tone }: { label: string; value: number; 
 /** Pixel-art stage showing what the operator is doing, driven by live game state. */
 export function ActivityScene({ activity, state }: ActivitySceneProps) {
   const scene = sceneDirector.resolve(activity, state)
+  const pets = new PetCollection(state)
+  const activePetId = pets.activeId
+  const activePet = activePetId ? petRegistry.get(activePetId) : undefined
+  const petIcon = activePet ? iconRegistry.get(`pet:${activePet.id}`) : undefined
+  if (activePet && !petIcon) throw new Error(`Missing content icon: pet:${activePet.id}`)
+  const petSize = petIcon ? petIcon.canvasSize * 2 : 48
   const encounter = activity instanceof CombatActivityDefinition ? activity : null
   const enemy = encounter ? enemyRegistry.get(encounter.enemyId) : undefined
   const noHealing = !combatSimulation.hasReadiedHealing(state)
@@ -76,6 +85,7 @@ export function ActivityScene({ activity, state }: ActivitySceneProps) {
   const drop = activity && !encounter ? activity.guaranteedDrops[0] : undefined
   const label = scene.describe(activity?.name)
   return <div className={`activity-scene scene-${scene.setting} effect-${scene.effect}${activity ? '' : ' is-idle'}`}
+    style={{ '--pet-size': `${petSize}px`, '--pet-space': `${petSize - 48}px` } as CSSProperties}
     role="img" aria-label={label} data-scene-id={scene.id}>
     <div className="scene-sky" />
     <PixelSkylineView skyline={stageSkylines[scene.setting]} className="scene-skyline" />
@@ -88,6 +98,9 @@ export function ActivityScene({ activity, state }: ActivitySceneProps) {
         {noHealing && <small className="scene-health-warning">NO PATCHES READY</small>}
       </div>
       <Meter label={enemy.name.toUpperCase()} value={enemyHealth} maximum={enemy.statistics.maximumHealth} tone="enemy" />
+    </div>}
+    {activePet && <div className="scene-pet" aria-hidden="true">
+      <PixelIcon kind="pet" id={activePet.id} pixelScale={2} palette={pets.palette(activePet.id)} animate />
     </div>}
     <div className="scene-actor">
       <div className={beat.hurts ? 'scene-actor-body hurt' : 'scene-actor-body'} key={`hurt-${beat.hurts}`}>
