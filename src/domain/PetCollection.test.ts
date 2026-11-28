@@ -8,6 +8,7 @@ import { ActivityModifiers } from './ActivityModifiers'
 import { activities } from '../content/activities'
 import { itemRegistry } from '../content/items'
 import { PetProgression } from './PetProgression'
+import { GearRental } from './GearRental'
 import { petRegistry } from '../content/pets'
 import type { SimulationSummary } from '../engine/types'
 
@@ -361,6 +362,67 @@ describe('PetCollection', () => {
     expect(result.itemsConsumed).toEqual({ scrap_metal: 4 })
     expect(state.inventory.scrap_metal).toBe(6)
     expect(state.pets!.fedUntil[fixturePet.id]).toBe(6000)
+  })
+
+  it.each([
+    ['active', 'relay_chain'],
+    ['idle', null],
+    ['invalid activity', 'missing_activity'],
+    ['missing skill', 'relay_chain'],
+    ['interrupted activity', 'hack_network_t1'],
+  ])('bounds overdue feeding to the simulated window when %s', (label, activityId) => {
+    const hour = 3_600_000
+    const pet = new PetDefinition('hourly_pet', 'Hourly Companion', 'Test-only definition.',
+      { kind: 'fixed', itemId: 'culture_t0' }, 1, hour, [])
+    const hourlyCatalogue = new ContentRegistry([pet])
+    const start = 10 * hour
+    const now = start + 72 * hour
+    const state = createInitialState(start)
+    state.activeActivityId = activityId
+    if (label === 'missing skill') delete state.skills.crypto_mining
+    state.inventory.culture_t0 = 100
+    new PetCollection(state, hourlyCatalogue).acquire(pet.id, 0)
+
+    const result = new GameSimulation(() => 1, hourlyCatalogue).processElapsed(state, 72 * hour, now)
+
+    expect(result.itemsConsumed.culture_t0).toBe(25)
+    expect(result.petExperienceGained?.[pet.id]).toBeCloseTo(25 * itemRegistry.get('culture_t0')!.baseValue * 0.1)
+    expect(state.inventory.culture_t0).toBe(75)
+    expect(state.pets!.fedUntil[pet.id]).toBe(start + 25 * hour)
+    expect(state.lastUpdatedAt).toBe(now)
+    expect(new PetCollection(state, hourlyCatalogue).isFed(pet.id, now)).toBe(false)
+  })
+
+  it('feeds at the capped endpoint without replaying the excluded hours', () => {
+    const hour = 3_600_000
+    const state = createInitialState(0)
+    state.activeActivityId = 'relay_chain'
+    state.inventory.culture_t0 = 100
+    new PetCollection(state).acquire('nova_ferret', 0)
+
+    const result = new GameSimulation(() => 1).processElapsed(state, 72 * hour, 72 * hour)
+
+    expect(result.itemsConsumed.culture_t0).toBe(24)
+    expect(state.pets!.fedUntil.nova_ferret).toBe(25 * hour)
+  })
+
+  it('limits idle feeding after an activity stops part-way through the capped window', () => {
+    const hour = 3_600_000
+    const state = createInitialState(0)
+    state.credits = 1_000_000
+    state.skills.hacking.level = 10
+    state.inventory.software_t1 = 5000
+    state.inventory.culture_t0 = 100
+    new PetCollection(state).acquire('nova_ferret', 0)
+    expect(new GearRental(state).rent('deck_t1', 1, 0).success).toBe(true)
+    state.activeActivityId = 'hack_network_t1'
+
+    const result = new GameSimulation(() => 1).processElapsed(state, 72 * hour, 72 * hour)
+
+    expect(result.simulatedMs).toBe(hour)
+    expect(result.interruption).toBe('requirements-unmet')
+    expect(result.itemsConsumed.culture_t0).toBe(24)
+    expect(state.pets!.fedUntil.nova_ferret).toBe(25 * hour)
   })
 
   it('uses the shared duration resolver for fed and active pet modifiers', () => {

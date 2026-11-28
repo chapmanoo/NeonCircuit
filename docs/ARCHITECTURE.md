@@ -17,6 +17,7 @@
 The simulation accepts elapsed milliseconds and an injected random function. It completes actions in batches, validates inventory capacity, awards experience once per action, and updates activity progress.
 
 Online and offline progress call the same `processElapsed` function.
+Work and pet upkeep cover at most the first 24 hours of an elapsed span; remaining wall-clock lease and pharmaceutical timers still expire at the current time.
 
 ## Currency and mastery
 

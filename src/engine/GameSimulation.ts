@@ -24,7 +24,10 @@ export class GameSimulation {
 
   processElapsed(state: PlayerState, elapsedMs: number, now: number = Date.now()): SimulationSummary {
     const journal = new QuestJournal(state)
-    const elapsed = Math.max(0, Math.min(elapsedMs, 24 * 60 * 60 * 1000))
+    const actualElapsed = Math.max(0, elapsedMs)
+    const elapsed = Math.min(actualElapsed, 24 * 60 * 60 * 1000)
+    const startedAt = now - actualElapsed
+    const simulatedUntil = startedAt + elapsed
     const summary: SimulationSummary = {
       elapsedMs,
       simulatedMs: 0,
@@ -37,15 +40,14 @@ export class GameSimulation {
       interruption: 'none',
       interruptionMessage: null,
     }
-    if (!state.questProgress) journal.seedLegacyHistory(summary, now - elapsed)
-    journal.update(summary, now - elapsed)
+    if (!state.questProgress) journal.seedLegacyHistory(summary, startedAt)
+    journal.update(summary, startedAt)
 
     const combat = new CombatSimulation(this.rng, this.petCatalogue)
     const rental = new GearRental(state)
     const pets = new PetCollection(state, this.petCatalogue)
-    const startedAt = now - elapsed
     if (!state.activeActivityId) {
-      pets.processIdle(startedAt, now, summary)
+      pets.processIdle(startedAt, simulatedUntil, summary)
       rental.expire(now, summary)
       combat.resetEncounter(state)
       combat.expirePharmaceutical(state, now)
@@ -66,7 +68,7 @@ export class GameSimulation {
       combat.resetEncounter(state)
       combat.expirePharmaceutical(state, now)
       rental.expire(now, summary)
-      pets.processIdle(startedAt, now, summary)
+      pets.processIdle(startedAt, simulatedUntil, summary)
       state.lastUpdatedAt = now
       return summary
     }
@@ -80,7 +82,7 @@ export class GameSimulation {
       combat.resetEncounter(state)
       combat.expirePharmaceutical(state, now)
       rental.expire(now, summary)
-      pets.processIdle(startedAt, now, summary)
+      pets.processIdle(startedAt, simulatedUntil, summary)
       state.lastUpdatedAt = now
       return summary
     }
@@ -117,7 +119,7 @@ export class GameSimulation {
     while (remaining > 0) {
       const clock = startedAt + summary.simulatedMs
       rental.expire(clock, summary)
-      pets.processDue(clock, summary)
+      pets.processDue(clock, summary, startedAt)
       const untilReturn = rental.nextExpiry() - clock
       const check = requirements.check(activity, state)
       if (check.reason !== 'none') {
@@ -200,10 +202,10 @@ export class GameSimulation {
     if (state.activeActivityId) {
       const check = requirements.check(activity, state)
       if (check.reason !== 'none') interrupt(check)
-      else if (remaining === 0) pets.processDue(now, summary)
+      else if (remaining === 0) pets.processDue(simulatedUntil, summary, startedAt)
     }
     if (!state.activeActivityId && remaining > 0) {
-      pets.processIdle(startedAt + summary.simulatedMs, now, summary)
+      pets.processIdle(startedAt + summary.simulatedMs, simulatedUntil, summary)
     }
     state.activityProgressMs = progress
     combat.expirePharmaceutical(state, now)

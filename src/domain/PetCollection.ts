@@ -119,7 +119,7 @@ export class PetCollection {
   }
 
   /** Attempts due upkeep at a simulation boundary; hungry pets retry when the next boundary is reached. */
-  processDue(now: number, summary: SimulationSummary): void {
+  processDue(now: number, summary: SimulationSummary, earliest = -Infinity): void {
     for (const id of this.ownedIds) {
       if (id === this.activeId) continue
       const pet = this.catalogue.get(id)
@@ -132,7 +132,7 @@ export class PetCollection {
         delete this.state.pets!.fedUntil[id]
         continue
       }
-      let dueAt = fedUntil ?? now
+      let dueAt = Math.max(fedUntil ?? now, earliest)
       while (dueAt <= now) {
         if (!new Inventory(this.state).remove(feedItemId, pet.feedQuantity)) {
           delete this.state.pets!.fedUntil[id]
