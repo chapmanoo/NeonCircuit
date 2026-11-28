@@ -134,7 +134,7 @@ export class PetCollection {
       }
       let dueAt = Math.max(fedUntil ?? now, earliest)
       while (dueAt <= now) {
-        if (!new Inventory(this.state).remove(feedItemId, pet.feedQuantity)) {
+        if (!new Inventory(this.state).exchange([{ itemId: feedItemId, quantity: pet.feedQuantity }], [])) {
           delete this.state.pets!.fedUntil[id]
           break
         }
@@ -149,28 +149,15 @@ export class PetCollection {
 
   /** Advances feeding while the operator is idle, still respecting the simulation's offline cap. */
   processIdle(start: number, end: number, summary: SimulationSummary): void {
-    const inventory = new Inventory(this.state)
     for (const id of this.ownedIds) {
-      if (id === this.activeId) continue
-      const pet = this.catalogue.get(id)
-      if (!pet) continue
-      if (pet.feedPolicy.kind === 'none') continue
-      const feedItemId = this.feedItemId(id)
-      if (!feedItemId) {
-        if ((this.state.pets!.fedUntil[id] ?? start) <= end) delete this.state.pets!.fedUntil[id]
-        continue
-      }
-      let dueAt = Math.max(this.state.pets!.fedUntil[id] ?? start, start)
-      while (dueAt <= end) {
-        if (!inventory.remove(feedItemId, pet.feedQuantity)) {
-          delete this.state.pets!.fedUntil[id]
-          break
-        }
-        summary.itemsConsumed[feedItemId] = (summary.itemsConsumed[feedItemId] ?? 0) + pet.feedQuantity
-        this.awardExperience(id, this.upkeepExperience(pet, feedItemId), summary)
-        dueAt += pet.feedIntervalMs
-      }
-      if (dueAt > end) this.state.pets!.fedUntil[id] = dueAt
+      if (id === this.activeId || this.catalogue.get(id)?.feedPolicy.kind === 'none') continue
+      const deadline = this.state.pets!.fedUntil[id]
+      if (deadline !== undefined && deadline < start) this.state.pets!.fedUntil[id] = start
+    }
+    let clock = start
+    while (clock <= end) {
+      this.processDue(clock, summary)
+      clock = this.nextFeedAt(clock)
     }
   }
 
