@@ -10,6 +10,7 @@ import { initialCombatState, CombatSimulation } from '../domain/CombatSimulation
 import { HealingItem } from '../domain/HealingItem'
 import { enemyRegistry } from '../content/combat'
 import { activities } from '../content/activities'
+import { questRegistry } from '../content/quests'
 import { CombatActivityDefinition } from '../domain/CombatActivity'
 import { PharmaceuticalItem } from '../domain/PharmaceuticalItem'
 import { QuestJournal } from '../domain/QuestJournal'
@@ -19,6 +20,7 @@ import { GearRental } from '../domain/GearRental'
 import { compareVersions, currentVersion, legacyVersion } from '../content/patchNotes'
 import { PetCollection } from '../domain/PetCollection'
 import { TutorialReplay } from '../domain/TutorialReplay'
+import { FactionNetwork } from '../domain/FactionNetwork'
 
 export function experienceRequired(level: number): number {
   return new SkillProgression(createInitialState(0)).experienceRequired(level)
@@ -64,6 +66,7 @@ export function createInitialState(now: number = Date.now()): PlayerState {
     gearLeases: {},
     pets: PetCollection.restore(undefined),
     boost: createBoostState(now),
+    factionState: FactionNetwork.restore(undefined),
   }
   new QuestJournal(state).update()
   return state
@@ -77,6 +80,7 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
   if (state.colorScheme !== undefined && state.colorScheme !== 'neon' && state.colorScheme !== 'contrast' && state.colorScheme !== 'ember') throw new Error('Invalid saved colour scheme')
   if (state.textSize !== undefined && state.textSize !== 'small' && state.textSize !== 'medium' && state.textSize !== 'large') throw new Error('Invalid saved text size')
   if (state.panelSize !== undefined && state.panelSize !== 'small' && state.panelSize !== 'medium' && state.panelSize !== 'large') throw new Error('Invalid saved panel size')
+  if (state.trackedContractId !== undefined && (typeof state.trackedContractId !== 'string' || !questRegistry.has(state.trackedContractId))) throw new Error('Invalid tracked contract')
   const upgraded = { ...state, skills: { ...state.skills }, activityMastery: { ...state.activityMastery }, equipment: { ...state.equipment },
     lastSeenVersion, fontStyle: state.fontStyle ?? 'circuit',
     colorScheme: state.colorScheme ?? 'neon', textSize: state.textSize ?? 'medium', panelSize: state.panelSize ?? 'medium',
@@ -159,6 +163,10 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
   upgraded.installations = InstallationBays.restore(state.installations, installationRegistry)
   upgraded.commissionedInstallations = InstallationBays.restoreCommissioned(state.commissionedInstallations, upgraded.installations, installationRegistry)
   upgraded.pets = PetCollection.restore(state.pets)
+  upgraded.factionState = FactionNetwork.restore(state.factionState)
+  const factionErrors = new FactionNetwork(upgraded).validate(upgraded.factionState!)
+  if (factionErrors.length) throw new Error(`Invalid faction state: ${factionErrors.join('; ')}`)
+  new FactionNetwork(upgraded).refresh(upgraded.lastUpdatedAt)
   const journal = new QuestJournal(upgraded)
   if (!state.questProgress) journal.seedLegacyHistory()
   journal.restorePetRewards()

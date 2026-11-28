@@ -239,7 +239,40 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
   </>
 }
 
-export function QuestBoard({ state, onNavigate }: { state: PlayerState; onNavigate: (lead: QuestLead) => void }) {
+export function ContractTracker({ state, onClose }: { state: PlayerState; onClose: () => void }) {
+  if (!state.trackedContractId) return null
+  const quest = questRegistry.get(state.trackedContractId)
+  if (!quest) return null
+  const journal = new QuestJournal(state)
+  const status = journal.status(quest)
+  const finished = quest.objectives.filter((objective) =>
+    journal.progress(quest.id, objective.id) >= objective.target).length
+
+  return <aside className="contract-tracker" aria-label={`Tracked contract: ${quest.name}`}>
+    <header>
+      <div><small>TRACKED CONTRACT // {status === 'completed' ? 'PAID & ARCHIVED' : status === 'locked' ? 'QUEUED' : 'OPEN'}</small>
+        <h2>{quest.name}</h2></div>
+      <button type="button" aria-label={`Stop tracking ${quest.name}`} onClick={onClose}>CLOSE</button>
+    </header>
+    <p>{finished}/{quest.objectives.length} milestones</p>
+    <ul>
+      {quest.objectives.map((objective) => {
+        const count = journal.progress(quest.id, objective.id)
+        const done = count >= objective.target
+        return <li key={objective.id} className={done ? 'objective-done' : ''}>
+          <div><strong>{objective.label}</strong><span>{done ? 'CLEAR' : `${count}/${objective.target}`}</span></div>
+          <progress aria-label={`${quest.name}: ${objective.label}`} max={objective.target} value={count} />
+        </li>
+      })}
+    </ul>
+  </aside>
+}
+
+export function QuestBoard({ state, onNavigate, onTrack }: {
+  state: PlayerState
+  onNavigate: (lead: QuestLead) => void
+  onTrack: (contractId: string | null) => void
+}) {
   const [view, setView] = useState(state.tutorial?.replay ? 'all' : 'available')
   const replayQuestId = new TutorialReplay(state).current()?.quest.id
   const journal = new QuestJournal(state)
@@ -265,6 +298,12 @@ export function QuestBoard({ state, onNavigate }: { state: PlayerState; onNaviga
           <summary><div><small>{quest.category.toUpperCase()} // {status === 'completed' ? 'PAID & ARCHIVED' : status === 'locked' ? 'QUEUED' : 'OPEN LEAD'}</small>
             <h2>{quest.name}</h2><span>{finished}/{quest.objectives.length} milestones</span></div></summary>
           <div className="contract-body">
+            <div className="contract-track-action">
+              <button type="button" aria-pressed={state.trackedContractId === quest.id}
+                onClick={() => onTrack(state.trackedContractId === quest.id ? null : quest.id)}>
+                {state.trackedContractId === quest.id ? 'UNTRACK' : 'TRACK'}
+              </button>
+            </div>
             <p>{quest.description}</p>
             {status === 'locked' && <p className="requirement-message">Your fixer wants these closed out first: {quest.prerequisites
               .filter((id) => !state.questProgress?.completedIds.includes(id)).map((id) => questRegistry.get(id)!.name).join(', ')}.</p>}

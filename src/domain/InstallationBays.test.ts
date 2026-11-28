@@ -103,6 +103,22 @@ describe('InstallationBays', () => {
     expect(vat.yieldFor(51)[0].quantity).toBe(Math.floor(vat.outputs[0].quantity * 2))
   })
 
+  it.each(['grow_vat', 'server_rack', 'leach_rig'])('%s pays back within the target window at starter and final tiers', (family) => {
+    for (const tier of [0, 7]) {
+      const installation = installationRegistry.get(`${family}_t${tier}`)!
+      const value = (itemId: string) => itemRegistry.get(itemId)!.baseValue
+      const setupValue = installation.setup.currency +
+        installation.setup.items.reduce((sum, drop) => sum + value(drop.itemId) * drop.quantity, 0)
+      const upkeepValue = installation.upkeep.currency +
+        installation.upkeep.items.reduce((sum, drop) => sum + value(drop.itemId) * drop.quantity, 0)
+      const outputValue = installation.yieldFor(installation.requiredLevel)
+        .reduce((sum, drop) => sum + value(drop.itemId) * drop.quantity, 0)
+      const netValuePerHour = (outputValue - upkeepValue) / (installation.cycleMs / hour)
+      expect(netValuePerHour).toBeGreaterThan(0)
+      expect(setupValue / netValuePerHour).toBeLessThan(15)
+    }
+  })
+
   it('round-trips running bays through a save and rejects corrupt entries', () => {
     const { state, bays } = setup()
     stock(state, vat.setup)

@@ -7,6 +7,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export class PetProgression {
   static readonly maximumLevel = 99
   static readonly activeExperiencePercent = 50
+  static readonly fedExperiencePercent = 10
   static readonly upkeepExperiencePercentPerHour = 10
 
   private readonly state: PlayerState

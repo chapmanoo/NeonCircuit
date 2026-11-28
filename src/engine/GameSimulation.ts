@@ -13,6 +13,7 @@ import type { PetCatalogue } from '../domain/PetCollection'
 import type { RequirementCheck } from '../domain/ActivityRequirements'
 import type { PlayerState, Rng, SimulationSummary } from './types'
 import { boostSpeedMultiplier, boostWindow } from './boost'
+import { FactionNetwork } from '../domain/FactionNetwork'
 
 export class GameSimulation {
   private readonly rng: Rng
@@ -24,6 +25,7 @@ export class GameSimulation {
   }
 
   processElapsed(state: PlayerState, elapsedMs: number, now: number = Date.now()): SimulationSummary {
+    new FactionNetwork(state).refresh(now)
     const journal = new QuestJournal(state)
     const actualElapsed = Math.max(0, elapsedMs)
     const elapsed = Math.min(actualElapsed, 24 * 60 * 60 * 1000)
@@ -192,7 +194,7 @@ export class GameSimulation {
       }
 
       skillProgression.addExperience(activity.skillId, activity.experience)
-      pets.awardPlayerExperience(activity.experience, summary)
+      pets.awardPlayerExperience(activity.experience, summary, clock + needed)
       skill.mastery += activity.masteryExperience
       state.activityMastery ??= {}
       state.activityMastery[activity.id] = (state.activityMastery[activity.id] ?? 0) + activity.masteryExperience

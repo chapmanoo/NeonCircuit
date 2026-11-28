@@ -1,8 +1,14 @@
 # Balancing
 
-Balance data is currently content-defined in `src/content/activities.ts`. Experience thresholds use `20 * level * (1 + level * 0.08)`. Item values are defined in `src/content/items.ts`.
+Balance data is currently content-defined in `src/content/activities.ts`. Experience thresholds use `20 * level * (1 + level * 0.08)`. At the level cap, new XP adds to total skill mastery instead of being banked. Item values are defined in `src/content/items.ts`.
 
 Offline simulation is capped at 24 hours.
+
+## Faction contracts
+
+Each faction offers deliveries across all eight district tiers and production families. Reputation tier 0 unlocks item tiers 0–2, tier 1 unlocks 3–5, and tier 2 unlocks 6–7. Lower-chain contracts request more items; raw-material deliveries are designed for quick completions and reputation, while later-chain contracts pay more PLS and reputation per turn-in and a larger premium over fencing their requested goods. The premium varies by family because ammo and energy are produced in batches and have a low fence value. Batch yields can make an ammo delivery faster than an alloy delivery despite its later position in the chain. Reputation increases by 6 per district tier. For example, at tier 0, 16 ore pays 96 PLS and 54 reputation, while 14 alloy pays 182 PLS and 56 reputation, 10 circuits pay 218 PLS and 60 reputation, and 4 ballistic weapons pay 256 PLS and 75 reputation. A workstation payout accounts for its recipe's PLS cost. This prioritizes reward per limited turn-in, not guaranteed PLS per hour. The six original templates retain their IDs, and existing offer/accepted snapshots retain their original terms.
+
+Each faction accepts eight deliveries per UTC-aligned cycle, independently of other factions. Current cycle lengths are 12, 6 and 3 hours by reputation tier. Unaccepted offers may be mulliganed using shared charges. At Streetwise 1 the player has two charges, recharging one at a time every six hours; at levels 20, 40, 60 and 80 capacity rises by one and new recharge times drop by one hour, to a maximum of six charges and two hours. Already scheduled recharge deadlines do not change on level-up. Cancelling an accepted contract loses half its saved reputation reward, capped at current reputation; half points are retained. Demotion removes higher-tier unaccepted offers, not accepted contracts.
 
 ## Crypto-mining
 
@@ -36,17 +42,17 @@ A starter multitool needs 15 guaranteed scrap if all wire is reclaimed, 5 PLS, a
 
 ## Automation Installations
 
-At tier `t` (value `v = 5 + 5t`), setup costs `setupValue × v` PLS (grow-vat 20, rack 25, leach rig 30) plus tiered materials. Upkeep is `upkeepValue × v` PLS (2/3/3) plus 2 cultures, 2 energy cells or 3 salvage. Cycle length is `baseHours + 0.5t` hours (1/2/3 base). Collect XP is `round(activityXp × cycleMs / activityMs × 0.15)`, and setup XP is `20 × activityXp`, paid only the first time each installation is commissioned (tracked in `commissionedInstallations`), so decommission/rebuild loops earn nothing. Output scales by `1 + 0.02 × (level − required)`, floored. For example, a tier-0 grow-vat pays 10 PLS and 2 cultures every hour and returns 10 cultures plus 2 medkits.
+At tier `t` (value `v = 5 + 5t`), setup costs `setupValue × v` PLS (grow-vat 20, rack 25, leach rig 30) plus tiered materials. Upkeep is `upkeepValue × v` PLS (2/3/3) plus 2 cultures, 2 energy cells or 3 salvage. Cycle length is `baseHours + 0.5t` hours (1/2/3 base). Collect XP is `round(activityXp × cycleMs / activityMs × 0.15)`, and setup XP is `20 × activityXp`, paid only the first time each installation is commissioned (tracked in `commissionedInstallations`), so decommission/rebuild loops earn nothing. Output scales by `1 + 0.02 × (level − required)`, floored. Base yields are 15 cultures and 3 medkits per tier-0 grow-vat cycle, 18 data and 3 software per server-rack cycle, and 21 ore and 4 alloy per leach-rig cycle. A tier-0 grow-vat pays 10 PLS and 2 cultures every hour.
 
 ## Prepared Combat
 
-Enemy tiers use the same eight district levels. At tier index `t`, XP multiplier is `1 + 0.2*t`. Weapon XP is rounded actual damage times multiplier times two, and Vitality damage XP uses half actual damage times multiplier. Overkill is excluded. Defence uses genuinely avoided/mitigated damage; damage taken also gives rounded Vitality XP at one quarter times multiplier.
+Enemy tiers use the same eight district levels. At tier index `t`, XP multiplier is `1 + 0.2*t`. Weapon XP is rounded actual damage times multiplier times 1.5; Vitality gains 75% of that damage basis and half of actual damage taken. Defence gains XP from raw incoming damage plus damage avoided or mitigated, so a hit still trains Defence. Overkill is excluded.
 
 The optional combat BOOST awards each non-maxed Defence and Vitality skill 1% of its current next-level XP requirement, rounded down with a minimum of 1 XP. Each skill scales independently. A claimed or missed prompt schedules the next after 60–90 seconds; rapid clicks cannot add rewards. XP is recorded as combat XP and grants active-pet XP like other combat awards.
 
 From tier 3, enemies gain `12*t*t` additional HP, increased attack damage and 60% same-style resistance. Counter styles face 5% resistance; tiers 4-7 pierce 25% armour. The final-tier enemy has 718 HP and 29-123 raw damage, making healing thresholds and defensive gear meaningful.
 
-Overclock grants `10 + 3*t`% damage and `2 + t` accuracy percentage points; Aegis grants `2 + 2*t` evasion points and `3 + 2*t`% damage reduction. Doses last `120 + 30*t` seconds. Armour adds `4 + 2*t` evasion points and `2 + 2*t` mitigation. Guns/tech weapons have 20-round magazines; energy swords hold 20 charges.
+Overclock grants `20 + 2*t`% damage and `4 + t` accuracy percentage points; Aegis grants `2 + 2*t` evasion points and `3 + 2*t`% damage reduction. Doses last `120 + 30*t` seconds. Armour adds `4 + 2*t` evasion points and `2 + 2*t` mitigation. Guns/tech weapons have 20-round magazines; energy swords hold 20 charges.
 
 Focused seeded encounter tests require a counter-style final-tier setup to achieve at least twice the victories of a resisted setup over two minutes. Offensive pharmaceuticals improve victory count, and defensive pharmaceuticals reduce medical consumption. These comparisons do not promise survival for every random sequence.
 
@@ -61,3 +67,43 @@ Final hit damage is `max(0, floor((rolledPower * powerMultiplier * criticalMulti
 Precision blades use 90% base accuracy and 2.0s cadence; guns use 85% and 2.5s; tech uses 80% and 3.0s with stronger power and 50% armour penetration; heavy swords use 65% and 3.2s with the strongest per-hit power. Local mastery still reduces cadence through the shared modifier resolver.
 
 Acceptance tests compare all four families at every tier's matching skill level: each must lead its preferred target by over 8% expected DPS against every same-tier rival. Seeded ten-minute final-tier bulwark combat additionally requires heavy swords to deliver over 1.5 times the precision blade's actual victories. Cadence, type armour and dose-expiry boundaries must retain exact online/offline parity.
+
+
+## First Balance Pass (0.1.2)
+
+The shared XP threshold curve was left unchanged after an idealized active-training simulation using each unlocked tier's generated activity XP (`15 + 18t + 8t²`) and duration (`6 + 0.4t` seconds), without material stops, modifiers or quests. Estimated time by level band: 1–9, 9.0 min; 10–24, 32.5 min; 25–39, 47.3 min; 40–54, 57.5 min; 55–69, 65.6 min; 70–84, 72.5 min; 85–98, 72.7 min. This baseline does not show later levels accelerating, so the first pass targets combat XP instead of altering the global curve.
+
+Seeded 10-minute encounter simulations use equal player skill levels, tier-matched weapons and armour, selected counter-style targets, and 1,000 medkits and doses. These are deterministic comparison data, not survival guarantees.
+
+| Tier | Weapon XP before → after | Defence XP before → after | Vitality XP before → after | Victories before → after |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 4,428 → 3,325 | 258 → 601 | 1,202 → 1,710 | 123 → 120 |
+| 3 | 23,116 → 17,327 | 4,421 → 10,869 | 6,282 → 9,638 | 41 → 41 |
+| 7 | 18,995 → 14,250 | 14,928 → 42,004 | 7,809 → 13,233 | 5 → 5 |
+
+At tier 0, Overclock's 10%/2-point baseline produced 128 victories; 15%/3 points produced 129, 20%/4 points produced 134, and 25%/5 points produced 146 in the same seeded run. The selected tier formula yields 20%/4 points at tier 0 and grows more slowly at later tiers. Aegis already reduced tier-0 medkit use from 4 to 1 without increasing victories, so its effects were retained.
+
+Five additional seeds confirmed the direction of the stim effects across tiers. Over 10 minutes, no-stim versus Overclock victories ranged from 116–124 versus 133–143 at tier 0, 39–41 versus 51–56 at tier 3, and 4–5 versus 9–10 at tier 7. Aegis reduced medkit use from 3–4 to 1 at tier 0, 19–25 to 14–17 at tier 3, and 32–44 to 20–29 at tier 7.
+
+| Installation | Tier-0 payback before → after | Tier-7 payback before → after |
+| --- | ---: | ---: |
+| Grow-vat | 3.8 h → 2.2 h | 17.1 h → 10.1 h |
+| Server rack | 8.5 h → 4.9 h | 23.5 h → 13.6 h |
+| Leach rig | 10.3 h → 6.3 h | 22.3 h → 13.6 h |
+
+Payback uses base item values, includes one-time setup and per-cycle upkeep, and assumes collection at the minimum required Automation level. It excludes inventory constraints and the real time needed to acquire setup materials.
+
+Contact-contract and drone-business PLS rewards are 1.25× their original tier values, rounded up. With all input materials supplied, one-hour activity simulations yielded contact-contract PLS of 7,018 → 8,886 at tier 0 and 28,998 → 36,500 at tier 7; drone-business PLS of 2,123 → 2,967 at tier 0 and 8,957 → 11,365 at tier 7. Quest rewards are included in these totals.
+
+For a tier-0 scavenging run, an active Green Slime gained 3,208 XP/hour. A fed inactive Green Slime gained 627 XP in the same hour of player training, versus only 9.6 XP from 24 hours of feeding upkeep alone under the prior rule. Fed inactive pets now also earn 10% of each player activity/combat XP award; fractional XP is retained.
+
+## Observations and Feedback
+### V 0.1.1
+- No purpose in exp/hr after level 99 in a skill; feel unrewarding
+- defence and vitality level up MUCH slower than other combat skills, even with the new BOOST function
+- XP curve feels a bit too slow to begin in a skill and far too fast for later levels
+- as player damage increased, it becomes harder to level defence as the player is often beating the opponent long before they have a change to mitigate damage taken themselves
+- active pets level up very quick, passive/fed pets in the menagierie level up much too slowly
+- automation bays resource rewards are far too low for the time and resource investments
+- combat stims feel useless or not impactful enough to seek out using them; especially at lower combat encounters
+- PLS income feels low outside of offloading a large amount of supply of player inventory

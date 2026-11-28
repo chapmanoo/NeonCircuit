@@ -32,12 +32,13 @@ import { PetCollection } from '../domain/PetCollection'
 import { petRegistry } from '../content/pets'
 import { boostDurationMs } from '../engine/boost'
 import { TutorialReplay } from '../domain/TutorialReplay'
+import { FactionNetwork } from '../domain/FactionNetwork'
 
 interface GameStore {
   state: PlayerState
   offlineSummary: SimulationSummary | null
   hydrated: boolean
-  activeTab: 'overview' | 'skills' | 'quests' | 'combat' | 'inventory' | 'equipment' | 'pets' | 'lumen-field-guide' | 'settings'
+  activeTab: 'overview' | 'skills' | 'quests' | 'combat' | 'inventory' | 'equipment' | 'pets' | 'factions' | 'lumen-field-guide' | 'settings'
   notice: CommandResult | null
   dismissNotice: () => void
   dismissPatchNotes: () => void
@@ -74,6 +75,14 @@ interface GameStore {
   setTutorialStage: (stage: number) => void
   startTutorialReplay: () => void
   advanceTutorialReplay: () => void
+  setTrackedContract: (contractId: string | null) => void
+  setTrackedFactionOffer: (offerId: string | null) => void
+  acceptFactionContract: (offerId: string) => void
+  acceptAndCompleteFactionContract: (offerId: string) => void
+  submitFactionContract: (offerId: string) => void
+  mulliganFactionOffer: (offerId: string) => void
+  cancelFactionContract: (offerId: string) => void
+  dismissFactionOnboarding: () => void
 }
 
 const bays = (state: PlayerState) => new InstallationBays(state, installationRegistry, itemRegistry)
@@ -85,6 +94,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   let hydration: Promise<void> | null = null
   const snapshot = (state: PlayerState): PlayerState => {
     new QuestJournal(state).update()
+    new FactionNetwork(state).refresh(Date.now())
     return { ...state }
   }
   const persist = (state: PlayerState) => {
@@ -155,6 +165,34 @@ export const useGameStore = create<GameStore>((set, get) => {
     set({ state })
     persist(state)
   },
+  setTrackedContract: (contractId) => {
+    if (contractId !== null && !questRegistry.has(contractId)) return
+    const state = { ...get().state, trackedContractId: contractId ?? undefined }
+    set({ state })
+    persist(state)
+  },
+  setTrackedFactionOffer: (offerId) => command((state) => new FactionNetwork(state).track(offerId)),
+  acceptFactionContract: (offerId) => {
+    const state = get().state
+    const notice = new FactionNetwork(state).accept(offerId)
+    set({ state: notice.success ? snapshot(state) : { ...state }, notice })
+    if (notice.success) persist(state)
+  },
+  acceptAndCompleteFactionContract: (offerId) => command((state) => new FactionNetwork(state).acceptAndComplete(offerId)),
+  submitFactionContract: (offerId) => {
+    const state = get().state
+    const notice = new FactionNetwork(state).submit(offerId)
+    set({ state: notice.success ? snapshot(state) : { ...state }, notice })
+    if (notice.success) persist(state)
+  },
+  mulliganFactionOffer: (offerId) => command((state) => new FactionNetwork(state).mulligan(offerId)),
+  cancelFactionContract: (offerId) => command((state) => new FactionNetwork(state).cancel(offerId)),
+  dismissFactionOnboarding: () => {
+    const state = { ...get().state }
+    new FactionNetwork(state).dismissOnboarding()
+    set({ state })
+    persist(state)
+  },
 
   hydrate: () => {
     if (hydration) return hydration
@@ -171,6 +209,7 @@ export const useGameStore = create<GameStore>((set, get) => {
             notice: summary.interruptionMessage ? { success: false, message: summary.interruptionMessage } : readyNotice })
           if (!loaded?.questProgress || loaded.tutorial?.stage !== saved.tutorial?.stage ||
             loaded.tutorial?.fieldGuideUnlocked !== saved.tutorial?.fieldGuideUnlocked ||
+            JSON.stringify(loaded.factionState) !== JSON.stringify(saved.factionState) ||
             summary.questsCompleted?.length || summary.petsAcquired?.length ||
             saved.pets!.ownedIds.length > (loaded.pets?.ownedIds.length ?? 0)) persist(saved)
         } else {
@@ -190,6 +229,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     if (!get().hydrated) return null
     const state = get().state
     const now = Date.now()
+    const factionBefore = JSON.stringify(state.factionState)
     const summary = processElapsed(state, elapsedMs, undefined, now)
     if (state.boost && state.boost.activeUntil <= now && state.boost.expiresAt <= now) {
       state.boost = createBoostState(now)
@@ -209,7 +249,8 @@ export const useGameStore = create<GameStore>((set, get) => {
         message: `Contract complete: ${summary.questsCompleted.map((id) => questRegistry.get(id)!.name).join(', ')}. Your fixer wired the PLS and the skill XP is in your head.${petNotice}` } :
       acquiredPets.length || levelledPets.length ? { success: true, message: petNotice.trim() } : null
     set({ state: { ...state }, ...(notice ? { notice } : {}) })
-    if (summary.questsCompleted?.length || summary.petsAcquired?.length) persist(state)
+    if (summary.questsCompleted?.length || summary.petsAcquired?.length ||
+      factionBefore !== JSON.stringify(state.factionState)) persist(state)
     return summary
   },
 

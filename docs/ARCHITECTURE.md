@@ -37,6 +37,19 @@ Crafting recipes are normal `ActivityDefinition` instances with typed `ActivityC
 
 The optional `equipment` save field defaults to an empty loadout on legacy saves; missing production skills default to level 1. Existing inventory, wallet, XP and mastery are preserved. Invalid saved loadouts and unsupported save versions raise a visible loading error instead of resetting the save.
 
+## Factions and Reputation
+
+`FactionDefinition` and `FactionContractDefinition` extend `ContentEntity`; `factionRegistry` and `factionContractRegistry` hold typed faction and contract content. `FactionNetwork` owns unlock discovery, reputation tiers, deterministic timed offers, acceptance, atomic item turn-in and first-unlock onboarding state. UI components consume its read-only state and store commands rather than faction-ID branches.
+
+Optional `factionState` preserves legacy saves. It stores unlocked faction IDs, reputation points, available offer snapshots, accepted contract snapshots, completed offer IDs and first-onboarding state. Reputation tiers are derived from ascending content thresholds. Available offers expire from wall-clock timestamps and accepted contracts have no expiry. `upgradePlayerState` restores and validates faction records, unlocks already-qualified factions and refreshes at the save's real-time clock; `GameSimulation.processElapsed` refreshes the network before work and idle updates.
+
+Offer templates are selected deterministically for each faction network cycle and slot. Offer and contract records snapshot item requirements and PLS/reputation rewards, so active contracts cannot change when content is reloaded or edited. Acceptance removes an available offer and refills the network; submission uses `Inventory.exchange` atomically, grants PLS/reputation once and records the stable completed offer ID.
+Refilled slots prefer unlocked factions with remaining turn-in capacity, balancing offers among those factions. Existing offers remain available for acceptance even if their faction has reached its limit.
+
+Each faction accepts at most eight turn-ins per fixed UTC-aligned cycle. `FactionTier.completionCycleHours` defines its cycle length; promotion immediately uses the shorter tier's current cycle and counts any turn-ins within that cycle. Per-faction turn-in timestamps are saved alongside the payout and retained for the longest tier cycle. Existing saves without timestamps start with an empty quota history. A full quota blocks only that faction's turn-ins, not acceptance or other factions; wall-clock timestamps make reset work after reload and offline time.
+
+Faction navigation and field-guide mechanics stay hidden until at least one registered faction unlocks. The first unlock queues a one-time LUMEN-8 dialog behind existing tutorial/replay guidance. LUMEN-8 directs the player to the real faction navigation button, then explains the reputation board; completing or skipping the guidance persists the existing onboarding flag without accepting a contract.
+
 ## Guided Contracts
 
 `QuestDefinition` extends `ContentEntity` with typed acquisition, activity, equipment, level and composite-preparation objectives, prerequisites, navigation leads and rewards. `questRegistry` defines the tutorial and district ladder. Validation checks references, targets, reward skills and prerequisite cycles.

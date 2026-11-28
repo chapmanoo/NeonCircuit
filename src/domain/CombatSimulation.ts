@@ -99,10 +99,10 @@ export class CombatSimulation {
     combat.events = [...(combat.events ?? []).slice(-5), message]
   }
 
-  private experience(state: PlayerState, summary: SimulationSummary, skillId: string, amount: number): void {
+  private experience(state: PlayerState, summary: SimulationSummary, skillId: string, amount: number, at = state.lastUpdatedAt): void {
     if (amount <= 0) return
     new SkillProgression(state).addExperience(skillId, amount)
-    new PetCollection(state, this.petCatalogue).awardPlayerExperience(amount, summary)
+    new PetCollection(state, this.petCatalogue).awardPlayerExperience(amount, summary, at)
     summary.experienceGained += amount
     summary.skillExperienceGained ??= {}
     summary.skillExperienceGained[skillId] = (summary.skillExperienceGained[skillId] ?? 0) + amount
@@ -122,7 +122,7 @@ export class CombatSimulation {
       const definition = skillRegistry.get(id)
       if (!skill || !definition) throw new Error(`Missing combat skill: ${id}`)
       if (skill.level < definition.maximumLevel) {
-        this.experience(state, summary, id, Math.max(1, Math.floor(SkillProgression.experienceRequired(skill.level) / 100)))
+        this.experience(state, summary, id, Math.max(1, Math.floor(SkillProgression.experienceRequired(skill.level) / 100)), state.lastUpdatedAt)
       }
     }
     return summary
@@ -262,9 +262,9 @@ export class CombatSimulation {
           this.rng() < CombatRules.criticalChance))
         combat.enemyHealth -= damage
         const multiplier = enemy.profile.experienceMultiplier ?? 1
-        const experience = damage > 0 ? Math.max(1, Math.round(damage * multiplier * 2)) : 0
-        this.experience(state, summary, stats.skillId, experience)
-        this.experience(state, summary, 'vitality', damage > 0 ? Math.max(1, Math.round(damage * multiplier / 2)) : 0)
+        const experience = damage > 0 ? Math.max(1, Math.round(damage * multiplier * 1.5)) : 0
+        this.experience(state, summary, stats.skillId, experience, at + step)
+        this.experience(state, summary, 'vitality', damage > 0 ? Math.max(1, Math.round(damage * multiplier * 0.75)) : 0, at + step)
         this.event(state, `${stats.style} strike lands: ${damage} damage, +${experience} ${stats.skillId.replaceAll('_', ' ')} XP.`)
       } else {
         this.event(state, `${stats.style} strike whiffs.`)
@@ -297,9 +297,9 @@ export class CombatSimulation {
       const incoming = hit ? Math.floor(Math.max(0, rawDamage - stats.mitigation) * (1 - stats.damageReduction)) : 0
       const taken = Math.min(combat.health, incoming)
       const avoided = rawDamage - incoming
-      const defenceExperience = Math.round(avoided * (enemy.profile.experienceMultiplier ?? 1))
-      this.experience(state, summary, 'defence', defenceExperience)
-      this.experience(state, summary, 'vitality', Math.round(taken * (enemy.profile.experienceMultiplier ?? 1) / 4))
+      const defenceExperience = Math.round((rawDamage + avoided) * (enemy.profile.experienceMultiplier ?? 1))
+      this.experience(state, summary, 'defence', defenceExperience, at + step)
+      this.experience(state, summary, 'vitality', Math.round(taken * (enemy.profile.experienceMultiplier ?? 1) / 2), at + step)
       combat.health -= taken
       this.event(state, `${hit ? 'You take a hit' : 'You slip the attack'}: ${taken} damage taken, ${avoided} soaked, +${defenceExperience} Defence XP.`)
       if (combat.health <= 0) {

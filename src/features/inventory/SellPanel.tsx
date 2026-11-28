@@ -11,10 +11,11 @@ interface SellPanelProps {
   itemId: string
   onSell: (itemId: string, quantity: number) => void
   onClose: () => void
+  onOpenItem: (itemId: string) => void
 }
 
 /** Sells any amount of the selected item, drawing across all of its stacks. */
-export function SellPanel({ state, itemId, onSell, onClose }: SellPanelProps) {
+export function SellPanel({ state, itemId, onSell, onClose, onOpenItem }: SellPanelProps) {
   const item = items[itemId]
   const sale = new ItemSale(state, item)
   const owned = sale.owned
@@ -35,6 +36,7 @@ export function SellPanel({ state, itemId, onSell, onClose }: SellPanelProps) {
           <small>FENCE OFFER // {item.baseValue.toLocaleString()} {currency.symbol} EACH</small>
           <h2>{item.name}</h2>
           <p>Owned: {owned.toLocaleString()}{stackCount > 1 ? ` across ${stackCount} stacks` : ''}</p>
+          <button className="reference-link" onClick={() => onOpenItem(itemId)}>Sources & uses</button>
         </div>
         <button className="sell-close" aria-label="Close sell panel" onClick={onClose}>×</button>
       </header>

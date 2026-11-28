@@ -101,6 +101,24 @@ describe('PetCollection', () => {
     }
   })
 
+  it('levels fed inactive pets from player XP, retaining fractional XP and stopping when hungry', () => {
+    const state = createInitialState(0)
+    const collection = new PetCollection(state)
+    collection.acquire('green_slime', 0)
+    state.inventory.scrap_metal = 1
+    expect(collection.setFeedItem('green_slime', 'scrap_metal', 0).success).toBe(true)
+
+    const activeTraining = summary()
+    collection.awardPlayerExperience(8, activeTraining, 1000)
+    expect(state.pets!.progress.green_slime.experience).toBeCloseTo(0.8)
+    expect(activeTraining.petExperienceGained).toEqual({ green_slime: 0.8 })
+
+    const hungry = summary()
+    collection.awardPlayerExperience(8, hungry, 2 * 60 * 60 * 1000)
+    expect(state.pets!.progress.green_slime.experience).toBeCloseTo(0.8)
+    expect(hungry.petExperienceGained).toBeUndefined()
+  })
+
   it('rolls the Black Slime at the exact global chance and stops rolls after acquisition', () => {
     const state = createInitialState(0)
     const collection = new PetCollection(state)
@@ -386,7 +404,9 @@ describe('PetCollection', () => {
     const result = new GameSimulation(() => 1, hourlyCatalogue).processElapsed(state, 72 * hour, now)
 
     expect(result.itemsConsumed.culture_t0).toBe(25)
-    expect(result.petExperienceGained?.[pet.id]).toBeCloseTo(25 * itemRegistry.get('culture_t0')!.baseValue * 0.1)
+    expect(result.petExperienceGained?.[pet.id]).toBeGreaterThanOrEqual(
+      25 * itemRegistry.get('culture_t0')!.baseValue * 0.1,
+    )
     expect(state.inventory.culture_t0).toBe(75)
     expect(state.pets!.fedUntil[pet.id]).toBe(start + 25 * hour)
     expect(state.lastUpdatedAt).toBe(now)

@@ -24,6 +24,8 @@ The `main` branch deploys automatically to GitHub Pages after tests pass. In the
 
 For each release, update `currentVersion` and prepend a concise player-facing overview in `src/content/patchNotes.ts`. Summarize features, improvements and fixes; keep exact bonuses, prices, unlock requirements, formulas and artwork implementation details out of release notes. Document gameplay details in LUMEN-8's knowledge index and technical details in the contributor guides. Set the matching npm version with `npm version <version> --no-git-tag-version` so both `package.json` and `package-lock.json` stay in sync. Keep earlier entries for LUMEN-8's patch history. Existing saves without a release version are treated as 0.0.1; the upgrade popup remains pending until dismissed.
 
+Name feature branches exactly after the version being built (for example, `0.1.2`).
+
 ## Playable Content
 
 - All 21 originally proposed skills plus Crypto-mining, with activities through level 99
@@ -55,7 +57,7 @@ For each release, update `currentVersion` and prepend a concise player-facing ov
 
 ## Craft Your First Tool
 
-Open **Quests** for the guided route. Available leads appear first; choose **All contracts** to inspect the full progression ladder. The fixer board tracks gathering, production and equipped gear, recommends combat preparation, and awards modest one-time PLS and related XP. The overview highlights your next contract. Activity leads navigate without changing your running job; press **DEPLOY** yourself when ready.
+Open **Contracts** for the guided route. Available leads appear first; choose **All contracts** to inspect the full progression ladder. The fixer board tracks gathering, production and equipped gear, recommends combat preparation, and awards modest one-time PLS and related XP. The overview highlights your next contract. Activity leads navigate without changing your running job; press **DEPLOY** yourself when ready.
 
 1. Gather at least 15 Scrap Metal through Scavenging.
 2. Select Refining: smelt 3 Alloy Ingots (12 scrap), then reclaim 2 Copper Wire (3 scrap). Stop after the desired number of actions.

@@ -149,7 +149,7 @@ describe('combat', () => {
     const early = processElapsed(state, 2500, () => 0, 2500)
     expect(early.actionsCompleted).toBe(0)
     expect(state.pets!.ownedIds).not.toContain('black_slime')
-    expect(state.skills.close_quarters.experience).toBe(10)
+    expect(state.skills.close_quarters.experience).toBe(8)
     expect(state.activityMastery?.[activity('close_quarters').id]).toBeUndefined()
     expect(state.inventory.scrap_metal).toBeUndefined()
     const later = processElapsed(state, 10000, () => 0, 12500)
@@ -353,12 +353,40 @@ describe('combat', () => {
     expect(finishing.skillExperienceGained!.close_quarters).toBe(2)
   })
 
-  it('does not call damage clipped by low remaining health defensive mitigation', () => {
+  it('awards Defence XP for combat exposure even when the hit is lethal', () => {
     const state = start()
     state.combat!.health = 1
     const result = processElapsed(state, 3000, () => 0.5, 3000)
     expect(result.interruption).toBe('combat-defeat')
-    expect(result.skillExperienceGained?.defence ?? 0).toBe(0)
+    expect(result.skillExperienceGained?.defence).toBeGreaterThan(0)
+  })
+
+  it('makes low-tier Overclock improve victories and Aegis reduce healing demand', () => {
+    const run = (pharmaceutical: 'overclock_t0' | 'aegis_t0' | null) => {
+      const state = createInitialState(0)
+      state.activeActivityId = 'battle_enemy_ballistic_t0'
+      state.equipment = { weapon: 'weapon_melee_t0', body: 'armour_t0', implant: 'implant_t0' }
+      state.inventoryCapacity = 5000
+      state.inventory = {
+        medicine_t0: 1000,
+        overclock_t0: 100,
+        aegis_t0: 100,
+        intel_t0: 1000,
+        scrap_metal: 1000,
+      }
+      state.combat!.health = new CombatSimulation().maximumHealth(state)
+      state.combat!.healingItemId = 'medicine_t0'
+      state.combat!.healingThresholdPercent = 80
+      state.combat!.pharmaceuticalId = pharmaceutical
+      return processElapsed(state, 10 * 60_000, seededRng(), 10 * 60_000)
+    }
+
+    const unboosted = run(null)
+    const overclock = run('overclock_t0')
+    const aegis = run('aegis_t0')
+    expect(overclock.actionsCompleted).toBeGreaterThanOrEqual(unboosted.actionsCompleted * 1.1)
+    expect(aegis.actionsCompleted).toBe(unboosted.actionsCompleted)
+    expect(aegis.itemsConsumed.medicine_t0).toBeLessThan((unboosted.itemsConsumed.medicine_t0 ?? 0) / 2)
   })
 
   it('heals at the configured threshold and recovers only when selected healing is required', () => {

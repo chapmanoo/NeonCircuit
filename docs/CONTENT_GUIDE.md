@@ -86,6 +86,18 @@ For combat, register an `EnemyDefinition` with level, XP multiplier, style resis
 
 Content validation runs when the application store initializes and in automated tests. It checks input/output references, positive quantities, currency costs, attainable level requirements, equipment references and modifier skill references.
 
+## Adding a Faction
+
+Register a `FactionDefinition` in `src/content/factions.ts` with a stable ID, display copy, one or more skill unlock requirements and ascending reputation tiers. Unlock requirements use registered skill IDs and valid 1-99 levels. Tier thresholds are positive and strictly ascending; tier 0 is the reputation floor.
+
+Each tier's `completionCycleHours` sets its faction's fixed UTC-aligned turn-in cycle. Use positive whole hours that do not increase at higher tiers. Each faction accepts up to eight turn-ins in its current cycle; a tier increase immediately changes the cycle and retains turn-ins that fall within it. Current factions use 12, 6 and 3 hours.
+
+Register `FactionContractDefinition` entries for that faction with existing item IDs, positive whole quantities, PLS/reputation rewards and a valid minimum tier index. Keep template IDs stable because accepted contracts snapshot requirements/rewards but retain template lineage for validation and display.
+
+The generated catalog covers every production family at all eight district tiers for both factions. Item tiers 0–2 require reputation tier 0, 3–5 require tier 1, and 6–7 require tier 2. Along production chains, request fewer units of later goods but pay more PLS and reputation per delivery and a larger premium over fencing; account for batch sizes and recipe costs. New definitions must pay more PLS than the fence value of the complete requested bundle; `validateContent` enforces this. Existing offers and accepted contracts keep their saved rewards.
+
+`FactionNetwork` handles unlocking, offer expiry/refill, mulligans, cancellations and atomic submission. It does not select factions or contracts by ID branches. Players with the required goods can accept and complete an offer in one transaction, respecting its faction's turn-in limit. Mulligans replace unaccepted offers; cancelling accepted contracts deducts half the saved reputation reward, stopping at zero. Demotion withdraws unaccepted offers above the new tier, but does not invalidate accepted contracts. Players can track one accepted faction contract independently of the fixer contract tracker; tracking clears when the contract is cancelled or completed. `validateContent` checks faction, skill, tier and item references at startup. Reputation and faction visibility remain hidden until a registered unlock requirement is met. The Faction page, field guide and first-contact LUMEN-8 onboarding read the shared faction state.
+
 ## Adding a Contract
 
 Register a `QuestDefinition` in `src/content/quests.ts`, using stable contract and objective IDs. Provide typed objectives, prerequisite contract IDs, activity/tab leads and a `QuestRewards` value. `acquire` accumulates real item receipts; `activity` counts completed actions from mastery (combat mastery means victories); `equip` checks a reusable slot and optional exact item/minimum equipment level; `level` accepts any listed skill; `ready` checks the shared starter combat-preparation baseline. Targets and rewards are non-negative whole numbers (targets must be positive).
