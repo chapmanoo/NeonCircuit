@@ -7,7 +7,7 @@ import {
   upgradePlayerState,
 } from '../engine/progression'
 import { loadGame, saveGame } from '../engine/persistence'
-import type { FontStyle, PlayerState, SimulationSummary } from '../engine/types'
+import type { ColorScheme, DisplaySize, FontStyle, PlayerState, SimulationSummary } from '../engine/types'
 import type { CommandResult } from '../engine/types'
 import { ActivityRequirements } from '../domain/ActivityRequirements'
 import { Equipment } from '../domain/Equipment'
@@ -25,6 +25,7 @@ import { InstallationBays } from '../domain/InstallationBays'
 import { installationRegistry } from '../content/installations'
 import { itemRegistry } from '../content/items'
 import { GearRental } from '../domain/GearRental'
+import { currentVersion } from '../content/patchNotes'
 
 interface GameStore {
   state: PlayerState
@@ -33,11 +34,15 @@ interface GameStore {
   activeTab: 'overview' | 'skills' | 'quests' | 'combat' | 'inventory' | 'equipment' | 'wiki' | 'settings'
   notice: CommandResult | null
   dismissNotice: () => void
+  dismissPatchNotes: () => void
   equipItem: (itemId: string) => void
   unequipItem: (slot: EquipmentSlot) => void
   rentGear: (itemId: string, hours: number) => void
   setTab: (tab: GameStore['activeTab']) => void
   setFontStyle: (fontStyle: FontStyle) => void
+  setColorScheme: (colorScheme: ColorScheme) => void
+  setTextSize: (textSize: DisplaySize) => void
+  setPanelSize: (panelSize: DisplaySize) => void
   hydrate: () => Promise<void>
   tick: (elapsedMs: number) => SimulationSummary | null
   startActivity: (activityId: string) => void
@@ -84,9 +89,29 @@ export const useGameStore = create<GameStore>((set, get) => {
   activeTab: 'overview',
   notice: null,
   dismissNotice: () => set({ notice: null }),
+  dismissPatchNotes: () => {
+    const state = { ...get().state, lastSeenVersion: currentVersion }
+    set({ state })
+    persist(state)
+  },
   setTab: (activeTab) => set({ activeTab }),
   setFontStyle: (fontStyle) => {
     const state = { ...get().state, fontStyle }
+    set({ state })
+    persist(state)
+  },
+  setColorScheme: (colorScheme) => {
+    const state = { ...get().state, colorScheme }
+    set({ state })
+    persist(state)
+  },
+  setTextSize: (textSize) => {
+    const state = { ...get().state, textSize }
+    set({ state })
+    persist(state)
+  },
+  setPanelSize: (panelSize) => {
+    const state = { ...get().state, panelSize }
     set({ state })
     persist(state)
   },

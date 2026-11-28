@@ -20,6 +20,10 @@ npm run build
 
 The `main` branch deploys automatically to GitHub Pages after tests pass. In the repository's **Settings > Pages**, set the build and deployment source to **GitHub Actions**. The site will be available at <https://chapmanoo.github.io/NeonCircuit/>.
 
+## Release Notes
+
+For each release, update `currentVersion` and prepend its player-facing changes in `src/content/patchNotes.ts`. Keep earlier entries for the Field Guide history. Existing saves without a release version are treated as 0.0.1; the upgrade popup remains pending until dismissed.
+
 ## Playable Content
 
 - All 21 originally proposed skills plus Crypto-mining, with activities through level 99

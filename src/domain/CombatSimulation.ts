@@ -46,6 +46,11 @@ export class CombatSimulation {
       this.equipped(state).reduce((sum, item) => sum + (item.combatStats.maximumHealth ?? 0), 0)
   }
 
+  hasReadiedHealing(state: PlayerState): boolean {
+    const id = state.combat?.healingItemId
+    return Boolean(id && itemRegistry.get(id) instanceof HealingItem && (state.inventory[id] ?? 0) > 0)
+  }
+
   /** Real time before the operator can rest again; medkits are the intended way to recover between fights. */
   static readonly restCooldownMs = 15 * 60 * 1000
 

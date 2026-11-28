@@ -6,7 +6,7 @@ import { useGameStore } from './app/gameStore'
 import { createInitialState } from './engine/progression'
 import { skills } from './content/skills'
 import { items } from './content/items'
-import { saveGame } from './engine/persistence'
+import { loadGame, saveGame } from './engine/persistence'
 import { GearRental } from './domain/GearRental'
 
 vi.mock('./engine/persistence', () => ({
@@ -25,6 +25,56 @@ async function openApp() {
 }
 
 describe('progression interface', () => {
+  it('shows release notes after the offline summary and persists dismissal', async () => {
+    const legacy = createInitialState(Date.now() - 2000)
+    delete legacy.lastSeenVersion
+    vi.mocked(loadGame).mockResolvedValueOnce(legacy)
+    await openApp()
+    expect(screen.getByRole('heading', { name: 'While You Were Offline' })).toBeDefined()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'COPY THAT' }))
+    const dialog = screen.getByRole('dialog', { name: "What's New in 0.0.2" })
+    expect(within(dialog).getByText(/Changes since version 0\.0\.1/)).toBeDefined()
+    expect(within(dialog).getByText(/guidance drone/)).toBeDefined()
+    expect(document.activeElement).toBe(dialog)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'GOT IT' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.0.2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Field Guide' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Patch Notes/ }))
+    expect(within(screen.getByRole('article')).getByText(/guidance drone/)).toBeDefined()
+  })
+
+  it('does not show upgrade notes for a new player', async () => {
+    await openApp()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(useGameStore.getState().state.lastSeenVersion).toBe('0.0.2')
+  })
+
+  it('shows the update after importing a legacy save', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'settings' }))
+    const legacy = createInitialState()
+    delete legacy.lastSeenVersion
+    const backup = new File(['backup'], 'backup.json', { type: 'application/json' })
+    Object.defineProperty(backup, 'text', { value: async () => JSON.stringify(legacy) })
+    fireEvent.change(screen.getByLabelText('Import save'), { target: { files: [backup] } })
+    expect(await screen.findByRole('dialog', { name: "What's New in 0.0.2" })).toBeDefined()
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.0.1' }))
+  })
+
+  it('blocks gameplay when a save belongs to a newer game version', async () => {
+    vi.mocked(loadGame).mockResolvedValueOnce({ ...createInitialState(), lastSeenVersion: '0.0.10' })
+    render(<App />)
+    expect((await screen.findByRole('alert')).textContent).toContain('Unsupported saved game version')
+    expect(screen.queryByRole('navigation')).toBeNull()
+    const backup = new File(['backup'], 'backup.json', { type: 'application/json' })
+    Object.defineProperty(backup, 'text', { value: async () => JSON.stringify(createInitialState()) })
+    fireEvent.change(screen.getByLabelText('Import save'), { target: { files: [backup] } })
+    await waitFor(() => expect(screen.getByRole('navigation')).toBeDefined())
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.0.2' }))
+  })
+
   it('updates the running supply clock as time passes and hides it for resource-free jobs', async () => {
     await openApp()
     expect(screen.queryByText(/SUPPLY CLOCK/)).toBeNull()
@@ -81,6 +131,22 @@ describe('progression interface', () => {
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ fontStyle: 'circuit' }))
   })
 
+  it('applies and persists independent display preferences without changing progress', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'settings' }))
+    const credits = useGameStore.getState().state.credits
+    fireEvent.change(screen.getByRole('combobox', { name: 'Colour scheme' }), { target: { value: 'contrast' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Text size' }), { target: { value: 'large' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Panel size' }), { target: { value: 'small' } })
+    expect(document.querySelector('.app-shell')?.classList.contains('theme-contrast')).toBe(true)
+    expect(document.querySelector('.app-shell')?.classList.contains('text-large')).toBe(true)
+    expect(document.querySelector('.app-shell')?.classList.contains('panels-small')).toBe(true)
+    expect(useGameStore.getState().state.credits).toBe(credits)
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ colorScheme: 'contrast', textSize: 'large', panelSize: 'small' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Colour scheme' }), { target: { value: 'ember' } })
+    expect(document.querySelector('.app-shell')?.classList.contains('theme-ember')).toBe(true)
+  })
+
   it('sells any amount of an item across its stacks from the sell panel', async () => {
     await openApp()
     act(() => {
@@ -132,6 +198,57 @@ describe('progression interface', () => {
     expect(useGameStore.getState().state.activeActivityId).toBe(activeId)
   })
 
+  it('expands grouped, alphabetized skill shortcuts and navigates without replacing the active gig', async () => {
+    await openApp()
+    const navigation = within(screen.getByRole('navigation'))
+    const toggle = navigation.getByRole('button', { name: /^skills$/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('region', { name: 'Skill overview' })).toBeDefined()
+    const shortcuts = within(navigation.getByLabelText('Skill shortcuts'))
+    const categories = ['gathering', 'production', 'utility', 'passive', 'combat']
+    const names: string[] = []
+    for (const category of categories) {
+      const group = within(shortcuts.getByRole('region', { name: `${category} skills` }))
+      const groupNames = group.getAllByRole('button').map((button) => button.textContent ?? '')
+      expect(groupNames).toEqual([...groupNames].sort((a, b) => a.localeCompare(b)))
+      expect(groupNames).toEqual(Object.values(skills).filter((skill) => skill.category === category).map((skill) => skill.name).sort((a, b) => a.localeCompare(b)))
+      names.push(...groupNames)
+    }
+    expect(names).toHaveLength(Object.keys(skills).length)
+    const activeId = useGameStore.getState().state.activeActivityId
+    fireEvent.click(shortcuts.getByRole('button', { name: 'Extraction' }))
+    expect(screen.getByRole('combobox', { name: 'Choose a skill' })).toHaveProperty('value', 'extraction')
+    expect(useGameStore.getState().state.activeActivityId).toBe(activeId)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(shortcuts.getByRole('button', { name: 'Automation' }))
+    expect(screen.getByRole('combobox', { name: 'Choose a skill' })).toHaveProperty('value', 'automation')
+    expect(useGameStore.getState().state.activeActivityId).toBe(activeId)
+    fireEvent.keyDown(shortcuts.getByRole('button', { name: 'Automation' }), { key: 'Escape' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(toggle)
+    fireEvent.click(toggle)
+    fireEvent.click(navigation.getByRole('button', { name: 'inventory' }))
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('closes skill shortcuts after choosing a skill on mobile', async () => {
+    await openApp()
+    const width = Object.getOwnPropertyDescriptor(window, 'innerWidth')
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })
+      const navigation = within(screen.getByRole('navigation'))
+      const toggle = navigation.getByRole('button', { name: /^skills$/ })
+      fireEvent.click(toggle)
+      fireEvent.click(within(navigation.getByLabelText('Skill shortcuts')).getByRole('button', { name: 'Ballistics' }))
+      expect(screen.getByRole('combobox', { name: 'Choose a skill' })).toHaveProperty('value', 'ballistics')
+      expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    } finally {
+      if (width) Object.defineProperty(window, 'innerWidth', width)
+    }
+  })
+
   it.each([
     ['Extract Ore - Undercity', 'Extraction', 'extraction', 'extract_ore_t0', false],
     ['Extract Ore - Citadel', 'Extraction', 'extraction', 'extract_ore_t7', true],
@@ -145,8 +262,8 @@ describe('progression interface', () => {
       })
     }
     const activeId = useGameStore.getState().state.activeActivityId
-    fireEvent.click(screen.getByRole('button', { name: 'wiki' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search wiki' }), { target: { value: name } })
+    fireEvent.click(screen.getByRole('button', { name: 'Field Guide' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search Field Guide' }), { target: { value: name } })
     fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }))
     fireEvent.click(within(screen.getByRole('article')).getByRole('button', { name: `Open in ${destination}` }))
     expect(screen.getByRole('combobox', { name: 'Choose a skill' })).toHaveProperty('value', skillId)
@@ -181,6 +298,206 @@ describe('progression interface', () => {
     expect(screen.getByRole('heading', { name: 'Wire the Bench' })).toBeDefined()
     expect(screen.queryByRole('heading', { name: 'Dead Drop: Salvage Sweep' })).toBeNull()
     expect(useGameStore.getState().state.credits).toBe(55)
+  })
+
+  it('guides a new operator to the first quest and first gig', async () => {
+    await openApp()
+    expect(screen.getByRole('region', { name: 'Tutorial drone' })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'View first quest' }))
+    expect(screen.getByRole('heading', { name: 'Fixer Contracts' })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'overview' }))
+    fireEvent.click(screen.getByRole('button', { name: 'View first gig' }))
+    expect(screen.getByRole('heading', { name: 'Scavenging Activities' })).toBeDefined()
+    expect(screen.getByRole('textbox', { name: 'Search activities' })).toHaveProperty('value', 'Abandoned Alleyways')
+  })
+
+  it('keeps the active gig visible and exposes health while fighting on other pages', async () => {
+    await openApp()
+    expect(screen.getByText('CURRENT GIG')).toBeDefined()
+    expect(within(screen.getByRole('banner')).getByText('Abandoned Alleyways')).toBeDefined()
+    expect(within(screen.getByRole('banner')).getByRole('progressbar', { name: 'Scavenging level progress' })).toBeDefined()
+    act(() => {
+      const state = useGameStore.getState().state
+      useGameStore.setState({ state: { ...state, activeActivityId: 'battle_enemy_tech_t0' } })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'inventory' }))
+    expect(screen.getByText('OPERATOR HEALTH')).toBeDefined()
+    expect(screen.getByText('100/100 HP')).toBeDefined()
+    expect(screen.getByText('Service Drone')).toBeDefined()
+  })
+
+  it('updates both health bars and warns when the readied auto-patch runs out', async () => {
+    await openApp()
+    act(() => {
+      const state = useGameStore.getState().state
+      if (!state.combat) throw new Error('Combat state must be initialized')
+      useGameStore.setState({ state: { ...state, activeActivityId: 'battle_enemy_tech_t0', activityProgressMs: 0,
+        equipment: { weapon: 'weapon_melee_t0' }, inventory: { medicine_t0: 1, medicine_t1: 5 },
+        combat: { ...state.combat, health: 40, healingItemId: 'medicine_t0', healingThresholdPercent: 50 } } })
+    })
+    const header = within(screen.getByRole('banner'))
+    let bar = header.getByRole('progressbar', { name: 'Operator health' })
+    expect(bar.getAttribute('aria-valuenow')).toBe('40')
+    expect(bar.querySelector('.health-fill')?.getAttribute('style')).toContain('width: 40%')
+    const damagedColor = bar.querySelector<HTMLElement>('.health-fill')?.style.backgroundColor
+    expect(damagedColor).toBe('rgb(219, 211, 87)')
+    expect(bar.classList.contains('health-track-warning')).toBe(false)
+
+    act(() => { useGameStore.getState().tick(250) })
+    bar = header.getByRole('progressbar', { name: 'Operator health' })
+    expect(bar.getAttribute('aria-valuenow')).toBe('60')
+    expect(bar.querySelector('.health-fill')?.getAttribute('style')).toContain('width: 60%')
+    expect(bar.querySelector<HTMLElement>('.health-fill')?.style.backgroundColor).toBe('rgb(166, 219, 87)')
+    expect(bar.classList.contains('health-track-warning')).toBe(true)
+    expect(header.getByText('+20').classList.contains('health-gain')).toBe(true)
+    expect(bar.getAttribute('aria-valuetext')).toContain('no healing supplies readied')
+    expect(header.getByText('NO PATCHES READY')).toBeDefined()
+    const sceneBar = document.querySelector('.scene-meter.operator .health-track')
+    expect(sceneBar?.getAttribute('aria-valuenow')).toBe('60')
+    expect(sceneBar?.classList.contains('health-track-warning')).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'inventory' }))
+    expect(header.getByText('NO PATCHES READY')).toBeDefined()
+    act(() => { useGameStore.getState().selectMedicine('medicine_t1') })
+    expect(header.queryByText('NO PATCHES READY')).toBeNull()
+    expect(header.getByRole('progressbar', { name: 'Operator health' }).classList.contains('health-track-warning')).toBe(false)
+    act(() => { useGameStore.getState().selectMedicine(null) })
+    expect(header.getByText('NO PATCHES READY')).toBeDefined()
+    act(() => { useGameStore.getState().stopActivity() })
+    expect(header.queryByRole('progressbar', { name: 'Operator health' })).toBeNull()
+  })
+
+  it('tracks Defence and Vitality levels, progress and recorded combat XP', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'combat' }))
+    const progress = within(screen.getByRole('region', { name: 'Defence and Vitality progress' }))
+    expect(progress.getByText('Defence · Level 1/99')).toBeDefined()
+    expect(progress.getByText('Vitality · Level 1/99')).toBeDefined()
+    act(() => {
+      const state = useGameStore.getState().state
+      if (!state.combat) throw new Error('Combat state must be initialized')
+      useGameStore.setState({ state: { ...state,
+        skills: { ...state.skills, defence: { ...state.skills.defence, level: 2, experience: 10 },
+          vitality: { ...state.skills.vitality, level: 99, experience: 0 } },
+        combat: { ...state.combat, experienceBySkill: { defence: 31, vitality: 120 } } } })
+    })
+    expect(progress.getByText('Defence · Level 2/99')).toBeDefined()
+    expect(progress.getByRole('progressbar', { name: 'Defence level progress' }).getAttribute('aria-valuenow')).toBe('22')
+    expect(progress.getByText('10 / 46 XP · 31 combat XP earned')).toBeDefined()
+    expect(progress.getByRole('progressbar', { name: 'Vitality level progress' }).getAttribute('aria-valuenow')).toBe('100')
+    expect(progress.getByText('MAX LEVEL · 120 combat XP earned')).toBeDefined()
+  })
+
+  it('expands the desktop combat tracker on hover and keyboard focus, and tracks live progress', async () => {
+    await openApp()
+    const header = within(screen.getByRole('banner'))
+    expect(header.queryByRole('button', { name: 'Toggle Defence and Vitality experience' })).toBeNull()
+    act(() => {
+      const state = useGameStore.getState().state
+      useGameStore.setState({ state: { ...state, activeActivityId: 'battle_enemy_tech_t0' } })
+    })
+    const toggle = header.getByRole('button', { name: 'Toggle Defence and Vitality experience' })
+    const tracker = toggle.parentElement
+    if (!tracker) throw new Error('Combat tracker missing')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(header.queryByRole('region', { name: 'Defence and Vitality progress' })).toBeNull()
+    fireEvent.mouseEnter(tracker)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    const progress = within(header.getByRole('region', { name: 'Defence and Vitality progress' }))
+    expect(progress.getByText('Defence · Level 1/99')).toBeDefined()
+    expect(progress.getByText('Vitality · Level 1/99')).toBeDefined()
+    act(() => {
+      const state = useGameStore.getState().state
+      if (!state.combat) throw new Error('Combat state must be initialized')
+      useGameStore.setState({ state: { ...state,
+        skills: { ...state.skills, defence: { ...state.skills.defence, level: 2, experience: 10 },
+          vitality: { ...state.skills.vitality, level: 99, experience: 0 } },
+        combat: { ...state.combat, experienceBySkill: { defence: 31, vitality: 120 } } } })
+    })
+    expect(progress.getByRole('progressbar', { name: 'Defence level progress' }).getAttribute('aria-valuenow')).toBe('22')
+    expect(progress.getByText('10 / 46 XP · 31 combat XP earned')).toBeDefined()
+    expect(progress.getByText('MAX LEVEL · 120 combat XP earned')).toBeDefined()
+    fireEvent.mouseLeave(tracker)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.focus(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.keyDown(toggle, { key: 'Escape' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'inventory' }))
+    expect(header.getByText('Defence · Level 2/99')).toBeDefined()
+    act(() => { useGameStore.getState().stopActivity() })
+    expect(header.queryByRole('button', { name: 'Toggle Defence and Vitality experience' })).toBeNull()
+    expect(header.queryByRole('region', { name: 'Defence and Vitality progress' })).toBeNull()
+  })
+
+  it('shows and renews transient header health changes without carrying them into a new fight', async () => {
+    await openApp()
+    vi.useFakeTimers()
+    try {
+      const setHealth = (health: number) => {
+        const state = useGameStore.getState().state
+        if (!state.combat) throw new Error('Combat state must be initialized')
+        useGameStore.setState({ state: { ...state, combat: { ...state.combat, health } } })
+      }
+      act(() => {
+        const state = useGameStore.getState().state
+        useGameStore.setState({ state: { ...state, activeActivityId: 'battle_enemy_tech_t0' } })
+      })
+      const header = within(screen.getByRole('banner'))
+      expect(document.querySelector('.header-health-change')).toBeNull()
+      act(() => { setHealth(95) })
+      const firstLoss = header.getByText('-5')
+      expect(firstLoss.classList.contains('health-loss')).toBe(true)
+      expect(firstLoss.getAttribute('aria-hidden')).toBe('true')
+
+      act(() => { vi.advanceTimersByTime(1200) })
+      act(() => { setHealth(90) })
+      expect(header.getByText('-5')).not.toBe(firstLoss)
+      act(() => { vi.advanceTimersByTime(2399) })
+      expect(header.getByText('-5')).toBeDefined()
+      act(() => { vi.advanceTimersByTime(1) })
+      expect(document.querySelector('.header-health-change')).toBeNull()
+
+      act(() => { setHealth(97) })
+      expect(header.getByText('+7').classList.contains('health-gain')).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'inventory' }))
+      expect(header.getByText('+7')).toBeDefined()
+      act(() => { useGameStore.getState().stopActivity() })
+      expect(document.querySelector('.header-health-change')).toBeNull()
+      act(() => {
+        const state = useGameStore.getState().state
+        useGameStore.setState({ state: { ...state, activeActivityId: 'battle_enemy_tech_t0' } })
+      })
+      expect(document.querySelector('.header-health-change')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the header tracker synchronized with the active skill across pages, level changes and idle', async () => {
+    await openApp()
+    const header = within(screen.getByRole('banner'))
+    let tracker = header.getByRole('progressbar', { name: 'Scavenging level progress' })
+    expect(tracker.getAttribute('aria-valuenow')).toBe('0')
+    act(() => { useGameStore.getState().tick(5000) })
+    expect(tracker.getAttribute('aria-valuenow')).toBe('38')
+    fireEvent.click(screen.getByRole('button', { name: 'inventory' }))
+    expect(header.getByText('8 / 21 XP')).toBeDefined()
+
+    act(() => {
+      const state = useGameStore.getState().state
+      useGameStore.setState({ state: { ...state, activeActivityId: 'battle_enemy_tech_t0', equipment: { weapon: 'weapon_ballistic_t0' },
+        skills: { ...state.skills, ballistics: { ...state.skills.ballistics, level: 99, experience: 0 } } } })
+    })
+    tracker = header.getByRole('progressbar', { name: 'Ballistics level progress' })
+    expect(tracker.getAttribute('aria-valuenow')).toBe('100')
+    expect(header.getByText('MAX LEVEL')).toBeDefined()
+    expect(header.getByText('Peak calibration reached.')).toBeDefined()
+    act(() => { useGameStore.getState().stopActivity() })
+    expect(header.getByText('NO ACTIVE SKILL')).toBeDefined()
+    expect(header.queryByRole('progressbar')).toBeNull()
   })
   it('offers every skill and guides missing combat inputs back to their production activity', async () => {
     await openApp()

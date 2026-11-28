@@ -24,6 +24,28 @@ export function NextContract({ state, onOpen }: { state: PlayerState; onOpen: ()
   </section>
 }
 
+export function TutorialDrone({ state, onOpenContracts, onNavigate }: {
+  state: PlayerState
+  onOpenContracts: () => void
+  onNavigate: (lead: QuestLead) => void
+}) {
+  const journal = new QuestJournal(state)
+  const firstQuest = questRegistry.get('salvage_sweep')!
+  if (journal.status(firstQuest) !== 'available') return null
+
+  return <section className="tutorial-drone" aria-label="Tutorial drone">
+    <div>
+      <small>GUIDANCE DRONE // ONBOARDING</small>
+      <h2>First shift, operator?</h2>
+      <p>Your fixer left a starter contract. Sweep the alleyways for Scrap Metal, then check in for the next lead.</p>
+    </div>
+    <div className="tutorial-drone-actions">
+      <button className="train-button" onClick={onOpenContracts}>View first quest</button>
+      <button className="train-button" onClick={() => onNavigate({ type: 'activity', id: 'abandoned_alleyways' })}>View first gig</button>
+    </div>
+  </section>
+}
+
 export function QuestBoard({ state, onNavigate }: { state: PlayerState; onNavigate: (lead: QuestLead) => void }) {
   const [view, setView] = useState('available')
   const journal = new QuestJournal(state)

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import './App.css'
 import './effects.css'
 import brandMark from './assets/neon-circuit.svg'
@@ -6,6 +6,7 @@ import { activities } from './content/activities'
 import { items } from './content/items'
 import { skills } from './content/skills'
 import { currency } from './content/currency'
+import { currentVersion, legacyVersion, notesSince } from './content/patchNotes'
 import { useGameStore } from './app/gameStore'
 import { experienceRequired, inventorySlotsUsed, upgradePlayerState } from './engine/progression'
 import { saveGame } from './engine/persistence'
@@ -19,29 +20,104 @@ import { EquipmentItem } from './domain/EquipmentItem'
 import { InventoryExpansion } from './domain/InventoryExpansion'
 import { Inventory } from './domain/Inventory'
 import { SkillProgressionPanel } from './features/skills/SkillProgressionPanel'
-import { CombatPanel } from './features/skills/CombatPanel'
+import { CombatPanel, CombatSkillProgress } from './features/skills/CombatPanel'
 import { CombatActivityDefinition } from './domain/CombatActivity'
 import { CombatSimulation } from './domain/CombatSimulation'
 import { EncounterList } from './features/skills/EncounterList'
-import { NextContract, QuestBoard } from './features/quests/QuestBoard'
+import { NextContract, QuestBoard, TutorialDrone } from './features/quests/QuestBoard'
 import type { QuestLead } from './domain/QuestDefinition'
 import { questRegistry } from './content/quests'
 import { PixelIcon } from './features/shared/PixelIcon'
 import { ActivityScene } from './features/shared/ActivityScene'
 import { CityBackdrop } from './features/shared/CityBackdrop'
+import { HealthBar } from './features/shared/HealthBar'
 import { SellPanel } from './features/inventory/SellPanel'
 import { AutomationPanel } from './features/automation/AutomationPanel'
 import { AutomationSummary } from './features/automation/AutomationSummary'
+import { PatchNotes } from './features/shared/PatchNotes'
 import { InstallationBays } from './domain/InstallationBays'
+import type { SkillDefinition } from './domain/Skill'
+import type { PlayerState, SkillState } from './engine/types'
 
 const activityModifiers = new ActivityModifiers()
 const activityRequirements = new ActivityRequirements()
 const activitySupplyEstimate = new ActivitySupplyEstimate()
 const combatSimulation = new CombatSimulation()
+const skillCategories = ['gathering', 'production', 'utility', 'passive', 'combat'] as const
+
+function RunningSkillProgress({ definition, skill }: { definition: SkillDefinition; skill: SkillState }) {
+  const atMaximum = skill.level >= definition.maximumLevel
+  const required = experienceRequired(skill.level)
+  const percent = atMaximum ? 100 : Math.min(100, skill.experience / required * 100)
+  return <div className="running-skill-progress" aria-label="Running gig skill progress">
+    <div className="section-heading">
+      <strong>{definition.name} · Level {skill.level}/{definition.maximumLevel}</strong>
+      <span>{atMaximum ? 'MAX LEVEL' : `LEVEL ${skill.level + 1} NEXT`}</span>
+    </div>
+    <div className="progress-track" role="progressbar" aria-label={`${definition.name} level progress`}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}>
+      <div style={{ width: `${percent}%` }} />
+    </div>
+    <p>{atMaximum ? 'Peak calibration reached.' : `${skill.experience.toLocaleString()} / ${required.toLocaleString()} XP`}</p>
+  </div>
+}
+
+function CombatHeaderSkill({ definition, skill, state }: { definition: SkillDefinition; skill: SkillState; state: PlayerState }) {
+  const [expanded, setExpanded] = useState(false)
+  return <div className="header-skill-combat"
+    onMouseEnter={() => setExpanded(true)}
+    onMouseLeave={(event) => {
+      if (!event.currentTarget.contains(event.currentTarget.ownerDocument.activeElement)) setExpanded(false)
+    }}
+    onFocus={() => setExpanded(true)}
+    onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) setExpanded(false)
+    }}
+    onKeyDown={(event) => {
+      if (event.key === 'Escape') setExpanded(false)
+    }}>
+    <RunningSkillProgress definition={definition} skill={skill} />
+    <button className="header-skill-toggle" type="button" aria-label="Toggle Defence and Vitality experience"
+      aria-controls="header-combat-progress" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
+      {expanded ? '−' : '+'}
+    </button>
+    <CombatSkillProgress state={state} id="header-combat-progress" hidden={!expanded} />
+  </div>
+}
+
+function HeaderHealth({ state }: { state: PlayerState }) {
+  const maximum = combatSimulation.maximumHealth(state)
+  const health = Math.max(0, Math.min(state.combat?.health ?? 100, maximum))
+  const [change, setChange] = useState({ health, delta: 0, version: 0 })
+  if (change.health !== health) {
+    setChange({ health, delta: health - change.health, version: change.version + 1 })
+  }
+
+  useEffect(() => {
+    if (!change.version) return
+    const timer = window.setTimeout(() => setChange((current) => ({ ...current, delta: 0 })), 2400)
+    return () => window.clearTimeout(timer)
+  }, [change.version])
+
+  const noHealing = !combatSimulation.hasReadiedHealing(state)
+  return <div className="header-health">
+    <small>OPERATOR HEALTH</small>
+    <strong className="header-health-value">
+      {change.delta !== 0 && <span key={change.version} aria-hidden="true"
+        className={`header-health-change ${change.delta > 0 ? 'health-gain' : 'health-loss'}`}>
+        {change.delta > 0 ? '+' : ''}{change.delta}
+      </span>}
+      {health}/{maximum} HP
+    </strong>
+    <HealthBar state={state} warn={noHealing} />
+    {noHealing && <small className="header-health-warning">NO PATCHES READY</small>}
+  </div>
+}
 
 function App() {
   const store = useGameStore()
   const state = store.state
+  const lastSeenVersion = state.lastSeenVersion ?? legacyVersion
   const [saleItemId, setSaleItemId] = useState<string | null>(null)
   const [selectedSkillId, setSelectedSkillId] = useState('scavenging')
   const [activitySearch, setActivitySearch] = useState('')
@@ -49,8 +125,16 @@ function App() {
   const [inventorySearch, setInventorySearch] = useState('')
   const [inventoryFilter, setInventoryFilter] = useState('all')
   const [wikiItemId, setWikiItemId] = useState<string | null>(null)
+  const [skillsMenuOpen, setSkillsMenuOpen] = useState(false)
+  const skillsButton = useRef<HTMLButtonElement>(null)
+  const patchDialog = useRef<HTMLElement>(null)
+  const showPatchNotes = store.hydrated && !store.offlineSummary && lastSeenVersion !== currentVersion
   const lastTick = useRef(Date.now())
   const [clock, setClock] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (showPatchNotes) patchDialog.current?.focus({ preventScroll: true })
+  }, [showPatchNotes])
 
   useEffect(() => {
     void store.hydrate()
@@ -81,6 +165,9 @@ function App() {
   const skill = state.skills[selectedSkillId]
   const active = state.activeActivityId ? activities[state.activeActivityId] : null
   const activeDuration = active ? activityModifiers.resolveDuration(active, state) : null
+  const runningSkillId = active ? active instanceof CombatActivityDefinition ? combatSimulation.skillId(state) : active.skillId : null
+  const runningSkill = runningSkillId ? state.skills[runningSkillId] : null
+  const runningSkillDefinition = runningSkillId ? skills[runningSkillId] : null
   const supplyEstimate = active ? activitySupplyEstimate.estimate(active, state) : null
   const progress = activeDuration ? Math.min(100, (state.activityProgressMs / activeDuration.durationMs) * 100) : 0
   const inventoryUsed = inventorySlotsUsed(state)
@@ -136,22 +223,60 @@ function App() {
       if (imported.schemaVersion !== 1 || !imported.skills?.scavenging) throw new Error('Unsupported save')
       const upgraded = upgradePlayerState(imported)
       await saveGame(upgraded)
-      useGameStore.setState({ state: upgraded, notice: null })
+      useGameStore.setState({ state: upgraded, hydrated: true, offlineSummary: null, notice: null })
     } catch {
       window.alert('Memory shard corrupted: this save could not be decoded.')
     }
   }
 
+  if (!store.hydrated) {
+    return <main className="content">
+      <p role={store.notice ? 'alert' : 'status'}>{store.notice?.message ?? 'Connecting to your operator...'}</p>
+      {store.notice && <label>Import a compatible save <input aria-label="Import save" type="file" accept="application/json"
+        onChange={(event) => event.target.files?.[0] && void importSave(event.target.files[0])} /></label>}
+    </main>
+  }
+
   return (
-    <div className={`app-shell font-${state.fontStyle ?? 'circuit'}`}>
+    <div className={`app-shell font-${state.fontStyle ?? 'circuit'} theme-${state.colorScheme ?? 'neon'} text-${state.textSize ?? 'medium'} panels-${state.panelSize ?? 'medium'}`}>
       <CityBackdrop />
       <aside className="sidebar">
         <div className="brand"><img src={brandMark} alt="" width="38" height="38" /><strong>NEON//CIRCUIT</strong></div>
-        <nav>
+        <nav onKeyDown={(event) => {
+          if (event.key === 'Escape' && skillsMenuOpen) {
+            setSkillsMenuOpen(false)
+            skillsButton.current?.focus()
+          }
+        }}>
           {(['overview', 'skills', 'quests', 'combat', 'inventory', 'equipment', 'wiki', 'settings'] as const).map((tab) => (
-            <button className={store.activeTab === tab ? 'nav-item active' : 'nav-item'} key={tab} onClick={() => { if (tab === 'combat') selectSkill('close_quarters'); store.setTab(tab) }}>
-              {tab}
-            </button>
+            <Fragment key={tab}>
+              <button className={store.activeTab === tab ? 'nav-item active' : 'nav-item'} ref={tab === 'skills' ? skillsButton : undefined}
+                aria-expanded={tab === 'skills' ? skillsMenuOpen : undefined} aria-controls={tab === 'skills' ? 'sidebar-skill-shortcuts' : undefined}
+                onClick={() => {
+                  if (tab === 'skills') setSkillsMenuOpen((open) => !open)
+                  else setSkillsMenuOpen(false)
+                  if (tab === 'combat') selectSkill('close_quarters')
+                  store.setTab(tab)
+                }}>
+                {tab === 'wiki' ? 'Field Guide' : tab}
+              </button>
+              {tab === 'skills' && <div id="sidebar-skill-shortcuts" className="skill-shortcuts" aria-label="Skill shortcuts" hidden={!skillsMenuOpen}>
+                {skillCategories.map((category) => <section key={category} aria-label={`${category} skills`}>
+                  <h3>{category}</h3>
+                  {Object.values(skills).filter((definition) => definition.category === category)
+                    .sort((left, right) => left.name.localeCompare(right.name)).map((definition) =>
+                      <button key={definition.id} className="skill-shortcut" aria-current={store.activeTab === 'overview' && selectedSkillId === definition.id ? 'page' : undefined}
+                        onClick={() => {
+                          selectSkill(definition.id)
+                          store.setTab('overview')
+                          if (window.innerWidth <= 620) {
+                            setSkillsMenuOpen(false)
+                            skillsButton.current?.focus()
+                          }
+                        }}>{definition.name}</button>)}
+                </section>)}
+              </div>}
+            </Fragment>
           ))}
         </nav>
         <div className="system-status"><span className="status-dot" /> UPLINK STABLE</div>
@@ -159,9 +284,21 @@ function App() {
 
       <main>
         <header className="topbar">
-          <div><small>OPERATOR 01</small><strong>STREET-LEVEL CLEARANCE</strong></div>
-          <div className="credits"><small>{currency.name.toUpperCase()}</small><strong>{state.credits.toLocaleString()} {currency.symbol}</strong></div>
-          <div className="active-header"><small>CURRENT GIG</small><strong>{active?.name ?? 'OFF THE CLOCK'}</strong></div>
+          <div className="header-identity">
+            <div><small>OPERATOR 01</small><strong>STREET-LEVEL CLEARANCE</strong></div>
+            <div className="credits"><small>{currency.name.toUpperCase()}</small><strong>{state.credits.toLocaleString()} {currency.symbol}</strong></div>
+          </div>
+          <div className="header-skill">
+            {runningSkill && runningSkillDefinition
+              ? active instanceof CombatActivityDefinition
+                ? <CombatHeaderSkill state={state} definition={runningSkillDefinition} skill={runningSkill} />
+                : <RunningSkillProgress definition={runningSkillDefinition} skill={runningSkill} />
+              : <small>NO ACTIVE SKILL</small>}
+          </div>
+          <div className="active-header">
+            <div><small>CURRENT GIG</small><strong>{active?.name ?? 'OFF THE CLOCK'}</strong></div>
+            {active instanceof CombatActivityDefinition && <HeaderHealth state={state} />}
+          </div>
         </header>
 
         <div className="content">
@@ -181,6 +318,7 @@ function App() {
               <div className="play-layout">
               <aside className="play-rail" aria-label="Operator status">
               {store.activeTab === 'overview' && <NextContract state={state} onOpen={() => store.setTab('quests')} />}
+              {store.activeTab === 'overview' && <TutorialDrone state={state} onOpenContracts={() => store.setTab('quests')} onNavigate={followContractLead} />}
               {store.activeTab === 'overview' && <AutomationSummary state={state} now={clock} onOpen={() => selectSkill(InstallationBays.skillId)} />}
 
               {active ? (
@@ -194,12 +332,13 @@ function App() {
                   <p className="reward-line">{active instanceof CombatActivityDefinition ? 'Every landed hit and every blow you shrug off feeds your combat skills.' : `+${active.experience} ${skills[active.skillId].name} XP`}
                     {active.currencyReward > 0 && ` / +${active.currencyReward} ${currency.symbol}`}
                   </p>
+                  {runningSkill && runningSkillDefinition && <RunningSkillProgress definition={runningSkillDefinition} skill={runningSkill} />}
                   {!(active instanceof CombatActivityDefinition) && <ActivityResources activity={active} inventory={state.inventory} balance={state.credits} onItemClick={openItem} />}
                   {supplyEstimate && <p className="supply-estimate">
                     {Number.isFinite(supplyEstimate.remainingMs)
                       ? `SUPPLY CLOCK // ~${ActivitySupplyEstimate.formatTime(supplyEstimate.remainingMs)} until inputs run short (${supplyEstimate.actions.toLocaleString()} actions)`
                       : 'SUPPLY CLOCK // No net input drain at current rates'}
-                    <br /><small>Estimate at current speed and stock. Mastery, drops, rewards, full storage or expiring gear can change it or stop the gig sooner.</small>
+                    <br /><small>Estimate at current speed and stock. Muscle memory, drops, rewards, full storage or expiring gear can change it or stop the gig sooner.</small>
                   </p>}
                   {active instanceof CombatActivityDefinition && <p className="supply-estimate">
                     SUPPLY CLOCK // Combat use varies with the fight; ammo, patches and stims have no reliable countdown.
@@ -227,7 +366,7 @@ function App() {
                 <div className="progression-controls">
                   <label>Discipline
                     <select aria-label="Choose a skill" value={selectedSkillId} onChange={(event) => selectSkill(event.target.value)}>
-                      {(['gathering', 'production', 'utility', 'passive', 'combat'] as const).map((category) => (
+                      {skillCategories.map((category) => (
                         <optgroup label={category.toUpperCase()} key={category}>
                           {Object.values(skills).filter((definition) => definition.category === category).map((definition) =>
                             <option key={definition.id} value={definition.id}>{definition.name} · {state.skills[definition.id].level}/{definition.maximumLevel}</option>)}
@@ -284,7 +423,7 @@ function App() {
                                 return <li key={input.itemId}>{items[input.itemId].name}: {source ?
                                   <button className="wiki-link" onClick={() => { selectSkill(source.skillId); setShowLocked(true); setActivitySearch(source.name) }}>
                                     {source.name} ({skills[source.skillId].name} {source.requiredLevel})
-                                  </button> : <button className="wiki-link" onClick={() => openItem(input.itemId)}>Look it up in the Wiki</button>}</li>
+                                  </button> : <button className="wiki-link" onClick={() => openItem(input.itemId)}>Look it up in the Field Guide</button>}</li>
                               })}
                             </ul></details>
                           )}
@@ -344,7 +483,7 @@ function App() {
                   {Object.values(activities).filter((activity) => activity.skillId === definition.id)
                     .sort((left, right) => left.requiredLevel - right.requiredLevel).map((activity) => (
                     <div className="mastery-row" key={activity.id}>
-                      <span>Level {activity.requiredLevel} · {activity.name}: {state.activityMastery?.[activity.id] ?? 0} mastery XP</span>
+                      <span>Level {activity.requiredLevel} · {activity.name}: {state.activityMastery?.[activity.id] ?? 0} muscle memory XP</span>
                       <strong>{activity.masteryBonuses.map((bonus) =>
                         `${(state.activityMastery?.[activity.id] ?? 0) >= bonus.requiredExperience ? 'ONLINE' : `AT ${bonus.requiredExperience} XP`}: ${bonus.durationReductionPercent}% shorter actions`,
                       ).join(' / ')}</strong>
@@ -418,6 +557,30 @@ function App() {
               <div className="page-heading"><div><small>OPERATOR CONFIG // BIOS</small><h1>System</h1></div></div>
               <div className="settings-grid">
                 <article>
+                  <h3>Display Accessibility</h3>
+                  <p>Adjust the interface palette, lettering and panel spacing independently. Medium matches the original sizes.</p>
+                  <label htmlFor="color-scheme">Colour scheme</label>
+                  <select id="color-scheme" value={state.colorScheme ?? 'neon'} onChange={(event) => {
+                    if (event.target.value === 'neon' || event.target.value === 'contrast' || event.target.value === 'ember') store.setColorScheme(event.target.value)
+                  }}>
+                    <option value="neon">Neon - original</option>
+                    <option value="contrast">High contrast dark</option>
+                    <option value="ember">Ember - warm dark</option>
+                  </select>
+                  <label htmlFor="text-size">Text size</label>
+                  <select id="text-size" value={state.textSize ?? 'medium'} onChange={(event) => {
+                    if (event.target.value === 'small' || event.target.value === 'medium' || event.target.value === 'large') store.setTextSize(event.target.value)
+                  }}>
+                    <option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option>
+                  </select>
+                  <label htmlFor="panel-size">Panel size</label>
+                  <select id="panel-size" value={state.panelSize ?? 'medium'} onChange={(event) => {
+                    if (event.target.value === 'small' || event.target.value === 'medium' || event.target.value === 'large') store.setPanelSize(event.target.value)
+                  }}>
+                    <option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option>
+                  </select>
+                </article>
+                <article>
                   <h3>Display Typeface</h3>
                   <p>Choose your deck's lettering. Circuit uses pixel-built headings; Classic restores the original interface type.</p>
                   <label htmlFor="font-style">Typeface</label>
@@ -457,6 +620,23 @@ function App() {
             )}
             {store.offlineSummary.interruptionMessage && <p>{store.offlineSummary.interruptionMessage}</p>}
             <button onClick={() => useGameStore.setState({ offlineSummary: null })}>COPY THAT</button>
+          </article>
+        </div>
+      )}
+      {showPatchNotes && (
+        <div className="offline-modal patch-modal">
+          <article ref={patchDialog} role="dialog" aria-modal="true" aria-labelledby="patch-notes-title" tabIndex={-1} onKeyDown={(event) => {
+            if (event.key === 'Escape') store.dismissPatchNotes()
+            if (event.key === 'Tab') {
+              event.preventDefault()
+              event.currentTarget.querySelector<HTMLButtonElement>('button')?.focus()
+            }
+          }}>
+            <small>UPLINK UPDATE</small>
+            <h2 id="patch-notes-title">What's New in {currentVersion}</h2>
+            <p>Changes since version {lastSeenVersion}. Find these notes again in the Field Guide.</p>
+            {notesSince(lastSeenVersion).length > 0 ? <PatchNotes notes={notesSince(lastSeenVersion)} /> : <p>No release notes are available for this update.</p>}
+            <button onClick={store.dismissPatchNotes}>GOT IT</button>
           </article>
         </div>
       )}

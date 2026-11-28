@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGameStore } from './gameStore'
 import { createInitialState } from '../engine/progression'
-import { saveGame } from '../engine/persistence'
+import { loadGame, saveGame } from '../engine/persistence'
+import { currentVersion } from '../content/patchNotes'
 
 vi.mock('../engine/persistence', () => ({
   saveGame: vi.fn(async () => {}),
@@ -14,6 +15,30 @@ beforeEach(() => {
 })
 
 describe('production commands', () => {
+  it('keeps new notes pending across saves until the player acknowledges them', async () => {
+    const legacy = createInitialState(Date.now())
+    delete legacy.lastSeenVersion
+    vi.mocked(loadGame).mockResolvedValueOnce(legacy)
+    await useGameStore.getState().hydrate()
+    expect(useGameStore.getState().state.lastSeenVersion).toBe('0.0.1')
+    useGameStore.getState().setTextSize('large')
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.0.1' }))
+    useGameStore.getState().dismissPatchNotes()
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: currentVersion, textSize: 'large' }))
+    vi.mocked(loadGame).mockResolvedValueOnce(structuredClone(useGameStore.getState().state))
+    await useGameStore.getState().hydrate()
+    expect(useGameStore.getState().state.lastSeenVersion).toBe(currentVersion)
+  })
+
+  it('reports a newer-version save without overwriting it', async () => {
+    vi.mocked(loadGame).mockResolvedValueOnce({ ...createInitialState(), lastSeenVersion: '0.0.10' })
+    useGameStore.setState({ hydrated: false })
+    await useGameStore.getState().hydrate()
+    expect(useGameStore.getState().hydrated).toBe(false)
+    expect(useGameStore.getState().notice?.message).toContain('Unsupported saved game version')
+    expect(saveGame).not.toHaveBeenCalled()
+  })
+
   it('persists a completed contract and its payout together without paying it again', () => {
     const state = useGameStore.getState().state
     useGameStore.getState().tick(60000)

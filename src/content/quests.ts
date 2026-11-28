@@ -58,6 +58,18 @@ export const questRegistry = new ContentRegistry<QuestDefinition>([
       equipped('weapon', 'Equip a combat weapon', 'weapon', 'fabricate_melee_t0'),
       equipped('body', 'Equip body armour', 'body', 'fabricate_armour_t0'),
     ], { currency: 10, experience: { fabrication: 20, defence: 10 } }),
+  new QuestDefinition('ballistic_blueprint', 'Street-Level Firepower',
+    'Try the ballistic route: build an Undercity firearm at the Fabrication bench. It hits hard from range, but needs ammunition.',
+    'side', ['armour_up'], [
+      { id: 'weapon', label: 'Fabricate a Ballistic Weapon', target: 1, kind: 'activity',
+        activityIds: ['fabricate_ballistic_t0'], leads: [action('fabricate_ballistic_t0')] },
+    ], { currency: 5, experience: { fabrication: 10 } }),
+  new QuestDefinition('tech_blueprint', 'Hot-Wired Hardware',
+    'Try the tech route: build an Undercity energy weapon at the Fabrication bench. It punches through armour, but needs charged cells.',
+    'side', ['armour_up'], [
+      { id: 'weapon', label: 'Fabricate a Tech Weapon', target: 1, kind: 'activity',
+        activityIds: ['fabricate_tech_t0'], leads: [action('fabricate_tech_t0')] },
+    ], { currency: 5, experience: { fabrication: 10 } }),
   new QuestDefinition('trauma_insurance', 'Trauma Insurance',
     'Prepare six medkits (three actions) and two Overclock doses (one action). Aegis is an alternative defensive boost; it needs one extra culture, so grow more if needed. Do not enter combat with an empty medical reserve.',
     'tutorial', ['armour_up'], [
