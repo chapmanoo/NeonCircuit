@@ -134,7 +134,7 @@ export class PetCollection {
       }
       let dueAt = fedUntil ?? now
       while (dueAt <= now) {
-        if (!new Inventory(this.state).remove(feedItemId, pet.feedQuantity)) {
+        if (!new Inventory(this.state).exchange([{ itemId: feedItemId, quantity: pet.feedQuantity }], [])) {
           delete this.state.pets!.fedUntil[id]
           break
         }
