@@ -2,6 +2,7 @@ import type { PlayerState } from '../engine/types'
 import type { ActivityDefinition } from './Activity'
 import { ActivityModifiers } from './ActivityModifiers'
 import { CombatActivityDefinition } from './CombatActivity'
+import { boostSpeedMultiplier, boostWindow } from '../engine/boost'
 
 export interface SupplyEstimate {
   actions: number
@@ -9,7 +10,7 @@ export interface SupplyEstimate {
 }
 
 export class ActivitySupplyEstimate {
-  estimate(activity: ActivityDefinition, state: PlayerState): SupplyEstimate | null {
+  estimate(activity: ActivityDefinition, state: PlayerState, now = Date.now()): SupplyEstimate | null {
     if (activity instanceof CombatActivityDefinition || (!activity.inputs.length && !activity.currencyCost)) return null
 
     const required = new Map<string, number>()
@@ -30,10 +31,15 @@ export class ActivitySupplyEstimate {
       actions = Math.min(actions, affordable(state.inventory[id] ?? 0, quantity, returned.get(id) ?? 0))
     }
     if (!Number.isFinite(actions)) return { actions, remainingMs: Infinity }
-    const durationMs = new ActivityModifiers().resolveDuration(activity, state).durationMs
+    const durationMs = new ActivityModifiers().resolveDuration(activity, state, now).durationMs
+    const work = actions > 0 ? Math.max(0, durationMs - state.activityProgressMs) + (actions - 1) * durationMs : 0
+    const boost = boostWindow(state.boost)
+    const beforeBoost = Math.max(0, boost.start - now)
+    const boostedWork = Math.min(Math.max(0, work - beforeBoost),
+      Math.max(0, boost.end - Math.max(now, boost.start)) * boostSpeedMultiplier)
     return {
       actions,
-      remainingMs: actions > 0 ? Math.max(0, durationMs - state.activityProgressMs) + (actions - 1) * durationMs : 0,
+      remainingMs: work - boostedWork * (1 - 1 / boostSpeedMultiplier),
     }
   }
 

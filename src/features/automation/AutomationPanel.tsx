@@ -114,7 +114,7 @@ function InstallationDetails({ installation, state, onItemClick, showSetup = fal
         : `Build cost (once; +${installation.setupExperience.toLocaleString()} XP for first commissioning)`} bundle={installation.setup} state={state} onItemClick={onItemClick} />}
       <Bundle label="Upkeep per cycle" bundle={installation.upkeep} state={state} onItemClick={onItemClick} />
       <p>Haul: {installation.yieldFor(level).map((drop) => (
-        <button className="wiki-link" key={drop.itemId} onClick={() => onItemClick(drop.itemId)}><PixelIcon kind="item" id={drop.itemId} />{drop.quantity} {items[drop.itemId].name}{' '}</button>
+        <button className="reference-link" key={drop.itemId} onClick={() => onItemClick(drop.itemId)}><PixelIcon kind="item" id={drop.itemId} />{drop.quantity} {items[drop.itemId].name}{' '}</button>
       ))}</p>
     </div>
   )
@@ -127,7 +127,7 @@ function Bundle({ label, bundle, state, onItemClick }: { label: string; bundle: 
       {bundle.items.map((drop) => (
         <span key={drop.itemId} className={(state.inventory[drop.itemId] ?? 0) >= drop.quantity ? 'cost-met' : 'cost-missing'}>
           <PixelIcon kind="item" id={drop.itemId} />
-          <button className="wiki-link" onClick={() => onItemClick(drop.itemId)}>{items[drop.itemId].name}</button> {state.inventory[drop.itemId] ?? 0}/{drop.quantity}
+          <button className="reference-link" onClick={() => onItemClick(drop.itemId)}>{items[drop.itemId].name}</button> {state.inventory[drop.itemId] ?? 0}/{drop.quantity}
         </span>
       ))}
       {bundle.currency > 0 && <span className={state.credits >= bundle.currency ? 'cost-met' : 'cost-missing'}>{bundle.currency} {currency.symbol}</span>}

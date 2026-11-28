@@ -55,4 +55,17 @@ describe('ActivitySupplyEstimate', () => {
     expect(summary.interruption).toBe('resources-depleted')
     expect(state.activeActivityId).toBe('relay_chain')
   })
+
+  it('accounts for the remaining boost window when predicting supply exhaustion', () => {
+    const state = createInitialState(0)
+    state.activeActivityId = 'smelt_scrap'
+    state.inventory = { scrap_metal: 12 }
+    state.activityProgressMs = 2000
+    state.boost = { readyAt: 60000, expiresAt: 80000, activeFrom: 0, activeUntil: 3000 }
+    const result = estimate.estimate(activities.smelt_scrap, state, 0)
+    expect(result).toEqual({ actions: 3, remainingMs: 13000 })
+    const summary = processElapsed(state, result!.remainingMs, () => 1, 13000)
+    expect(summary.actionsCompleted).toBe(3)
+    expect(summary.interruption).toBe('resources-depleted')
+  })
 })

@@ -17,6 +17,7 @@ import { HealthBar } from './HealthBar'
 import { petRegistry } from '../../content/pets'
 import { iconRegistry } from '../../content/icons'
 import { PetCollection } from '../../domain/PetCollection'
+import { boostWindow } from '../../engine/boost'
 
 const combatSimulation = new CombatSimulation()
 const stageSkylines = Object.fromEntries(sceneSettings.map((setting, index) => [setting,
@@ -26,6 +27,8 @@ const particles = [0, 1, 2, 3, 4, 5]
 interface ActivitySceneProps {
   activity: ActivityDefinition | null
   state: PlayerState
+  now: number
+  onBoost?: () => void
 }
 
 interface SceneBeat {
@@ -54,7 +57,7 @@ function Meter({ label, value, maximum, tone }: { label: string; value: number; 
 }
 
 /** Pixel-art stage showing what the operator is doing, driven by live game state. */
-export function ActivityScene({ activity, state }: ActivitySceneProps) {
+export function ActivityScene({ activity, state, now, onBoost }: ActivitySceneProps) {
   const scene = sceneDirector.resolve(activity, state)
   const pets = new PetCollection(state)
   const activePetId = pets.activeId
@@ -84,9 +87,14 @@ export function ActivityScene({ activity, state }: ActivitySceneProps) {
 
   const drop = activity && !encounter ? activity.guaranteedDrops[0] : undefined
   const label = scene.describe(activity?.name)
+  const boost = state.boost
+  const boostAvailable = !!activity && !!boost && now >= boost.readyAt && now <= boost.expiresAt && boost.activeUntil <= now
+  const window = boostWindow(boost)
+  const boostActive = !!activity && !encounter && window.start <= now && window.end > now
   return <div className={`activity-scene scene-${scene.setting} effect-${scene.effect}${activity ? '' : ' is-idle'}`}
     style={{ '--pet-size': `${petSize}px`, '--pet-space': `${petSize - 48}px` } as CSSProperties}
-    role="img" aria-label={label} data-scene-id={scene.id}>
+    data-scene-id={scene.id}>
+    <div className="scene-visual" role="img" aria-label={label}>
     <div className="scene-sky" />
     <PixelSkylineView skyline={stageSkylines[scene.setting]} className="scene-skyline" />
     <div className="scene-ground" />
@@ -127,5 +135,10 @@ export function ActivityScene({ activity, state }: ActivitySceneProps) {
       </span>}
     </div>}
     <span className="scene-caption">{scene.verb}</span>
+    </div>
+    {boostAvailable && onBoost && <button className={`scene-boost${encounter ? ' combat-boost' : ''}`} type="button" onClick={onBoost}>
+      BOOST<br /><small>{encounter ? 'DEFENCE + VITALITY XP' : '2X ACTIONS · 15 SEC'}</small>
+    </button>}
+    {boostActive && <span className="scene-boost-active">OVERCLOCK ACTIVE</span>}
   </div>
 }

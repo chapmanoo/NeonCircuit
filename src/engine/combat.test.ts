@@ -7,6 +7,7 @@ import { Equipment } from '../domain/Equipment'
 import { WeaponLoadout } from '../domain/WeaponLoadout'
 import { CombatRules } from '../domain/CombatRules'
 import { progressionLevels } from '../content/progressionContent'
+import { SkillProgression } from '../domain/SkillProgression'
 
 const activity = (skill: string) => combatActivities.find((entry) => entry.skillId === skill && entry.requiredLevel === 1)!
 const start = (skill = 'close_quarters') => {
@@ -24,6 +25,19 @@ const seededRng = () => {
 }
 
 describe('combat', () => {
+  it.each([1, 10, 50, 98])('scales the combat boost conservatively at level %i', (level) => {
+    const state = start()
+    state.skills.defence.level = level
+    state.skills.vitality.level = level
+    const required = SkillProgression.experienceRequired(level)
+    const summary = new CombatSimulation().awardBoostExperience(state)
+    const award = Math.max(1, Math.floor(required / 100))
+    expect(summary.skillExperienceGained).toEqual({ defence: award, vitality: award })
+    expect(award / required).toBeLessThan(0.05)
+    expect(state.skills.defence.experience).toBe(award)
+    expect(state.skills.vitality.experience).toBe(award)
+  })
+
   it('uses type-specific defence to reduce hit probability without changing successful-hit power', () => {
     expect(CombatRules.hitChance(0.8, 100, 100, 'neutral')).toBeCloseTo(0.4)
     expect(CombatRules.hitChance(0.8, 100, 200, 'neutral')).toBeLessThan(0.4)

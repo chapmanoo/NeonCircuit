@@ -49,7 +49,7 @@ export function EquipmentPage({ state, onEquip, onUnequip, onRent, onSetActivePe
             <article className="equipment-slot" key={slot}>
               <small>{slot.toUpperCase()} SLOT{lease && ` // LEASED ${GearRental.formatDuration(lease.expiresAt - now)} LEFT`}</small>
               <h2 className="icon-heading">{itemId && <PixelIcon kind="item" id={itemId} size={48} />}{itemId ? items[itemId].name : 'Empty socket'}</h2>
-              <button disabled={!itemId} onClick={() => onUnequip(slot)}>{lease ? 'RETURN TO DESK' : 'MOVE TO LOCKER'}</button>
+              <button data-tutorial-target={`unequip:${slot}`} disabled={!itemId} onClick={() => onUnequip(slot)}>{lease ? 'RETURN TO DESK' : 'MOVE TO LOCKER'}</button>
             </article>
           )
         })}
@@ -78,7 +78,7 @@ export function EquipmentPage({ state, onEquip, onUnequip, onRent, onSetActivePe
           return (
             <GearCard key={item.id} item={item}>
               <p>Copies in locker: {state.inventory[item.id] ?? 0}</p>
-              <button disabled={!check.success} onClick={() => onEquip(item.id)}>{equipped ? 'SLOTTED' : 'SLOT IN'}</button>
+              <button data-tutorial-target={`equip:${item.id}`} disabled={!check.success} onClick={() => onEquip(item.id)}>{equipped ? 'SLOTTED' : 'SLOT IN'}</button>
               {!check.success && !equipped && <p>{check.message}</p>}
             </GearCard>
           )

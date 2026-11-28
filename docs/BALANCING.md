@@ -42,6 +42,8 @@ At tier `t` (value `v = 5 + 5t`), setup costs `setupValue × v` PLS (grow-vat 20
 
 Enemy tiers use the same eight district levels. At tier index `t`, XP multiplier is `1 + 0.2*t`. Weapon XP is rounded actual damage times multiplier times two, and Vitality damage XP uses half actual damage times multiplier. Overkill is excluded. Defence uses genuinely avoided/mitigated damage; damage taken also gives rounded Vitality XP at one quarter times multiplier.
 
+The optional combat BOOST awards each non-maxed Defence and Vitality skill 1% of its current next-level XP requirement, rounded down with a minimum of 1 XP. Each skill scales independently. A claimed or missed prompt schedules the next after 60–90 seconds; rapid clicks cannot add rewards. XP is recorded as combat XP and grants active-pet XP like other combat awards.
+
 From tier 3, enemies gain `12*t*t` additional HP, increased attack damage and 60% same-style resistance. Counter styles face 5% resistance; tiers 4-7 pierce 25% armour. The final-tier enemy has 718 HP and 29-123 raw damage, making healing thresholds and defensive gear meaningful.
 
 Overclock grants `10 + 3*t`% damage and `2 + t` accuracy percentage points; Aegis grants `2 + 2*t` evasion points and `3 + 2*t`% damage reduction. Doses last `120 + 30*t` seconds. Armour adds `4 + 2*t` evasion points and `2 + 2*t` mitigation. Guns/tech weapons have 20-round magazines; energy swords hold 20 charges.

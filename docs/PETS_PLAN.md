@@ -32,7 +32,7 @@ All three use shared pet progression, inactive feeding, active selection and sec
 
 NEKO-01 uses the supplied reference image with its background removed, fitted and grounded within its existing 32x32 icon frame. Its level-99 variant recolors the chassis gold while retaining the pink lights and cyan connector. In scenes, both variants blink briefly every six seconds in addition to the gentle idle sway; portraits remain static and reduced motion disables the blink. Nova Ferret also uses a background-free reference image, with gold fur at level 99 and the same harness and pose in both palettes. Cockatiel uses its background-free reference pose with gold feathers at level 99. Base and golden artwork retain matching geometry, animation families and ground alignment.
 
-Cockatiel's raised wing holds the reference pose for eight seconds, then moves over 1.6 seconds before repeating. Separate, palette-matched wing and foreground layers support CSS-only playback. Only active scene artwork animates; collection and Field Guide portraits remain static. Reduced motion freezes the reference pose.
+Cockatiel's raised wing holds the reference pose for eight seconds, then moves over 1.6 seconds before repeating. Separate, palette-matched wing and foreground layers support CSS-only playback. Only active scene artwork animates; collection and LUMEN-8's pet portraits remain static. Reduced motion freezes the reference pose.
 
 Larger frames add genuine artwork detail rather than stretching the compact sprites. `PixelArtIcon` records the frame and padded canvas sizes; `PixelIcon` fits existing UI slots or renders at a native pixel scale. Scenes use two screen pixels per frame unit, adapt the pet wrapper and shadow, anchor motion to the feet and reserve extra operator space. Projectile origins follow the operator's adjusted position. Frame size is artwork metadata, not save data or a gameplay modifier.
 
@@ -89,8 +89,8 @@ Consumed slimes cannot be re-granted by archived contract backfills, purchases o
 - The Equipment Pet Module shows the active pet with Select Pet and Remove Pet buttons, not a dropdown. Select Pet always opens the Menagerie without changing pet state. Removal is disabled when no pet is active; removal and Menagerie activation/dismissal persist through the same store command.
 - Pet effects use the same modifier resolution and cap as the existing effects, with no pet-ID branches in the core simulation or modifier resolver.
 - The Menagerie communicates bonus values, feed requirements/status, active status, and acquisition requirements in accessible text.
-- The Field Guide includes a searchable, registry-driven Pets index with artwork, effects, upkeep, acquisition sources and shared XP rules, plus a Pets mechanics topic. It does not reveal the secret golden palette.
-- Version 0.1.0 patch notes describe the Menagerie, first pet, feed and XP rules and Field Guide additions without spoiling the secret cosmetic. Returning players see the release through the existing version-acknowledgement flow.
+- LUMEN-8 includes a searchable, registry-driven Pets index with artwork, effects, upkeep, acquisition sources and shared XP rules, plus a Pets mechanics topic. It does not reveal the secret golden palette.
+- Version 0.1.0 patch notes describe the Menagerie, first pet, feed and XP rules and LUMEN-8 knowledge additions without spoiling the secret cosmetic. Returning players see the release through the existing version-acknowledgement flow.
 - Slime merge visibility, combined bonuses, no-upkeep behavior, palette round trips and consumed-pet acquisition guards are covered by domain and UI tests. Public patch notes do not reveal the hidden merge.
 - Content validation rejects invalid pet definitions, feed references, acquisition requirements, and artwork. Focused tests cover feeding boundaries, offline/idle behavior, effect stacking/capping, save migration/validation, and store/UI commands.
 

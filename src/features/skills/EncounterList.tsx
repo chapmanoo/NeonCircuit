@@ -37,7 +37,7 @@ export function EncounterList({ state, showLocked, search, onStart, onSource }: 
     </details>
     <p className="skill-description">Pick a target, not a training regime. The damage your weapon actually lands trains {skills[skillId].name};
       dodged or soaked attacks train Defence, and the punishment you survive trains Vitality. XP is capped to damage actually dealt, so overkill earns nothing extra.</p>
-    {ammunition && source && <p className="source-guide">Running low on {items[ammunition].name}? <button className="wiki-link"
+    {ammunition && source && <p className="source-guide">Running low on {items[ammunition].name}? <button className="reference-link"
       onClick={() => onSource(source.skillId, source.name)}>{source.name} ({skills[source.skillId].name} {source.requiredLevel})</button></p>}
     <div className="activity-grid">
       {entries.map((activity) => {

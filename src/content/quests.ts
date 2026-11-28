@@ -21,6 +21,8 @@ const victories = (minimumLevel: number): string[] => activityRegistry.all()
     (enemyRegistry.get(activity.enemyId)?.profile.requiredLevel ?? 1) >= minimumLevel)
   .map((activity) => activity.id)
 
+export const onboardingQuestIds = ['salvage_sweep', 'wire_the_bench', 'field_upgrade'] as const
+
 export const questRegistry = new ContentRegistry<QuestDefinition>([
   new QuestDefinition('salvage_sweep', 'Dead Drop: Salvage Sweep',
     'Your fixer needs an operator, not another casualty. Collect 24 Scrap Metal from the alleyways; 15 builds your first tool, with a small reserve. Stop gathering once stocked.',

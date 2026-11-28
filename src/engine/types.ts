@@ -32,6 +32,7 @@ export interface CombatState {
 export interface PlayerState {
   schemaVersion: 1
   lastSeenVersion?: string
+  tutorial?: TutorialState
   fontStyle?: FontStyle
   colorScheme?: ColorScheme
   textSize?: DisplaySize
@@ -60,6 +61,31 @@ export interface PlayerState {
   gearLeases?: Partial<Record<EquipmentSlot, { itemId: string; expiresAt: number }>>
   /** Pet ownership and feed deadlines; absent for saves created before the menagerie. */
   pets?: PetCollectionState
+  /** Timed activity boost schedule and active acceleration window. */
+  boost?: BoostState
+}
+
+export interface TutorialState {
+  /** Stage 4 is the skipped-tutorial handoff; stage 5 grants LUMEN-8 access. */
+  stage: number
+  /** Legacy save key for access to LUMEN-8's knowledge index. */
+  fieldGuideUnlocked: boolean
+  /** Only saves created with automatic onboarding opt into it on load. */
+  autoOnboarding?: boolean
+  replay?: TutorialReplayState
+}
+
+export interface TutorialReplayState {
+  objectiveIndex: number
+  acquiredItems: Record<string, number>
+  equipmentConfirmed: boolean
+}
+
+export interface BoostState {
+  readyAt: number
+  expiresAt: number
+  activeUntil: number
+  activeFrom?: number
 }
 
 export interface PetCollectionState {

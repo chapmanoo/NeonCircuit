@@ -1,4 +1,4 @@
-export const currentVersion = '0.1.0'
+export const currentVersion = '0.1.1'
 export const legacyVersion = '0.0.1'
 
 export interface PatchNote {
@@ -10,6 +10,18 @@ export interface PatchNote {
 // Keep releases newest first and add an entry whenever currentVersion changes.
 export const patchNotes: PatchNote[] = [
   {
+    version: '0.1.1',
+    title: 'Overclock the circuit',
+    changes: [
+      'Periodic BOOST prompts now appear during activities, giving you a chance to overclock your current gig or encounter.',
+      'Activating BOOST on a gig doubles action speed for 15 seconds, accelerating both progress and rewards.',
+      'During combat, BOOST grants Defence and Vitality experience that grows with your skill levels.',
+      'Missed or used BOOST prompts start a new 60–90 second cooldown.',
+      'You can replay the introductory tutorial through LUMEN-8 whenever you need a refresher.',
+      'Display preferences are now remembered more reliably between sessions.',
+    ],
+  },
+  {
     version: '0.1.0',
     title: 'Companions on the circuit',
     changes: [
@@ -17,7 +29,7 @@ export const patchNotes: PatchNote[] = [
       'Meet Green Slime and its colorful companions, alongside Nova Ferret, Cockatiel and NEKO-01, through contracts, rare finds and Procurement.',
       'Raise and feed your pets for skill bonuses, and manage your active companion through the Equipment Pet Module.',
       'Animated companions now accompany your operator, with distinctive artwork and reduced-motion support.',
-      'Explore the new Pets index in the Field Guide for detailed companion and progression information.',
+      'Explore the new Pets index with LUMEN-8 for detailed companion and progression information.',
       'Existing saves remain compatible, including companion rewards from contracts you already completed.',
     ],
   },
@@ -26,10 +38,10 @@ export const patchNotes: PatchNote[] = [
     title: 'A clearer view from the street',
     changes: [
       'A guidance drone and expanded contracts help operators find their next steps.',
-      'The new Field Guide and improved skill navigation make the circuit easier to explore.',
+      'LUMEN-8 knowledge and improved skill navigation make the circuit easier to explore.',
       'Clearer activity tracking and combat health displays keep your progress and readiness in view.',
       'New display themes and sizing options improve readability and accessibility.',
-      'Read release summaries at login and revisit them in the Field Guide.',
+      'Read release summaries at login and revisit them with LUMEN-8.',
     ],
   },
 ]

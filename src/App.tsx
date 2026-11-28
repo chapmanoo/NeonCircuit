@@ -6,11 +6,12 @@ import { activities } from './content/activities'
 import { items } from './content/items'
 import { skills } from './content/skills'
 import { currency } from './content/currency'
+import { lumen8 } from './content/npcs'
 import { currentVersion, legacyVersion, notesSince } from './content/patchNotes'
 import { useGameStore } from './app/gameStore'
 import { experienceRequired, inventorySlotsUsed, upgradePlayerState } from './engine/progression'
 import { saveGame } from './engine/persistence'
-import { WikiPage } from './features/wiki/WikiPage'
+import { LumenFieldGuide } from './features/lumenFieldGuide/LumenFieldGuide'
 import { ActivityModifiers } from './domain/ActivityModifiers'
 import { ActivityRequirements } from './domain/ActivityRequirements'
 import { ActivitySupplyEstimate } from './domain/ActivitySupplyEstimate'
@@ -30,6 +31,7 @@ import { questRegistry } from './content/quests'
 import { petRegistry } from './content/pets'
 import { PixelIcon } from './features/shared/PixelIcon'
 import { ActivityScene } from './features/shared/ActivityScene'
+import { boostSpeedMultiplier, boostWindow } from './engine/boost'
 import { CityBackdrop } from './features/shared/CityBackdrop'
 import { HealthBar } from './features/shared/HealthBar'
 import { SellPanel } from './features/inventory/SellPanel'
@@ -126,14 +128,17 @@ function App() {
   const [showLocked, setShowLocked] = useState(false)
   const [inventorySearch, setInventorySearch] = useState('')
   const [inventoryFilter, setInventoryFilter] = useState('all')
-  const [wikiItemId, setWikiItemId] = useState<string | null>(null)
+  const [lumenFieldGuideItemId, setLumenFieldGuideItemId] = useState<string | null>(null)
   const [skillsMenuOpen, setSkillsMenuOpen] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
   const skillsButton = useRef<HTMLButtonElement>(null)
   const patchDialog = useRef<HTMLElement>(null)
   const topbar = useRef<HTMLElement>(null)
   const showPatchNotes = store.hydrated && !store.offlineSummary && lastSeenVersion !== currentVersion
   const lastTick = useRef(Date.now())
   const [clock, setClock] = useState(() => Date.now())
+  const tutorialVisible = store.hydrated && !store.offlineSummary && !showPatchNotes && (state.tutorial?.stage ?? 5) < 5
+  const tutorialIntro = tutorialVisible && (state.tutorial?.stage ?? 0) === 0
 
   useLayoutEffect(() => {
     const header = topbar.current
@@ -183,17 +188,21 @@ function App() {
 
   const skill = state.skills[selectedSkillId]
   const active = state.activeActivityId ? activities[state.activeActivityId] : null
-  const activeDuration = active ? activityModifiers.resolveDuration(active, state) : null
+  const activeDuration = active ? activityModifiers.resolveDuration(active, state, clock) : null
   const runningSkillId = active ? active instanceof CombatActivityDefinition ? combatSimulation.skillId(state) : active.skillId : null
   const runningSkill = runningSkillId ? state.skills[runningSkillId] : null
   const runningSkillDefinition = runningSkillId ? skills[runningSkillId] : null
-  const supplyEstimate = active ? activitySupplyEstimate.estimate(active, state) : null
+  const supplyEstimate = active ? activitySupplyEstimate.estimate(active, state, clock) : null
+  const boost = boostWindow(state.boost)
+  const boostActive = !!active && !(active instanceof CombatActivityDefinition) && boost.start <= clock && boost.end > clock
+  const displayedDurationMs = boostActive && active ? (activeDuration?.durationMs ?? active.durationMs) / boostSpeedMultiplier : (activeDuration?.durationMs ?? active?.durationMs)
   const progress = activeDuration ? Math.min(100, (state.activityProgressMs / activeDuration.durationMs) * 100) : 0
   const inventoryUsed = inventorySlotsUsed(state)
   const expansion = new InventoryExpansion(state)
   const openItem = (id: string) => {
-    setWikiItemId(id)
-    store.setTab('wiki')
+    if (!state.tutorial?.fieldGuideUnlocked) return
+    setLumenFieldGuideItemId(id)
+    store.setTab('lumen-field-guide')
   }
   const selectSkill = (id: string) => {
     setSelectedSkillId(id)
@@ -208,6 +217,7 @@ function App() {
     store.setTab(combat ? 'combat' : 'overview')
   }
   const followContractLead = (lead: QuestLead) => {
+    if (state.tutorial?.stage === 1) store.setTutorialStage(2)
     if (lead.type === 'activity') {
       openActivity(lead.id)
     } else {
@@ -259,7 +269,7 @@ function App() {
   return (
     <div className={`app-shell font-${state.fontStyle ?? 'circuit'} theme-${state.colorScheme ?? 'neon'} text-${state.textSize ?? 'medium'} panels-${state.panelSize ?? 'medium'}`}>
       <CityBackdrop />
-      <aside className="sidebar">
+      <aside className="sidebar" inert={tutorialIntro}>
         <div className="brand"><img src={brandMark} alt="" width="38" height="38" /><strong>NEON//CIRCUIT</strong></div>
         <nav onKeyDown={(event) => {
           if (event.key === 'Escape' && skillsMenuOpen) {
@@ -267,9 +277,10 @@ function App() {
             skillsButton.current?.focus()
           }
         }}>
-          {(['overview', 'skills', 'quests', 'combat', 'inventory', 'equipment', 'pets', 'wiki', 'settings'] as const).map((tab) => (
+          {(['overview', 'skills', 'quests', 'combat', 'inventory', 'equipment', 'pets', ...(state.tutorial?.fieldGuideUnlocked ? ['lumen-field-guide'] as const : []), 'settings'] as const).map((tab) => (
             <Fragment key={tab}>
               <button className={store.activeTab === tab ? 'nav-item active' : 'nav-item'} ref={tab === 'skills' ? skillsButton : undefined}
+                data-tutorial-target={tab === 'quests' || tab === 'skills' || tab === 'equipment' ? `navigation:${tab}` : undefined}
                 aria-expanded={tab === 'skills' ? skillsMenuOpen : undefined} aria-controls={tab === 'skills' ? 'sidebar-skill-shortcuts' : undefined}
                 onClick={() => {
                   if (tab === 'skills') setSkillsMenuOpen((open) => !open)
@@ -277,18 +288,18 @@ function App() {
                   if (tab === 'combat') selectSkill('close_quarters')
                   store.setTab(tab)
                 }}>
-                {tab === 'wiki' ? 'Field Guide' : tab}
+                {tab === 'lumen-field-guide' ? lumen8.name : tab}
               </button>
               {tab === 'skills' && <div id="sidebar-skill-shortcuts" className="skill-shortcuts" aria-label="Skill shortcuts" hidden={!skillsMenuOpen}>
                 {skillCategories.map((category) => <section key={category} aria-label={`${category} skills`}>
                   <h3>{category}</h3>
                   {Object.values(skills).filter((definition) => definition.category === category)
                     .sort((left, right) => left.name.localeCompare(right.name)).map((definition) =>
-                      <button key={definition.id} className="skill-shortcut" aria-current={store.activeTab === 'overview' && selectedSkillId === definition.id ? 'page' : undefined}
+                      <button key={definition.id} className="skill-shortcut" data-tutorial-target={`skill:${definition.id}`} aria-current={store.activeTab === 'overview' && selectedSkillId === definition.id ? 'page' : undefined}
                         onClick={() => {
                           selectSkill(definition.id)
                           store.setTab('overview')
-                          if (window.innerWidth <= 620) setSkillsMenuOpen(false)
+                          if (tutorialVisible || window.innerWidth <= 620) setSkillsMenuOpen(false)
                         }}>{definition.name}</button>)}
                 </section>)}
               </div>}
@@ -298,7 +309,7 @@ function App() {
         <div className="system-status"><span className="status-dot" /> UPLINK STABLE</div>
       </aside>
 
-      <main>
+      <main inert={tutorialIntro}>
         <header className="topbar" ref={topbar}>
           <div className="header-identity">
             <div><small>OPERATOR 01</small><strong>STREET-LEVEL CLEARANCE</strong></div>
@@ -334,7 +345,6 @@ function App() {
               <div className="play-layout">
               <aside className="play-rail" aria-label="Operator status">
               {store.activeTab === 'overview' && <NextContract state={state} onOpen={() => store.setTab('quests')} />}
-              {store.activeTab === 'overview' && <TutorialDrone state={state} onOpenContracts={() => store.setTab('quests')} onNavigate={followContractLead} />}
               {store.activeTab === 'overview' && <AutomationSummary state={state} now={clock} onOpen={() => selectSkill(InstallationBays.skillId)} />}
 
               {active ? (
@@ -343,7 +353,7 @@ function App() {
                     <div><small>RUNNING GIG</small><h2 className="icon-heading"><PixelIcon kind="activity" id={active.id} size={48} />{active.name}</h2></div>
                     <button className="stop-button" onClick={store.stopActivity}>STOP</button>
                   </div>
-                  <ActivityScene activity={active} state={state} />
+                  <ActivityScene activity={active} state={state} now={clock} onBoost={store.activateBoost} />
                   <p>{active.description}</p>
                   <p className="reward-line">{active instanceof CombatActivityDefinition ? 'Every landed hit and every blow you shrug off feeds your combat skills.' : `+${active.experience} ${skills[active.skillId].name} XP`}
                     {active.currencyReward > 0 && ` / +${active.currencyReward} ${currency.symbol}`}
@@ -365,11 +375,11 @@ function App() {
                     </p>
                   )}
                   <div className="progress-track" role="progressbar" aria-label="Action progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><div style={{ width: `${progress}%` }} /></div>
-                  <div className="progress-meta"><span>{Math.round(progress)}%</span><span>{((activeDuration?.durationMs ?? active.durationMs) / 1000).toFixed(2)} SEC / ACTION</span></div>
+                  <div className="progress-meta"><span>{Math.round(progress)}%</span><span>{((displayedDurationMs ?? active.durationMs) / 1000).toFixed(2)} SEC / ACTION</span></div>
                 </section>
               ) : (
                 <section className="action-panel idle-panel">
-                  <ActivityScene activity={null} state={state} />
+                  <ActivityScene activity={null} state={state} now={clock} onBoost={store.activateBoost} />
                   <p>Your operator is idling in the dark. Pick a gig below and put them to work.</p>
                 </section>
               )}
@@ -422,7 +432,7 @@ function App() {
                           <ActivityResources activity={activity} inventory={state.inventory} balance={state.credits} onItemClick={openItem} />
                           {activity.guaranteedDrops.length > 0 && (
                             <p>Yield: {activity.guaranteedDrops.map((drop) =>
-                              <button className="wiki-link" key={drop.itemId} onClick={() => openItem(drop.itemId)}><PixelIcon kind="item" id={drop.itemId} />{drop.quantity} {items[drop.itemId].name}{' '}</button>)}</p>
+                              <button className="reference-link" key={drop.itemId} onClick={() => openItem(drop.itemId)}><PixelIcon kind="item" id={drop.itemId} />{drop.quantity} {items[drop.itemId].name}{' '}</button>)}</p>
                           )}
                           {activity.currencyReward > 0 && (
                             <p>{Math.floor(3600000 / duration * activity.currencyReward)} {currency.symbol}/hour
@@ -437,9 +447,9 @@ function App() {
                               {activity.inputs.filter((input) => (state.inventory[input.itemId] ?? 0) < input.quantity).map((input) => {
                                 const source = Object.values(activities).find((candidate) => candidate.guaranteedDrops.some((drop) => drop.itemId === input.itemId))
                                 return <li key={input.itemId}>{items[input.itemId].name}: {source ?
-                                  <button className="wiki-link" onClick={() => { selectSkill(source.skillId); setShowLocked(true); setActivitySearch(source.name) }}>
+                                  <button className="reference-link" onClick={() => { selectSkill(source.skillId); setShowLocked(true); setActivitySearch(source.name) }}>
                                     {source.name} ({skills[source.skillId].name} {source.requiredLevel})
-                                  </button> : <button className="wiki-link" onClick={() => openItem(input.itemId)}>Look it up in the Field Guide</button>}</li>
+                                  </button> : <button className="reference-link" onClick={() => openItem(input.itemId)}>{lumen8.line('itemLookup')}</button>}</li>
                               })}
                             </ul></details>
                           )}
@@ -449,7 +459,7 @@ function App() {
                           ))}
                           {check.message && <p className="requirement-message">{check.message}</p>}
                         </div>
-                        <button disabled={check.reason !== 'none' || state.activeActivityId === activity.id} onClick={() => store.startActivity(activity.id)}>
+                        <button data-tutorial-target={`activity:${activity.id}`} disabled={check.reason !== 'none' || state.activeActivityId === activity.id} onClick={() => store.startActivity(activity.id)}>
                           {state.activeActivityId === activity.id ? 'RUNNING' : !unlocked ? 'LOCKED' : check.reason === 'none' ? 'JACK IN' : 'NOT READY'}
                         </button>
                       </article>
@@ -545,7 +555,7 @@ function App() {
                     <article className={`inventory-row${saleItemId === itemId ? ' selected' : ''}`} key={stackKey}>
                       <div className={`inventory-art ${item.rarity}`}><PixelIcon kind="item" id={itemId} size={48} /></div>
                       <div className="item-info"><small>{item.category.toUpperCase()} // {item.rarity.toUpperCase()}{stackCount > 1 ? ` // STACK ${index}/${stackCount}` : ''}</small><h3>{item.name}</h3><p>{item.description}</p>
-                        <button className="wiki-link" onClick={() => openItem(itemId)}>Sources & uses</button></div>
+                        <button className="reference-link" onClick={() => openItem(itemId)}>Sources & uses</button></div>
                       <strong className="quantity">x{quantity.toLocaleString()}</strong>
                       <div className="sell-controls">
                         <button aria-label={`Select ${label} to sell`} aria-pressed={saleItemId === itemId}
@@ -568,8 +578,14 @@ function App() {
           {store.activeTab === 'pets' && <PetPage state={state} now={clock} onSetActive={store.setActivePet}
             onPurchase={store.purchasePet} onSetFeedItem={store.setPetFeedItem} onSetPalette={store.setPetPalette} onMerge={store.mergePets} />}
 
-          {store.activeTab === 'wiki' && (
-            <WikiPage key={wikiItemId ?? 'home'} initialItemId={wikiItemId} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} onOpenActivity={openActivity} onOpenSkill={(id) => { selectSkill(id); store.setTab('overview') }} />
+          {store.activeTab === 'lumen-field-guide' && (
+            <LumenFieldGuide key={lumenFieldGuideItemId ?? 'home'} initialItemId={lumenFieldGuideItemId} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} onOpenActivity={openActivity} onOpenSkill={(id) => { selectSkill(id); store.setTab('overview') }}
+              onReplayTutorial={() => {
+                store.startTutorialReplay()
+                setLumenFieldGuideItemId(null)
+                setSkillsMenuOpen(false)
+                store.setTab('overview')
+              }} />
           )}
 
           {store.activeTab === 'settings' && (
@@ -614,6 +630,17 @@ function App() {
                 <article><h3>Save Management</h3><p>Your operator's memory is cached on this deck (IndexedDB) and synced automatically.</p><button onClick={exportSave}>BURN SAVE SHARD</button></article>
                 <article><h3>Import Save</h3><p>Slot in an exported JSON save shard.</p><input aria-label="Import save" type="file" accept="application/json" onChange={(event) => event.target.files?.[0] && void importSave(event.target.files[0])} /></article>
                 <article><h3>Reset Progress</h3><p>Wipe this operator's memory and start fresh from the gutter.</p><button className="danger" onClick={() => window.confirm('Flatline this operator? All progression will be wiped.') && store.reset()}>WIPE OPERATOR</button></article>
+                <article>
+                  <h3>About</h3>
+                  <p>A note from the creator about how this game was made.</p>
+                  <button type="button" aria-expanded={aboutOpen} aria-controls="about-note" onClick={() => setAboutOpen((open) => !open)}>About</button>
+                  <div id="about-note" hidden={!aboutOpen}>
+                    <h4>A note from the creator</h4>
+                    <p>I use GitHub Copilot to review and generate code, to help with the tone of the dialogue, and to refine and create artwork and animations for this project. The game systems and mechanics are inspired by games such as Runescape and Melvor Idle.</p>
+                    <p>I work full-time in an AI-heavy industry, and making this game gives me a way to practise and build skills I can use in my job. It's also a chance to make something I enjoy, with the freedom to take it in whatever direction feels fun to me.</p>
+                    <p>Thanks for playing.</p>
+                  </div>
+                </article>
               </div>
             </section>
           )}
@@ -651,6 +678,8 @@ function App() {
           </article>
         </div>
       )}
+      {tutorialVisible && <TutorialDrone state={state} activeTab={store.activeTab} onAdvance={store.setTutorialStage} onReplayAdvance={store.advanceTutorialReplay}
+        selectedSkillId={selectedSkillId} skillsMenuOpen={skillsMenuOpen} />}
       {showPatchNotes && (
         <div className="offline-modal patch-modal">
           <article ref={patchDialog} role="dialog" aria-modal="true" aria-labelledby="patch-notes-title" tabIndex={-1} onKeyDown={(event) => {
@@ -662,7 +691,7 @@ function App() {
           }}>
             <small>UPLINK UPDATE</small>
             <h2 id="patch-notes-title">What's New in {currentVersion}</h2>
-            <p>Changes since version {lastSeenVersion}. Find these notes again in the Field Guide.</p>
+            <p>Changes since version {lastSeenVersion}. Ask {lumen8.name} for these notes again any time.</p>
             {notesSince(lastSeenVersion).length > 0 ? <PatchNotes notes={notesSince(lastSeenVersion)} /> : <p>No release notes are available for this update.</p>}
             <button onClick={store.dismissPatchNotes}>GOT IT</button>
           </article>
