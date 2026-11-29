@@ -1,4 +1,4 @@
-export const currentVersion = '0.1.2'
+export const currentVersion = '0.1.3'
 export const legacyVersion = '0.0.1'
 
 export interface PatchNote {
@@ -9,6 +9,18 @@ export interface PatchNote {
 
 // Keep releases newest first and add an entry whenever currentVersion changes.
 export const patchNotes: PatchNote[] = [
+  {
+    version: '0.1.3',
+    title: 'A clearer path through the circuit',
+    changes: [
+      'Set an optional Make X count for gigs that consume materials or Pulsecoin, including while offline.',
+      'Discover skills as you progress through contracts, with new specialist contracts and unlock requirements in LUMEN-8.',
+      'Existing saves retain their skill progress and passive installations; active gigs in locked skills stop on load.',
+      'Explore expanded Performance Log records for combat, experience, Pulsecoin, items and gigs, including offline progress. Some older history is recovered where available.',
+      'Clear the Performance Log independently of gameplay progress, with confirmation before resetting your records.',
+      'Select an equipment slot to see and swap to alternatives from your locker.',
+    ],
+  },
   {
     version: '0.1.2',
     title: 'Factions on the circuit',

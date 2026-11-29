@@ -11,6 +11,7 @@ import { loadGame, saveGame } from '../engine/persistence'
 import type { ColorScheme, DisplaySize, FontStyle, PetPalette, PlayerState, SimulationSummary } from '../engine/types'
 import type { CommandResult } from '../engine/types'
 import { ActivityRequirements } from '../domain/ActivityRequirements'
+import { ActivitySupplyEstimate } from '../domain/ActivitySupplyEstimate'
 import { Equipment } from '../domain/Equipment'
 import type { EquipmentSlot } from '../domain/EquipmentItem'
 import { validateContent } from '../content/validateContent'
@@ -33,14 +34,17 @@ import { petRegistry } from '../content/pets'
 import { boostDurationMs } from '../engine/boost'
 import { TutorialReplay } from '../domain/TutorialReplay'
 import { FactionNetwork } from '../domain/FactionNetwork'
+import { SkillUnlocks, stopLockedActivity } from '../domain/SkillUnlocks'
+import { PerformanceTracker } from '../domain/PerformanceTracker'
 
 interface GameStore {
   state: PlayerState
   offlineSummary: SimulationSummary | null
   hydrated: boolean
-  activeTab: 'overview' | 'skills' | 'quests' | 'combat' | 'inventory' | 'equipment' | 'pets' | 'factions' | 'lumen-field-guide' | 'settings'
+  activeTab: 'overview' | 'skills' | 'quests' | 'combat' | 'inventory' | 'equipment' | 'pets' | 'factions' | 'lumen-field-guide' | 'performance-log' | 'settings'
   notice: CommandResult | null
   dismissNotice: () => void
+  resetPerformanceLog: () => void
   dismissPatchNotes: () => void
   equipItem: (itemId: string) => void
   unequipItem: (slot: EquipmentSlot) => void
@@ -52,7 +56,7 @@ interface GameStore {
   setPanelSize: (panelSize: DisplaySize) => void
   hydrate: () => Promise<void>
   tick: (elapsedMs: number) => SimulationSummary | null
-  startActivity: (activityId: string) => void
+  startActivity: (activityId: string, actions?: number) => void
   stopActivity: () => void
   sellItem: (itemId: string, quantity: number) => void
   reset: () => void
@@ -115,6 +119,16 @@ export const useGameStore = create<GameStore>((set, get) => {
   activeTab: 'overview',
   notice: null,
   dismissNotice: () => set({ notice: null }),
+  resetPerformanceLog: () => {
+    const previous = get().state
+    const state = {
+      ...previous,
+      performance: PerformanceTracker.empty(),
+      combat: previous.combat ? { ...previous.combat, victories: 0, defeats: 0, enemyDefeats: {}, consumablesUsed: {} } : undefined,
+    }
+    set({ state, notice: { success: true, message: 'Performance log cleared. Tracking has restarted.' } })
+    persist(state)
+  },
   dismissPatchNotes: () => {
     const state = { ...get().state, lastSeenVersion: currentVersion }
     set({ state })
@@ -201,15 +215,24 @@ export const useGameStore = create<GameStore>((set, get) => {
         const loaded = await loadGame()
         const saved = loaded ? upgradePlayerState(loaded) : null
         if (saved) {
+          const stopped = stopLockedActivity(saved)
           const elapsed = Math.max(0, Date.now() - saved.lastUpdatedAt)
           const summary = processElapsed(saved, elapsed)
+          if (stopped) {
+            summary.interruption = 'activity-invalid'
+            summary.interruptionMessage = stopped
+          }
           const ready = bays(saved).readyCount(Date.now())
-          const readyNotice = ready ? { success: true, message: `Rig grid ping: ${ready} installation${ready === 1 ? ' has a haul' : 's have hauls'} ready to collect in Automation.` } : null
+          const readyNotice = ready && new SkillUnlocks(saved).isUnlocked('automation')
+            ? { success: true, message: `Rig grid ping: ${ready} installation${ready === 1 ? ' has a haul' : 's have hauls'} ready to collect in Automation.` } : null
           set({ state: saved, offlineSummary: elapsed > 1000 ? summary : null, hydrated: true,
-            notice: summary.interruptionMessage ? { success: false, message: summary.interruptionMessage } : readyNotice })
+            notice: stopped ? { success: false, message: stopped } :
+              summary.interruptionMessage ? { success: false, message: summary.interruptionMessage } :
+              summary.completionMessage ? { success: true, message: summary.completionMessage } : readyNotice })
           if (!loaded?.questProgress || loaded.tutorial?.stage !== saved.tutorial?.stage ||
             loaded.tutorial?.fieldGuideUnlocked !== saved.tutorial?.fieldGuideUnlocked ||
             JSON.stringify(loaded.factionState) !== JSON.stringify(saved.factionState) ||
+            stopped || (loaded.activityActionsRemaining !== undefined && summary.actionsCompleted > 0) ||
             summary.questsCompleted?.length || summary.petsAcquired?.length ||
             saved.pets!.ownedIds.length > (loaded.pets?.ownedIds.length ?? 0)) persist(saved)
         } else {
@@ -229,6 +252,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     if (!get().hydrated) return null
     const state = get().state
     const now = Date.now()
+    const hadActionLimit = state.activityActionsRemaining !== undefined
     const factionBefore = JSON.stringify(state.factionState)
     const summary = processElapsed(state, elapsedMs, undefined, now)
     if (state.boost && state.boost.activeUntil <= now && state.boost.expiresAt <= now) {
@@ -244,29 +268,48 @@ export const useGameStore = create<GameStore>((set, get) => {
     ]
     const petNotice = petMessages.length ? ` ${petMessages.join('. ')}.` : ''
     const notice = summary.interruptionMessage ? { success: false, message: summary.interruptionMessage + returned + petNotice } :
+      summary.completionMessage ? { success: true, message: summary.completionMessage + returned + petNotice } :
       returned ? { success: true, message: `${returned.trim()}${petNotice}` } :
       summary.questsCompleted?.length ? { success: true,
         message: `Contract complete: ${summary.questsCompleted.map((id) => questRegistry.get(id)!.name).join(', ')}. Your fixer wired the PLS and the skill XP is in your head.${petNotice}` } :
       acquiredPets.length || levelledPets.length ? { success: true, message: petNotice.trim() } : null
     set({ state: { ...state }, ...(notice ? { notice } : {}) })
-    if (summary.questsCompleted?.length || summary.petsAcquired?.length ||
+    if ((hadActionLimit && (summary.actionsCompleted > 0 || state.activityActionsRemaining === undefined)) ||
+      summary.questsCompleted?.length || summary.petsAcquired?.length ||
       factionBefore !== JSON.stringify(state.factionState)) persist(state)
     return summary
   },
 
-  startActivity: (activityId) => {
+  startActivity: (activityId, actions) => {
     if (!activities[activityId]) {
       set({ notice: { success: false, message: 'That gig is off the grid.' } })
       return
     }
     const state = get().state
     const activity = activities[activityId]
+    if (actions !== undefined && (!Number.isSafeInteger(actions) || actions < 1 ||
+      activity instanceof CombatActivityDefinition || (!activity.inputs.length && !activity.currencyCost))) {
+      set({ notice: { success: false, message: 'Choose a positive whole number of actions for a gig that consumes resources.' } })
+      return
+    }
+    const skillId = activity instanceof CombatActivityDefinition ? new CombatSimulation().skillId(state) : activity.skillId
+    const unlocks = new SkillUnlocks(state)
+    if (!unlocks.isUnlocked(skillId)) {
+      set({ notice: { success: false, message: `${unlocks.requirement(skillId)} ${activity.name} is not available yet.` } })
+      return
+    }
     const check = new ActivityRequirements().check(activity, state)
     if (check.reason !== 'none') {
       set({ notice: { success: false, message: check.message ?? 'You do not have what this gig needs yet.' } })
       return
     }
     state.activeActivityId = activityId
+    if (actions === undefined) delete state.activityActionsRemaining
+    else {
+      const maxActions = new ActivitySupplyEstimate().estimate(activity, state)?.actions
+      if (maxActions === undefined) throw new Error('Missing supply estimate for limited activity')
+      state.activityActionsRemaining = Math.min(actions, maxActions)
+    }
     new CombatSimulation().resetEncounter(state)
     state.activityProgressMs = 0
     set({ state: snapshot(state), notice: null })
@@ -276,6 +319,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   stopActivity: () => {
     const state = get().state
     state.activeActivityId = null
+    delete state.activityActionsRemaining
     new CombatSimulation().resetEncounter(state)
     state.activityProgressMs = 0
     set({ state: snapshot(state) })
@@ -304,6 +348,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     } else {
       state.boost = { ...createBoostState(now), activeFrom: now, activeUntil: now + boostDurationMs }
     }
+    new PerformanceTracker(state).add('milestones', 'Boosts activated', 1)
     set({ state: snapshot(state), notice: { success: true, message } })
     persist(state)
   },

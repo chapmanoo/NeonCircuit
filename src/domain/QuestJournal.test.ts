@@ -7,6 +7,7 @@ import { CombatSimulation } from './CombatSimulation'
 import { QuestJournal } from './QuestJournal'
 import { SkillProgression } from './SkillProgression'
 import { questRegistry, validateQuests } from '../content/quests'
+import { SkillUnlocks } from './SkillUnlocks'
 import type { PlayerState } from '../engine/types'
 
 function run(state: PlayerState, id: string, count: number) {
@@ -46,6 +47,24 @@ function prepare() {
 }
 
 describe('fixer contracts', () => {
+  it('keeps the complete opening production route reachable through skill unlocks', () => {
+    const state = createInitialState(0)
+    const unlocks = new SkillUnlocks(state)
+    const runUnlocked = (id: string, count: number) => {
+      expect(unlocks.isUnlocked(activities[id].skillId), id).toBe(true)
+      run(state, id, count)
+    }
+    runUnlocked('abandoned_alleyways', 12)
+    expect(unlocks.isUnlocked('electronics')).toBe(false)
+    runUnlocked('smelt_scrap', 3)
+    runUnlocked('reclaim_wire', 1)
+    runUnlocked('assemble_circuit', 1)
+    runUnlocked('craft_salvage_tool', 1)
+    expect(new Equipment(state).equip('salvage_tool').success).toBe(true)
+    new QuestJournal(state).update()
+    for (const id of ['extraction', 'data_mining', 'biocultivation']) expect(unlocks.isUnlocked(id)).toBe(true)
+  })
+
   it('guides an achievable gathering-to-combat route and retains spent ingredient milestones', () => {
     const state = prepare()
     expect(validateQuests()).toEqual([])
@@ -55,10 +74,21 @@ describe('fixer contracts', () => {
     expect(new QuestJournal(state).progress('district_supplies', 'culture')).toBe(8)
     expect(new QuestJournal(state).status(questRegistry.get('first_breach')!)).toBe('available')
     expect(state.questProgress!.completedIds).not.toContain('first_breach')
+    expect(new SkillUnlocks(state).isUnlocked('programming')).toBe(false)
+    expect(new QuestJournal(state).status(questRegistry.get('specialist_programming')!)).toBe('locked')
     state.activeActivityId = 'battle_enemy_ballistic_t0'
     const victory = processElapsed(state, 10000, () => 0, 200000)
     expect(victory.actionsCompleted).toBeGreaterThan(0)
     expect(state.questProgress!.completedIds).toContain('first_breach')
+    const unlocks = new SkillUnlocks(state)
+    for (const id of ['procurement', 'programming', 'cybernetics', 'robotics', 'hacking', 'infiltration', 'streetwise', 'operations', 'automation']) {
+      expect(unlocks.isUnlocked(id)).toBe(true)
+      expect(new QuestJournal(state).status(questRegistry.get(`specialist_${id}`)!)).toBe('available')
+    }
+    state.inventory.data_t0 = 2
+    state.inventory.circuit_t0 = 1
+    run(state, 'write_software_t0', 1)
+    expect(state.questProgress!.completedIds).toContain('specialist_programming')
     state.inventory = {}
     state.equipment = {}
     new QuestJournal(state).update()
@@ -242,7 +272,8 @@ describe('fixer contracts', () => {
     state.activeActivityId = 'battle_enemy_ballistic_t7'
     const summary = processElapsed(state, 20000, () => 0, state.lastUpdatedAt + 20000)
     expect(summary.actionsCompleted).toBeGreaterThan(0)
-    expect(summary.currencyGained).toBe(295)
+    expect(summary.questsCompleted).toContain('specialist_automation')
+    expect(summary.currencyGained).toBe(300)
     for (let tier = 1; tier <= 7; tier++) expect(state.questProgress!.completedIds).toContain(`district_clearance_t${tier}`)
     expect(Object.values(state.skills).every((skill) => skill.experience === 0)).toBe(true)
     const wallet = state.credits

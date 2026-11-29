@@ -98,6 +98,25 @@ export const questRegistry = new ContentRegistry<QuestDefinition>([
         activityIds: activityRegistry.all().filter((activity) => activity.skillId === 'crypto_mining').map((activity) => activity.id),
         leads: [action('relay_chain')] },
     ], { currency: 5, experience: { crypto_mining: 10 } }),
+  ...([
+    ['procurement', 'Broker Connections', 'buy_ore_t0', 'Arrange an ore delivery through a street supplier.'],
+    ['programming', 'Code on the Street', 'write_software_t0', 'Compile breach software from network data and circuits.'],
+    ['cybernetics', 'Under the Skin', 'build_implant_t0', 'Build a field implant from circuitry and cultures.'],
+    ['robotics', 'A Helping Hand', 'build_drone_t0', 'Assemble a drone for the work ahead.'],
+    ['hacking', 'Open Channel', 'hack_network_t0', 'Slot a cyberdeck and use breach software to crack a network.'],
+    ['infiltration', 'Through the Back Door', 'infiltrate_site_t0', 'Use an implant and field intelligence to infiltrate a site.'],
+    ['streetwise', 'Calling in Favors', 'contact_contract_t0', 'Deliver intelligence and medical supplies to a contact.'],
+    ['operations', 'Side Business', 'run_business_t0', 'Slot a drone and supply it to start a business operation.'],
+  ] as const).map(([skillId, name, activityId, description]) =>
+    new QuestDefinition(`specialist_${skillId}`, name, description, 'side', ['first_breach'], [
+      { id: 'gig', label: `Complete a ${skillRegistry.get(skillId)!.name} gig`, target: 1, kind: 'activity',
+        activityIds: [activityId], leads: [action(activityId)] },
+    ], { currency: 5, experience: { [skillId]: 10 } })),
+  new QuestDefinition('specialist_automation', 'Hands Off the Controls',
+    'Commission an installation in Automation and bring the skill to level 2.', 'side', ['first_breach'], [
+      { id: 'level', label: 'Reach Automation level 2', target: 2, kind: 'level',
+        skillIds: ['automation'], leads: [tab('skills')] },
+    ], { currency: 5, experience: { automation: 10 } }),
   ...progressionLevels.slice(1).map((level, index) => {
     const tier = index + 1
     return new QuestDefinition(`district_clearance_t${tier}`, `${progressionDistricts[tier]} Clearance // Level ${level}`,

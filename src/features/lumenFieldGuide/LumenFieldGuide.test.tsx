@@ -11,6 +11,23 @@ import { petRegistry } from '../../content/pets'
 afterEach(cleanup)
 
 describe('LUMEN-8 knowledge', () => {
+  it('shows locked skills and their contract requirements without opening their gigs', () => {
+    const state = createInitialState(0)
+    const onOpenActivity = vi.fn()
+    render(<LumenFieldGuide playerState={state} playerSkills={state.skills} inventory={{}} activityMastery={{}} onOpenActivity={onOpenActivity} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Skills/ }))
+    const electronics = screen.getByRole('button', { name: /Electronics.*LOCKED/ })
+    fireEvent.click(electronics)
+    expect(screen.getByRole('article').textContent).toContain('Recover Copper Wire')
+    fireEvent.click(screen.getByRole('button', { name: /^Activities/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: /Search LUMEN-8/ }), { target: { value: 'Assemble Circuit Boards' } })
+    fireEvent.click(screen.getByRole('button', { name: /Assemble Circuit Boards/ }))
+    const open = screen.getByRole('button', { name: 'Open in Electronics' })
+    expect(open.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(open)
+    expect(onOpenActivity).not.toHaveBeenCalled()
+  })
+
   it('presents knowledge and tips through LUMEN-8 without changing the knowledge selection', () => {
     const state = createInitialState(0)
     const onOpenActivity = vi.fn()
@@ -150,7 +167,9 @@ describe('LUMEN-8 knowledge', () => {
     const state = createInitialState(0)
     render(<LumenFieldGuide playerSkills={state.skills} inventory={{}} activityMastery={{}} onOpenActivity={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /^Patch Notes/ }))
-    expect(within(screen.getByRole('article')).getByRole('heading', { name: /Version 0\.1\.2/ })).toBeDefined()
+    expect(within(screen.getByRole('article')).getByRole('heading', { name: /Version 0\.1\.3/ })).toBeDefined()
+    expect(within(screen.getByRole('article')).getByText(/Set an optional Make X count/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /Version 0\.1\.2/ }))
     expect(within(screen.getByRole('article')).getByText(/Combat training is more evenly shared/)).toBeDefined()
     expect(screen.getByRole('article').textContent).not.toMatch(/golden|palette/i)
     expect(screen.getByRole('article').textContent).not.toMatch(/\d+(?:\.\d+)?%|\d[\d,]* PLS|rounded down|fence value/i)

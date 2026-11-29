@@ -8,6 +8,7 @@ import { EquipmentItem, equipmentSlots } from './EquipmentItem'
 import type { EquipmentSlot } from './EquipmentItem'
 import { Inventory } from './Inventory'
 import { WeaponLoadout } from './WeaponLoadout'
+import { PerformanceTracker } from './PerformanceTracker'
 
 export interface GearLease {
   itemId: string
@@ -124,6 +125,8 @@ export class GearRental {
     const duration = this.durationMs(hours)
     const existing = this.lease(item.slot)
     this.state.credits -= fee
+    new PerformanceTracker(this.state).add('currencySpent', 'Gear leases', fee)
+    new PerformanceTracker(this.state).add('milestones', existing?.itemId === item.id ? 'Gear leases extended' : 'Gear leased', 1)
     if (existing?.itemId === item.id) {
       existing.expiresAt += duration
       return { success: true, message: `Lease on ${item.name} extended by ${GearRental.formatDuration(duration)} for ${fee.toLocaleString()} ${currency.symbol}.` }

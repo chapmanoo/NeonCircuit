@@ -1,5 +1,6 @@
 import type { PlayerState } from '../engine/types'
 import { skillRegistry } from '../content/skills'
+import { PerformanceTracker } from './PerformanceTracker'
 
 export class SkillProgression {
   private readonly state: PlayerState
@@ -22,6 +23,7 @@ export class SkillProgression {
     if (!skill) return 0
     const maximumLevel = skillRegistry.get(skillId)?.maximumLevel
     if (!maximumLevel) throw new Error(`Unknown progression skill: ${skillId}`)
+    new PerformanceTracker(this.state).add('experienceBySkill', skillId, amount)
     if (skill.level >= maximumLevel) {
       skill.experience = 0
       skill.mastery += amount

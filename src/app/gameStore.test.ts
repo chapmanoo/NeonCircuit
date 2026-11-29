@@ -5,6 +5,8 @@ import { loadGame, saveGame } from '../engine/persistence'
 import { currentVersion } from '../content/patchNotes'
 import { SkillProgression } from '../domain/SkillProgression'
 import { FactionNetwork } from '../domain/FactionNetwork'
+import { QuestJournal } from '../domain/QuestJournal'
+import type { PlayerState } from '../engine/types'
 
 vi.mock('../engine/persistence', () => ({
   saveGame: vi.fn(async () => {}),
@@ -16,7 +18,131 @@ beforeEach(() => {
   useGameStore.setState({ state: createInitialState(0), hydrated: true, notice: null, offlineSummary: null })
 })
 
+function unlockFabrication(state: PlayerState) {
+  state.questProgress!.acquiredItems = { scrap_metal: 24, alloy_ingot: 3, wire_bundle: 2, circuit: 1 }
+  new QuestJournal(state).update()
+}
+
 describe('production commands', () => {
+  it('validates, saves, switches and stops limited gigs without leaking the limit', () => {
+    const state = useGameStore.getState().state
+    unlockFabrication(state)
+    state.inventory = { scrap_metal: 20 }
+    useGameStore.getState().startActivity('smelt_scrap', 0)
+    expect(useGameStore.getState().notice?.success).toBe(false)
+    expect(state.activeActivityId).toBe('abandoned_alleyways')
+    useGameStore.getState().startActivity('abandoned_alleyways', 2)
+    expect(useGameStore.getState().notice?.success).toBe(false)
+    useGameStore.getState().startActivity('smelt_scrap', 2)
+    expect(useGameStore.getState().state.activityActionsRemaining).toBe(2)
+    expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activityActionsRemaining: 2 }))
+    useGameStore.getState().startActivity('abandoned_alleyways')
+    expect(useGameStore.getState().state.activityActionsRemaining).toBeUndefined()
+    useGameStore.getState().startActivity('smelt_scrap', 1)
+    useGameStore.getState().stopActivity()
+    expect(useGameStore.getState().state.activityActionsRemaining).toBeUndefined()
+  })
+
+  it('caps a requested count to the limiting material or currency', () => {
+    const state = useGameStore.getState().state
+    unlockFabrication(state)
+    state.inventory = { alloy_ingot: 10, circuit: 4 }
+    state.credits = 12
+    useGameStore.getState().startActivity('craft_salvage_tool', 100)
+    expect(useGameStore.getState().state.activityActionsRemaining).toBe(2)
+    expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activityActionsRemaining: 2 }))
+  })
+
+  it('saves limited progress after a tick and offline completion during hydration', async () => {
+    const now = 120000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const state = useGameStore.getState().state
+      unlockFabrication(state)
+      state.inventory = { scrap_metal: 12 }
+      useGameStore.getState().startActivity('smelt_scrap', 2)
+      vi.mocked(saveGame).mockClear()
+      useGameStore.getState().tick(6000)
+      expect(useGameStore.getState().state.activityActionsRemaining).toBe(1)
+      expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activityActionsRemaining: 1 }))
+      const saved = structuredClone(useGameStore.getState().state)
+      saved.lastUpdatedAt = now - 12000
+      vi.mocked(loadGame).mockResolvedValueOnce(saved)
+      vi.mocked(saveGame).mockClear()
+      useGameStore.setState({ hydrated: false })
+      await useGameStore.getState().hydrate()
+      expect(useGameStore.getState().state.activeActivityId).toBeNull()
+      expect(useGameStore.getState().offlineSummary?.completionMessage).toContain('requested actions complete')
+      expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activeActivityId: null }))
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('clears and persists log counters without resetting gameplay or combat XP', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(123456)
+    try {
+      const state = useGameStore.getState().state
+      state.inventory.scrap_metal = 3
+      state.skills.scavenging.experience = 5
+      state.combat!.health = 72
+      state.combat!.victories = 4
+      state.combat!.defeats = 2
+      state.combat!.enemyDefeats = { enemy_tech_t0: 4 }
+      state.combat!.consumablesUsed = { ammo_t0: 3 }
+      state.combat!.experienceBySkill = { defence: 12 }
+      state.performance!.itemsAcquired = { scrap_metal: 10 }
+      state.performance!.combat.damageDealt = 30
+      const before = structuredClone(state)
+      useGameStore.getState().resetPerformanceLog()
+      const cleared = useGameStore.getState().state
+      expect(cleared.performance).toMatchObject({ trackedFrom: 123456, itemsAcquired: {}, combat: { damageDealt: 0 } })
+      expect(cleared.combat).toMatchObject({ health: 72, victories: 0, defeats: 0, enemyDefeats: {}, consumablesUsed: {}, experienceBySkill: { defence: 12 } })
+      expect(cleared.inventory).toEqual(before.inventory)
+      expect(cleared.skills).toEqual(before.skills)
+      expect(cleared.questProgress).toEqual(before.questProgress)
+      expect(cleared.activeActivityId).toBe(before.activeActivityId)
+      expect(saveGame).toHaveBeenCalledWith(cleared)
+      const reloaded = upgradePlayerState(structuredClone(cleared))
+      expect(reloaded.performance).toEqual(cleared.performance)
+      expect(reloaded.combat!.victories).toBe(0)
+      new QuestJournal(reloaded).acquire('scrap_metal', 1)
+      expect(reloaded.performance!.itemsAcquired.scrap_metal).toBe(1)
+      expect(reloaded.performance!.trackedFrom).toBe(123456)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('stops and persists a locked gig on load without simulating its offline progress', async () => {
+    const saved = createInitialState(Date.now() - 60000)
+    saved.skills.hacking.level = 10
+    saved.activeActivityId = 'hack_network_t0'
+    saved.activityProgressMs = 1000
+    vi.mocked(loadGame).mockResolvedValueOnce(saved)
+    useGameStore.setState({ hydrated: false })
+    await useGameStore.getState().hydrate()
+    const loaded = useGameStore.getState()
+    expect(loaded.state.activeActivityId).toBeNull()
+    expect(loaded.state.activityProgressMs).toBe(0)
+    expect(loaded.state.skills.hacking.level).toBe(10)
+    expect(loaded.notice?.message).toContain('Open Channel')
+    expect(loaded.offlineSummary?.actionsCompleted).toBe(0)
+    expect(loaded.offlineSummary?.interruptionMessage).toContain('Open Channel')
+    expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activeActivityId: null }))
+  })
+
+  it('rejects attempts to start a gig before its skill contract is open', () => {
+    useGameStore.getState().startActivity('smelt_scrap')
+    expect(useGameStore.getState().state.activeActivityId).toBe('abandoned_alleyways')
+    expect(useGameStore.getState().notice?.message).toContain('Wire the Bench')
+    const state = useGameStore.getState().state
+    new QuestJournal(state).acquire('scrap_metal', 24)
+    new QuestJournal(state).update()
+    state.inventory.scrap_metal = 4
+    useGameStore.getState().startActivity('smelt_scrap')
+    expect(useGameStore.getState().state.activeActivityId).toBe('smelt_scrap')
+  })
   it('persists faction tracking independently of quest tracking and refuses missing offers', () => {
     const now = 60 * 60 * 1000
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
@@ -344,6 +470,7 @@ describe('production commands', () => {
   })
   it('shows why crafting cannot start and preserves the previous activity', () => {
     const store = useGameStore.getState()
+    unlockFabrication(store.state)
     store.startActivity('craft_salvage_tool')
     expect(useGameStore.getState().notice?.success).toBe(false)
     expect(useGameStore.getState().notice?.message).toContain('input materials')
@@ -352,6 +479,7 @@ describe('production commands', () => {
 
   it('shows a shortage notification after a completed recipe consumes the last inputs', () => {
     const state = useGameStore.getState().state
+    unlockFabrication(state)
     state.inventory = { alloy_ingot: 2, circuit: 1 }
     useGameStore.getState().startActivity('craft_salvage_tool')
     useGameStore.getState().tick(10000)
@@ -362,6 +490,7 @@ describe('production commands', () => {
   })
 
   it('keeps the player idle after manually stopping automatic recovery', () => {
+    unlockFabrication(useGameStore.getState().state)
     useGameStore.getState().state.inventory = { alloy_ingot: 2, circuit: 1 }
     useGameStore.getState().startActivity('craft_salvage_tool')
     useGameStore.getState().tick(10000)

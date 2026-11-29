@@ -1,5 +1,6 @@
 import type { CommandResult, PlayerState } from '../engine/types'
 import { currency } from '../content/currency'
+import { PerformanceTracker } from './PerformanceTracker'
 
 /** Sells additional storage slots at a rising Pulsecoin price. */
 export class InventoryExpansion {
@@ -29,6 +30,8 @@ export class InventoryExpansion {
     if (this.state.inventoryCapacity >= this.maximumCapacity) return { success: false, message: 'Your locker is already as big as the landlord allows.' }
     if (this.state.credits < this.cost) return { success: false, message: `The landlord wants ${this.cost} ${currency.symbol} for more locker space.` }
     this.state.credits -= this.cost
+    new PerformanceTracker(this.state).add('currencySpent', 'Locker expansion', this.cost)
+    new PerformanceTracker(this.state).add('milestones', 'Locker expansions', 1)
     this.state.inventoryCapacity = Math.min(this.maximumCapacity, this.state.inventoryCapacity + InventoryExpansion.slotsPerPurchase)
     return { success: true, message: `Locker lease extended: storage expanded to ${this.state.inventoryCapacity} slots.` }
   }

@@ -14,6 +14,7 @@ import { installationRegistry } from './installations'
 import { petRegistry } from './pets'
 import { npcRegistry } from './npcs'
 import { factionContractRegistry, factionRegistry } from './factions'
+import { SkillUnlocks } from '../domain/SkillUnlocks'
 
 export function validateContent(): string[] {
   const errors: string[] = []
@@ -132,5 +133,5 @@ export function validateContent(): string[] {
       if (contract.currencyReward <= fenceValue) errors.push(`${contract.id}: faction reward must exceed fence value`)
     }
   }
-  return [...errors, ...validateQuests()]
+  return [...errors, ...validateQuests(), ...SkillUnlocks.validate()]
 }

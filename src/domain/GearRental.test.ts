@@ -45,6 +45,9 @@ describe('GearRental', () => {
     expect(rental.rent('weapon_ballistic_t1', 4, 0).success).toBe(true)
     expect(state.credits).toBe(0)
     expect(state.gearLeases?.weapon?.expiresAt).toBe(5.2 * hour)
+    expect(state.performance!.currencySpent['Gear leases']).toBe(fee + extensionFee)
+    expect(state.performance!.milestones['Gear leased']).toBe(1)
+    expect(state.performance!.milestones['Gear leases extended']).toBe(1)
   })
 
   it.each([[1, 0, 60], [19, 0, 60], [20, 5, 63], [39, 5, 63], [40, 10, 66],

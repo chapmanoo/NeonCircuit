@@ -1,4 +1,5 @@
 import { SkillProgression } from './SkillProgression'
+import { PerformanceTracker } from './PerformanceTracker'
 import type { PetProgressState, PlayerState } from '../engine/types'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -45,6 +46,7 @@ export class PetProgression {
       }
     }
 
+    new PerformanceTracker(this.state).add('milestones', 'Companion XP earned', experienceGained)
     return { experienceGained, levelsGained: progress.level - initialLevel }
   }
 

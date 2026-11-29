@@ -21,6 +21,7 @@ import { compareVersions, currentVersion, legacyVersion } from '../content/patch
 import { PetCollection } from '../domain/PetCollection'
 import { TutorialReplay } from '../domain/TutorialReplay'
 import { FactionNetwork } from '../domain/FactionNetwork'
+import { PerformanceTracker } from '../domain/PerformanceTracker'
 
 export function experienceRequired(level: number): number {
   return new SkillProgression(createInitialState(0)).experienceRequired(level)
@@ -67,6 +68,7 @@ export function createInitialState(now: number = Date.now()): PlayerState {
     pets: PetCollection.restore(undefined),
     boost: createBoostState(now),
     factionState: FactionNetwork.restore(undefined),
+    performance: PerformanceTracker.empty(now),
   }
   new QuestJournal(state).update()
   return state
@@ -81,12 +83,20 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
   if (state.textSize !== undefined && state.textSize !== 'small' && state.textSize !== 'medium' && state.textSize !== 'large') throw new Error('Invalid saved text size')
   if (state.panelSize !== undefined && state.panelSize !== 'small' && state.panelSize !== 'medium' && state.panelSize !== 'large') throw new Error('Invalid saved panel size')
   if (state.trackedContractId !== undefined && (typeof state.trackedContractId !== 'string' || !questRegistry.has(state.trackedContractId))) throw new Error('Invalid tracked contract')
+  if (state.activityActionsRemaining !== undefined) {
+    const activity = state.activeActivityId ? activities[state.activeActivityId] : undefined
+    if (!Number.isSafeInteger(state.activityActionsRemaining) || state.activityActionsRemaining < 1 ||
+      !activity || activity instanceof CombatActivityDefinition || (!activity.inputs.length && !activity.currencyCost)) {
+      throw new Error('Invalid saved activity quantity')
+    }
+  }
   const upgraded = { ...state, skills: { ...state.skills }, activityMastery: { ...state.activityMastery }, equipment: { ...state.equipment },
     lastSeenVersion, fontStyle: state.fontStyle ?? 'circuit',
     colorScheme: state.colorScheme ?? 'neon', textSize: state.textSize ?? 'medium', panelSize: state.panelSize ?? 'medium',
     weaponState: state.weaponState ? { ...state.weaponState } : null,
     itemCharges: Object.fromEntries(Object.entries(state.itemCharges ?? {}).map(([id, charges]) => [id, [...charges]])),
     combat: { ...initialCombatState(), ...state.combat } }
+  upgraded.performance = state.performance === undefined ? undefined : PerformanceTracker.restore(state.performance, upgraded)
   const tutorial = state.tutorial
   if (tutorial !== undefined && (!tutorial || !Number.isSafeInteger(tutorial.stage) || tutorial.stage < 0 || tutorial.stage > 5 ||
     typeof tutorial.fieldGuideUnlocked !== 'boolean' ||
@@ -121,6 +131,13 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
   const combat = upgraded.combat
   combat.experienceBySkill = { ...combat.experienceBySkill }
   combat.events = [...(combat.events ?? [])]
+  const validCounts = (value: unknown, hasId: (id: string) => boolean): value is Record<string, number> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value) &&
+    Object.entries(value).every(([id, count]) => hasId(id) && typeof count === 'number' && Number.isSafeInteger(count) && count >= 0)
+  if (!validCounts(combat.enemyDefeats, (id) => enemyRegistry.has(id)) ||
+    !validCounts(combat.consumablesUsed, (id) => itemRegistry.has(id))) throw new Error('Invalid saved combat tracker')
+  combat.enemyDefeats = { ...combat.enemyDefeats }
+  combat.consumablesUsed = { ...combat.consumablesUsed }
   if (combat.activePharmaceutical) combat.activePharmaceutical = { ...combat.activePharmaceutical }
   if ([combat.health, combat.enemyHealth, combat.enemyAttackProgressMs].some((value) => !Number.isFinite(value) || value < 0) ||
     !Number.isSafeInteger(combat.defeats) || combat.defeats < 0 ||
@@ -170,6 +187,11 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
   const journal = new QuestJournal(upgraded)
   if (!state.questProgress) journal.seedLegacyHistory()
   journal.restorePetRewards()
+  if (state.performance === undefined) {
+    const earnedDuringUpgrade = upgraded.performance?.currencyEarned
+    upgraded.performance = PerformanceTracker.restore(undefined, upgraded)
+    if (earnedDuringUpgrade) upgraded.performance.currencyEarned = { ...earnedDuringUpgrade }
+  }
   return upgraded
 }
 

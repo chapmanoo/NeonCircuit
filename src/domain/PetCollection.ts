@@ -2,6 +2,7 @@ import { petRegistry } from '../content/pets'
 import { itemRegistry } from '../content/items'
 import { Inventory } from './Inventory'
 import { PetProgression } from './PetProgression'
+import { PerformanceTracker } from './PerformanceTracker'
 import type { PetDefinition } from './Pet'
 import type { PetDurationModifier } from './Pet'
 import type { RarePetDrop } from './Activity'
@@ -139,6 +140,7 @@ export class PetCollection {
           break
         }
         summary.itemsConsumed[feedItemId] = (summary.itemsConsumed[feedItemId] ?? 0) + pet.feedQuantity
+        new PerformanceTracker(this.state).add('itemsConsumed', feedItemId, pet.feedQuantity)
         this.awardExperience(id, this.upkeepExperience(pet, feedItemId), summary)
         dueAt += pet.feedIntervalMs
         fedUntil = dueAt
@@ -213,13 +215,14 @@ export class PetCollection {
   }
 
   /** Grants a registered pet once. The caller owns persistence and any player-facing message. */
-  acquire(id: string, now: number): boolean {
+  acquire(id: string, now: number, record = true): boolean {
     const pet = this.catalogue.get(id)
     if (!pet) throw new Error(`Unknown pet reward: ${id}`)
     if (this.isOwned(id) || this.isConsumed(id) || pet.mergeFrom.length) return false
     this.state.pets!.ownedIds.push(id)
     this.state.pets!.fedUntil[id] = now + pet.feedIntervalMs
     this.state.pets!.progress[id] = { level: 1, experience: 0 }
+    if (record) new PerformanceTracker(this.state).add('milestones', 'Companions acquired', 1)
     return true
   }
 
@@ -233,6 +236,7 @@ export class PetCollection {
     if (level < requiredLevel) return { success: false, message: `${pet.name} requires Procurement level ${requiredLevel}.` }
     if (this.state.credits < price) return { success: false, message: `${pet.name} costs ${price} PLS; your wallet is short.` }
     this.state.credits -= price
+    new PerformanceTracker(this.state).add('currencySpent', 'Companions', price)
     this.acquire(id, now)
     return { success: true, message: `Procured ${pet.name} for ${price} PLS.` }
   }
@@ -251,6 +255,7 @@ export class PetCollection {
     }
     collection.ownedIds.push(id)
     collection.progress[id] = { level: PetProgression.maximumLevel, experience: 0 }
+    new PerformanceTracker(this.state).add('milestones', 'Companions merged', 1)
     if (wasActive) collection.activeId = id
     return { success: true, message: `${pet.name} formed! Your companions' bonus effects are united, with no upkeep required.` }
   }

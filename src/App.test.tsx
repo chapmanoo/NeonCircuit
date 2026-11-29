@@ -15,6 +15,7 @@ import { QuestJournal } from './domain/QuestJournal'
 import { FactionNetwork } from './domain/FactionNetwork'
 import type { PlayerState } from './engine/types'
 import { currentVersion } from './content/patchNotes'
+import { questRegistry } from './content/quests'
 
 vi.mock('./engine/persistence', () => ({
   loadGame: vi.fn(async () => null),
@@ -39,6 +40,21 @@ async function openApp(newPlayer = false) {
   }
 }
 
+function unlockAllSkillsForInterface() {
+  act(() => {
+    const state = useGameStore.getState().state
+    const complete = (id: string) => {
+      const quest = questRegistry.get(id)!
+      quest.prerequisites.forEach(complete)
+      if (state.questProgress!.completedIds.includes(id)) return
+      state.questProgress!.objectives[id] = Object.fromEntries(quest.objectives.map((objective) => [objective.id, objective.target]))
+      state.questProgress!.completedIds.push(id)
+    }
+    complete('first_breach')
+    useGameStore.setState({ state: { ...state } })
+  })
+}
+
 function stateAtMissingSalvageTool(inventory: PlayerState['inventory'] = {}, tutorialStage = 1) {
   const state = createInitialState()
   state.tutorial = { stage: tutorialStage, fieldGuideUnlocked: true }
@@ -52,6 +68,75 @@ function stateAtMissingSalvageTool(inventory: PlayerState['inventory'] = {}, tut
 }
 
 describe('progression interface', () => {
+  it('offers optional action limits only on consuming gigs and shows the remaining count', async () => {
+    await openApp()
+    expect(screen.queryByLabelText(/Make X actions/)).toBeNull()
+    act(() => {
+      const state = useGameStore.getState().state
+      new QuestJournal(state).acquire('scrap_metal', 24)
+      new QuestJournal(state).update()
+      state.inventory.scrap_metal = 12
+      useGameStore.setState({ state: { ...state } })
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Choose a skill' }), { target: { value: 'refining' } })
+    const input = screen.getByLabelText('Make X actions for Smelt Alloy Ingots')
+    fireEvent.change(input, { target: { value: '100' } })
+    expect(input).toHaveProperty('value', '3')
+    expect(screen.getByText(/Max 3 actions with current supplies/)).toBeDefined()
+    act(() => {
+      const state = useGameStore.getState().state
+      state.inventory.scrap_metal = 8
+      useGameStore.setState({ state: { ...state } })
+    })
+    expect(input).toHaveProperty('value', '2')
+    fireEvent.change(input, { target: { value: '2' } })
+    const card = input.closest('article')!
+    const start = within(card).getByRole('button', { name: 'JACK IN' })
+    expect(input.closest('.activity-actions')).toBe(start.parentElement)
+    fireEvent.click(start)
+    expect(useGameStore.getState().state.activityActionsRemaining).toBe(2)
+    expect(screen.getByText('MAKE X // 2 actions remaining')).toBeDefined()
+  })
+
+  it('reveals navigation and skills as the opening contracts advance', async () => {
+    await openApp(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin first shift' }))
+    const navigation = within(screen.getByRole('navigation'))
+    expect(navigation.queryByRole('button', { name: 'skills' })).toBeNull()
+    expect(navigation.queryByRole('button', { name: 'combat' })).toBeNull()
+    expect(navigation.queryByRole('button', { name: 'equipment' })).toBeNull()
+    fireEvent.click(navigation.getByRole('button', { name: 'contracts' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Scope out Abandoned Alleyways' }))
+    fireEvent.click(navigation.getByRole('button', { name: 'skills' }))
+    expect(navigation.getByRole('button', { name: 'Scavenging' })).toBeDefined()
+    expect(navigation.queryByRole('button', { name: 'Refining' })).toBeNull()
+    act(() => {
+      const state = useGameStore.getState().state
+      new QuestJournal(state).acquire('scrap_metal', 24)
+      new QuestJournal(state).update()
+      useGameStore.setState({ state: { ...state } })
+    })
+    expect(navigation.getByRole('button', { name: 'Refining' })).toBeDefined()
+    expect(navigation.queryByRole('button', { name: 'Electronics' })).toBeNull()
+    act(() => {
+      const state = useGameStore.getState().state
+      new QuestJournal(state).acquire('wire_bundle', 2)
+      new QuestJournal(state).update()
+      useGameStore.setState({ state: { ...state } })
+    })
+    expect(navigation.getByRole('button', { name: 'Electronics' })).toBeDefined()
+  })
+
+  it('does not keep a locked skill selected after the operator is reset', async () => {
+    await openApp()
+    unlockAllSkillsForInterface()
+    const picker = screen.getByRole('combobox', { name: 'Choose a skill' })
+    fireEvent.change(picker, { target: { value: 'hacking' } })
+    expect(picker).toHaveProperty('value', 'hacking')
+    act(() => useGameStore.getState().reset())
+    expect(picker).toHaveProperty('value', 'scavenging')
+  })
+
   it('lets LUMEN-8 introduce and guide the first faction visit without accepting a contract', async () => {
     const state = createInitialState()
     state.tutorial = { stage: 5, fieldGuideUnlocked: true }
@@ -641,14 +726,68 @@ describe('progression interface', () => {
     }
   })
 
+  it('opens slot-specific locker alternatives and swaps gear with requirement checks', async () => {
+    await openApp()
+    act(() => {
+      const state = useGameStore.getState().state
+      state.activeActivityId = null
+      state.equipment = { utility: 'salvage_tool' }
+      state.inventory = { soldering_rig: 1, precision_tool: 1, weapon_melee_t0: 1 }
+      state.skills.fabrication.level = 5
+      useGameStore.setState({ state: { ...state } })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter equipment slot' }), { target: { value: 'weapon' } })
+    const utility = screen.getByRole('button', { name: 'Swap utility slot' })
+    expect(utility.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(utility)
+    expect(utility.getAttribute('aria-expanded')).toBe('true')
+    const alternatives = screen.getByRole('region', { name: 'utility slot alternatives' })
+    expect(within(alternatives).queryByText(items.weapon_melee_t0.name)).toBeNull()
+    expect(within(alternatives).queryByText(items.salvage_tool.name)).toBeNull()
+    expect(within(alternatives).getByRole('button', { name: 'SLOT IN Precision Salvage Array' })).toHaveProperty('disabled', true)
+    expect(within(alternatives).getByText(/requires Fabrication level 10/)).toBeDefined()
+    fireEvent.click(within(alternatives).getByRole('button', { name: 'SLOT IN Portable Soldering Rig' }))
+    expect(useGameStore.getState().state.equipment?.utility).toBe('soldering_rig')
+    expect(useGameStore.getState().state.inventory.salvage_tool).toBe(1)
+    expect(within(alternatives).getByRole('button', { name: 'SLOT IN Salvage Multitool' })).toBeDefined()
+    fireEvent.click(utility)
+    expect(utility.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('region', { name: 'utility slot alternatives' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Swap body slot' }))
+    expect(screen.getByRole('region', { name: 'body slot alternatives' }).textContent).toContain('No alternative gear')
+    fireEvent.click(utility)
+    expect(screen.queryByRole('region', { name: 'body slot alternatives' })).toBeNull()
+  })
+
+  it('can replace leased gear with an owned copy from the slot menu', async () => {
+    await openApp()
+    act(() => {
+      const state = useGameStore.getState().state
+      state.activeActivityId = null
+      state.equipment = { utility: 'salvage_tool' }
+      state.gearLeases = { utility: { itemId: 'salvage_tool', expiresAt: state.lastUpdatedAt + GearRental.hourMs } }
+      state.inventory = { salvage_tool: 1 }
+      useGameStore.setState({ state: { ...state } })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Swap utility slot' }))
+    const alternatives = screen.getByRole('region', { name: 'utility slot alternatives' })
+    fireEvent.click(within(alternatives).getByRole('button', { name: 'SLOT IN Salvage Multitool' }))
+    expect(useGameStore.getState().state.equipment?.utility).toBe('salvage_tool')
+    expect(useGameStore.getState().state.gearLeases?.utility).toBeUndefined()
+    expect(useGameStore.getState().state.inventory.salvage_tool ?? 0).toBe(0)
+    expect(within(alternatives).getByText(/No alternative gear/)).toBeDefined()
+  })
+
   it('keeps the Equipment Pet Module and Menagerie active companion synchronized and persisted', async () => {
     await openApp()
     fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
     const emptyModule = screen.getByRole('article', { name: 'Pet Module' })
     expect(within(emptyModule).queryByRole('combobox')).toBeNull()
-    expect(within(emptyModule).getByRole('button', { name: 'Remove Pet' })).toHaveProperty('disabled', true)
+    expect(within(emptyModule).getAllByRole('button')).toHaveLength(1)
     const initialPetState = structuredClone(useGameStore.getState().state.pets)
-    fireEvent.click(within(emptyModule).getByRole('button', { name: 'Select Pet' }))
+    fireEvent.click(within(emptyModule).getByRole('button', { name: 'Manage Pet' }))
     expect(screen.getByRole('heading', { name: 'Menagerie' })).toBeDefined()
     expect(useGameStore.getState().state.pets).toEqual(initialPetState)
     fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
@@ -658,7 +797,7 @@ describe('progression interface', () => {
       useGameStore.setState({ state: { ...state } })
     })
     const progress = structuredClone(useGameStore.getState().state.pets!.progress)
-    fireEvent.click(screen.getByRole('button', { name: 'Select Pet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Pet' }))
     expect(useGameStore.getState().state.pets!.activeId).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Inspect Green Slime' }))
     fireEvent.click(screen.getByRole('button', { name: 'MAKE ACTIVE' }))
@@ -672,23 +811,21 @@ describe('progression interface', () => {
     fireEvent.click(screen.getByRole('button', { name: 'DISMISS' }))
     fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
     expect(within(screen.getByRole('article', { name: 'Pet Module' })).getByRole('heading', { name: 'Empty socket' })).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: 'Select Pet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Pet' }))
     fireEvent.click(screen.getByRole('button', { name: 'Inspect Green Slime' }))
     fireEvent.click(screen.getByRole('button', { name: 'MAKE ACTIVE' }))
     fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
     expect(within(screen.getByRole('article', { name: 'Pet Module' })).getByRole('heading', { name: 'Green Slime' })).toBeDefined()
     expect(screen.getByRole('article', { name: 'Pet Module' }).querySelector('svg')?.getAttribute('data-icon-id')).toBe('pet:green_slime')
-    fireEvent.click(screen.getByRole('button', { name: 'Select Pet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Pet' }))
     expect(useGameStore.getState().state.pets!.activeId).toBe('green_slime')
-    fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Pet' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect Green Slime' }))
+    fireEvent.click(screen.getByRole('button', { name: 'DISMISS' }))
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
       pets: expect.objectContaining({ activeId: null }),
     }))
     expect(useGameStore.getState().state.pets!.progress).toEqual(progress)
     expect(useGameStore.getState().state.pets!.ownedIds).toEqual(['green_slime'])
-    fireEvent.click(screen.getByRole('button', { name: 'pets' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect Green Slime' }))
     expect(screen.getByRole('button', { name: 'MAKE ACTIVE' })).toBeDefined()
   })
 
@@ -741,6 +878,8 @@ describe('progression interface', () => {
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: currentVersion }))
     fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
     fireEvent.click(screen.getByRole('button', { name: /^Patch Notes/ }))
+    expect(within(screen.getByRole('article')).getByText(/Set an optional Make X count/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /Version 0\.1\.2/ }))
     expect(within(screen.getByRole('article')).getByText(/Combat training is more evenly shared/)).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: /Version 0\.1\.1/ }))
     expect(within(screen.getByRole('article')).getByText(/Periodic BOOST prompts/)).toBeDefined()
@@ -764,6 +903,22 @@ describe('progression interface', () => {
     fireEvent.change(screen.getByLabelText('Import save'), { target: { files: [backup] } })
     expect(await screen.findByRole('dialog', { name: `What's New in ${currentVersion}` })).toBeDefined()
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ lastSeenVersion: '0.0.1' }))
+  })
+
+  it('stops and reports a locked active gig when importing a save', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'settings' }))
+    const saved = createInitialState()
+    saved.skills.hacking.level = 10
+    saved.activeActivityId = 'hack_network_t0'
+    saved.activityProgressMs = 1000
+    const backup = new File(['backup'], 'backup.json', { type: 'application/json' })
+    Object.defineProperty(backup, 'text', { value: async () => JSON.stringify(saved) })
+    fireEvent.change(screen.getByLabelText('Import save'), { target: { files: [backup] } })
+    await waitFor(() => expect(useGameStore.getState().state.activeActivityId).toBeNull())
+    expect(useGameStore.getState().state.skills.hacking.level).toBe(10)
+    expect(useGameStore.getState().notice?.message).toContain('Open Channel')
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ activeActivityId: null, activityProgressMs: 0 }))
   })
 
   it('blocks gameplay when a save belongs to a newer game version', async () => {
@@ -1007,6 +1162,7 @@ describe('progression interface', () => {
   })
   it('shows all live skill levels in the overview and browses a skill without replacing the active process', async () => {
     await openApp()
+    unlockAllSkillsForInterface()
     act(() => {
       const state = useGameStore.getState().state
       useGameStore.setState({ state: { ...state, skills: Object.fromEntries(
@@ -1030,6 +1186,7 @@ describe('progression interface', () => {
 
   it('expands grouped, alphabetized skill shortcuts and navigates without replacing the active gig', async () => {
     await openApp()
+    unlockAllSkillsForInterface()
     const navigation = within(screen.getByRole('navigation'))
     const toggle = navigation.getByRole('button', { name: /^skills$/ })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -1065,6 +1222,7 @@ describe('progression interface', () => {
 
   it('closes skill shortcuts after choosing a skill on mobile', async () => {
     await openApp()
+    unlockAllSkillsForInterface()
     const width = Object.getOwnPropertyDescriptor(window, 'innerWidth')
     try {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })
@@ -1085,6 +1243,7 @@ describe('progression interface', () => {
     ['Service Drone', 'Combat', 'ballistics', 'battle_enemy_tech_t0', false],
   ] as const)('opens LUMEN-8 activity %s in its action screen without starting it', async (name, destination, skillId, activityId, locked) => {
     await openApp()
+    unlockAllSkillsForInterface()
     if (destination === 'Combat') {
       act(() => {
         const state = useGameStore.getState().state
@@ -1315,6 +1474,7 @@ describe('progression interface', () => {
 
   it('tracks Defence and Vitality levels, progress and recorded combat XP', async () => {
     await openApp()
+    unlockAllSkillsForInterface()
     fireEvent.click(screen.getByRole('button', { name: 'combat' }))
     const progress = within(screen.getByRole('region', { name: 'Defence and Vitality progress' }))
     expect(progress.getByText('Defence · Level 1/99')).toBeDefined()
@@ -1447,6 +1607,7 @@ describe('progression interface', () => {
   })
   it('offers every skill and guides missing combat inputs back to their production activity', async () => {
     await openApp()
+    unlockAllSkillsForInterface()
     const picker = screen.getByRole('combobox', { name: 'Choose a skill' })
     expect(within(picker).getAllByRole('option')).toHaveLength(Object.keys(skills).length)
     act(() => {
@@ -1476,6 +1637,7 @@ describe('progression interface', () => {
 
   it('restores health only after the player stops their activity', async () => {
     await openApp()
+    unlockAllSkillsForInterface()
     act(() => {
       const state = useGameStore.getState().state
       if (!state.combat) throw new Error('Combat state must be initialized')
@@ -1493,6 +1655,7 @@ describe('progression interface', () => {
   })
   it('offers encounter navigation and persists preparation settings without selecting an XP track', async () => {
     await openApp()
+    unlockAllSkillsForInterface()
     fireEvent.click(screen.getByRole('button', { name: 'combat' }))
     expect(screen.getByRole('heading', { name: 'Combat Operations' })).toBeDefined()
     expect(screen.getByRole('heading', { name: 'Combat Encounters' })).toBeDefined()

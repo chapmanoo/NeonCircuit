@@ -4,6 +4,7 @@ import type { InstallationDefinition, ResourceBundle } from './Installation'
 import { Inventory } from './Inventory'
 import { SkillProgression } from './SkillProgression'
 import { QuestJournal } from './QuestJournal'
+import { PerformanceTracker } from './PerformanceTracker'
 
 export type BayPhase = 'locked' | 'empty' | 'idle' | 'running' | 'ready'
 
@@ -89,6 +90,7 @@ export class InstallationBays {
     if (missing) return { success: false, message: `Can't wire up ${installation.name}. ${missing}` }
     this.pay(installation.setup)
     this.rigs[index] = { installationId, startedAt: null }
+    new PerformanceTracker(this.state).add('milestones', 'Installations built', 1)
     const firstBuild = !this.isCommissioned(installationId)
     if (firstBuild) {
       this.commissioned.push(installationId)
@@ -117,6 +119,7 @@ export class InstallationBays {
     if (missing) return { success: false, message: `Upkeep unpaid; the rig stays dark. ${missing}` }
     this.pay(bay.installation.upkeep)
     this.rigs[index] = { installationId: bay.installation.id, startedAt: now }
+    new PerformanceTracker(this.state).add('milestones', 'Installation cycles started', 1)
     return { success: true, message: `Upkeep paid; the rig hums to life for ${formatDuration(bay.installation.cycleMs)}.` }
   }
 
@@ -127,6 +130,7 @@ export class InstallationBays {
     const output = bay.installation.yieldFor(this.level).filter((drop) => drop.quantity > 0)
     if (!new Inventory(this.state).exchange([], output)) return { success: false, message: 'Not enough free stash slots to take this haul.' }
     const journal = new QuestJournal(this.state)
+    new PerformanceTracker(this.state).add('milestones', 'Installation hauls collected', 1)
     for (const drop of output) journal.acquire(drop.itemId, drop.quantity)
     new SkillProgression(this.state).addExperience(bay.installation.skillId, bay.installation.experience)
     this.rigs[index] = { installationId: bay.installation.id, startedAt: null }
@@ -147,13 +151,19 @@ export class InstallationBays {
     const rig = this.rigs[index]
     if (!rig) return { success: false, message: `Bay ${index + 1} is already dark.` }
     this.rigs[index] = null
+    new PerformanceTracker(this.state).add('milestones', 'Installations decommissioned', 1)
     return { success: true, message: `Bay ${index + 1} stripped bare. Nothing you sank into the build comes back.` }
   }
 
   private pay(bundle: ResourceBundle): void {
     const inventory = new Inventory(this.state)
-    for (const drop of bundle.items) inventory.remove(drop.itemId, drop.quantity)
+    const performance = new PerformanceTracker(this.state)
+    for (const drop of bundle.items) {
+      inventory.remove(drop.itemId, drop.quantity)
+      performance.add('itemsConsumed', drop.itemId, drop.quantity)
+    }
     this.state.credits -= bundle.currency
+    performance.add('currencySpent', 'Installations', bundle.currency)
   }
 
   private describe(drops: readonly RewardDrop[]): string {

@@ -284,7 +284,7 @@ export function QuestBoard({ state, onNavigate, onTrack }: {
       <span className="level-chip">{completed}/{all.length} DONE</span></div>
     <p className="skill-description">Your fixer has a ladder for you: build a supply chain, kit out a proper combat loadout, then fight your way to Citadel clearance.
       Milestones tick over and payouts wire through automatically, even while you're jacked out. Leads only pull up the right screen; they never start or stop your current gig.
-      Contracts point the way but never lock you out of anything. Archived checks are history, not proof your stash is still stocked. Reward XP still respects skill level caps.</p>
+      Opening contracts unlocks skills as their work becomes relevant; LUMEN-8 lists each unlock requirement. Archived checks are history, not proof your stash is still stocked. Reward XP still respects skill level caps.</p>
     <div className="progression-controls"><label>Dispatch filter
       <select aria-label="Contract view" value={view} onChange={(event) => setView(event.target.value)}>
         <option value="all">All contracts</option><option value="available">Open leads</option>

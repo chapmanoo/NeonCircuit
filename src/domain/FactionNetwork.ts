@@ -2,6 +2,7 @@ import type { CommandResult, FactionContractRecord, FactionState, PlayerState } 
 import { factionContractRegistry, factionRegistry } from '../content/factions'
 import { itemRegistry } from '../content/items'
 import { Inventory } from './Inventory'
+import { PerformanceTracker } from './PerformanceTracker'
 
 export class FactionNetwork {
   static readonly offerDurationMs = 6 * 60 * 60 * 1000
@@ -252,6 +253,8 @@ export class FactionNetwork {
     const reputation = record.reputation[contract.factionId] ?? 0
     const loss = Math.min(reputation, contract.reputationReward / 2)
     record.reputation[contract.factionId] = reputation - loss
+    new PerformanceTracker(this.state).add('milestones', 'Faction reputation lost', loss)
+    new PerformanceTracker(this.state).add('milestones', 'Faction contracts cancelled', 1)
     record.acceptedContracts = record.acceptedContracts.filter((entry) => entry.offerId !== offerId)
     this.refresh(now)
     return { success: true, message: `Cancelled ${contract.name}: -${loss} reputation with ${factionRegistry.get(contract.factionId)?.name ?? contract.factionId}.` }
@@ -264,6 +267,7 @@ export class FactionNetwork {
     if (offer.expiresAt === undefined || offer.expiresAt <= now) return { success: false, message: 'That faction offer has expired.' }
     record.availableOffers = record.availableOffers.filter((entry) => entry.offerId !== offerId)
     record.acceptedContracts.push({ ...offer, acceptedAt: now, expiresAt: undefined })
+    new PerformanceTracker(this.state).add('milestones', 'Faction contracts accepted', 1)
     this.refresh(now)
     return { success: true, message: `Accepted ${offer.name}. You can complete it whenever you gather the required goods.` }
   }
@@ -309,6 +313,8 @@ export class FactionNetwork {
     if (!inventory.exchange(contract.requirements, [])) {
       return { success: false, message: 'The faction exchange could not be completed safely.' }
     }
+    const performance = new PerformanceTracker(this.state)
+    for (const requirement of contract.requirements) performance.add('itemsConsumed', requirement.itemId, requirement.quantity)
     record.completionTimestamps ??= {}
     const historyDuration = factionRegistry.get(contract.factionId)!.tiers[0].completionCycleHours * 60 * 60 * 1000
     record.completionTimestamps[contract.factionId] = [
@@ -317,6 +323,10 @@ export class FactionNetwork {
       now,
     ]
     this.state.credits += contract.currencyReward
+    performance.add('currencyEarned', 'Faction contracts', contract.currencyReward)
+    performance.add('milestones', 'Faction contracts completed', 1)
+    if (source === 'available') performance.add('milestones', 'Faction contracts accepted', 1)
+    performance.add('milestones', 'Faction reputation earned', contract.reputationReward)
     record.reputation[contract.factionId] = (record.reputation[contract.factionId] ?? 0) + contract.reputationReward
     if (source === 'accepted') record.acceptedContracts = record.acceptedContracts.filter((entry) => entry.offerId !== contract.offerId)
     else record.availableOffers = record.availableOffers.filter((entry) => entry.offerId !== contract.offerId)
