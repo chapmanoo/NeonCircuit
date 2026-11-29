@@ -100,6 +100,10 @@ export class WeaponLoadout {
         status.charges = charge
         summary.itemsConsumed[item.id] = (summary.itemsConsumed[item.id] ?? 0) + 1
         new PerformanceTracker(this.state).add('itemsConsumed', item.id, 1)
+        if (this.state.combat) {
+          this.state.combat.consumablesUsed ??= {}
+          this.state.combat.consumablesUsed[item.id] = (this.state.combat.consumablesUsed[item.id] ?? 0) + 1
+        }
       }
       status.charges--
     }

@@ -938,6 +938,7 @@ describe('progression interface', () => {
     expect(screen.queryByText(/SUPPLY CLOCK/)).toBeNull()
     act(() => {
       const state = useGameStore.getState().state
+      state.questProgress!.completedIds.push('salvage_sweep')
       useGameStore.setState({ state: { ...state, activeActivityId: 'smelt_scrap', activityProgressMs: 2000, inventory: { scrap_metal: 12 } } })
     })
     expect(screen.getByText(/~16s until inputs run short \(3 actions\)/)).toBeDefined()
@@ -1436,6 +1437,7 @@ describe('progression interface', () => {
     act(() => {
       const state = useGameStore.getState().state
       if (!state.combat) throw new Error('Combat state must be initialized')
+      state.questProgress!.completedIds.push('industrial_backbone')
       useGameStore.setState({ state: { ...state, activeActivityId: 'battle_enemy_tech_t0', activityProgressMs: 0,
         equipment: { weapon: 'weapon_melee_t0' }, inventory: { medicine_t0: 1, medicine_t1: 5 },
         combat: { ...state.combat, health: 40, healingItemId: 'medicine_t0', healingThresholdPercent: 50 } } })

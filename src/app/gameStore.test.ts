@@ -132,6 +132,45 @@ describe('production commands', () => {
     expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activeActivityId: null }))
   })
 
+  it('stops and persists combat before a swapped weapon can train a locked skill', () => {
+    const state = useGameStore.getState().state
+    state.questProgress!.completedIds.push('industrial_backbone')
+    state.activeActivityId = 'battle_enemy_tech_t0'
+    state.equipment!.weapon = 'weapon_melee_t0'
+    state.inventory = { weapon_ballistic_t0: 1, ammo_t0: 20 }
+    state.combat!.activityId = state.activeActivityId
+    state.combat!.enemyId = 'enemy_tech_t0'
+    state.combat!.enemyHealth = 10
+    useGameStore.getState().equipItem('weapon_ballistic_t0')
+    expect(useGameStore.getState().notice?.success).toBe(true)
+    const equipped = useGameStore.getState().state
+    vi.mocked(saveGame).mockClear()
+
+    const summary = useGameStore.getState().tick(10000)
+    expect(summary).toMatchObject({ actionsCompleted: 0, interruption: 'activity-invalid' })
+    expect(summary?.interruptionMessage).toContain('Ballistics')
+    expect(equipped.skills.ballistics.experience).toBe(0)
+    expect(equipped.inventory.ammo_t0).toBe(20)
+    expect(useGameStore.getState().state.activeActivityId).toBeNull()
+    expect(equipped.combat).toMatchObject({ activityId: null, enemyId: null })
+    expect(useGameStore.getState().notice).toMatchObject({ success: false, message: expect.stringContaining('Ballistics') })
+    expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activeActivityId: null }))
+  })
+
+  it('continues combat after swapping to a weapon whose skill is unlocked', () => {
+    const state = useGameStore.getState().state
+    state.questProgress!.completedIds.push('industrial_backbone', 'armour_up')
+    state.activeActivityId = 'battle_enemy_tech_t0'
+    state.equipment!.weapon = 'weapon_melee_t0'
+    state.inventory = { weapon_ballistic_t0: 1, ammo_t0: 20 }
+    useGameStore.getState().equipItem('weapon_ballistic_t0')
+    expect(useGameStore.getState().notice?.success).toBe(true)
+    const summary = useGameStore.getState().tick(3000)
+    expect(summary?.interruption).toBe('none')
+    expect(useGameStore.getState().state.activeActivityId).toBe('battle_enemy_tech_t0')
+    expect(summary?.itemsConsumed.ammo_t0).toBeGreaterThan(0)
+  })
+
   it('rejects attempts to start a gig before its skill contract is open', () => {
     useGameStore.getState().startActivity('smelt_scrap')
     expect(useGameStore.getState().state.activeActivityId).toBe('abandoned_alleyways')
@@ -376,6 +415,7 @@ describe('production commands', () => {
     try {
       const state = createInitialState(0)
       state.activeActivityId = 'relay_chain'
+      state.questProgress!.completedIds.push('salvage_sweep')
       state.boost = { readyAt: 60000, expiresAt: 80000, activeFrom: 0, activeUntil: 15000 }
       useGameStore.setState({ state })
       const summary = useGameStore.getState().tick(100000)

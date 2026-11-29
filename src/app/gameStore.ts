@@ -254,7 +254,12 @@ export const useGameStore = create<GameStore>((set, get) => {
     const now = Date.now()
     const hadActionLimit = state.activityActionsRemaining !== undefined
     const factionBefore = JSON.stringify(state.factionState)
+    const stopped = stopLockedActivity(state)
     const summary = processElapsed(state, elapsedMs, undefined, now)
+    if (stopped) {
+      summary.interruption = 'activity-invalid'
+      summary.interruptionMessage = stopped
+    }
     if (state.boost && state.boost.activeUntil <= now && state.boost.expiresAt <= now) {
       state.boost = createBoostState(now)
     }
@@ -274,7 +279,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         message: `Contract complete: ${summary.questsCompleted.map((id) => questRegistry.get(id)!.name).join(', ')}. Your fixer wired the PLS and the skill XP is in your head.${petNotice}` } :
       acquiredPets.length || levelledPets.length ? { success: true, message: petNotice.trim() } : null
     set({ state: { ...state }, ...(notice ? { notice } : {}) })
-    if ((hadActionLimit && (summary.actionsCompleted > 0 || state.activityActionsRemaining === undefined)) ||
+    if (stopped || (hadActionLimit && (summary.actionsCompleted > 0 || state.activityActionsRemaining === undefined)) ||
       summary.questsCompleted?.length || summary.petsAcquired?.length ||
       factionBefore !== JSON.stringify(state.factionState)) persist(state)
     return summary

@@ -61,7 +61,7 @@ Open **Contracts** for the guided route. Available leads appear first; choose **
 
 Skills appear as their associated contracts become available, with Electronics following the copper-wire milestone. Crypto-mining opens alongside Refining through the Mesh Safety Net contract so emergency income stays available. After First Breach, specialist contracts open the remaining skills. LUMEN-8's Skills index shows each unlock requirement. Skipping the tutorial does not bypass these requirements. On loading or importing an existing save, a gig whose skill is still locked stops; skill progress and passive installations are retained.
 
-1. Gather at least 15 Scrap Metal through Scavenging.
+1. Gather at least 24 Scrap Metal through Scavenging to unlock Refining.
 2. Select Refining: smelt 3 Alloy Ingots (12 scrap), then reclaim 2 Copper Wire (3 scrap). Use Make X to set the desired number of actions.
 3. Select Electronics: assemble 1 Circuit Board using 1 ingot and 2 wire.
 4. Select Fabrication: make 1 Salvage Multitool using the remaining 2 ingots, 1 circuit and 5 PLS.

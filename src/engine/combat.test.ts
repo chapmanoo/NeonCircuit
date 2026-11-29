@@ -571,11 +571,14 @@ describe('combat', () => {
     state.itemCharges = { weapon_energy_sword_t0: [0, 7] }
     const result = processElapsed(state, 3500, () => 0.9, 3500)
     expect(result.itemsConsumed.weapon_energy_sword_t0).toBe(1)
+    expect(state.combat!.consumablesUsed!.weapon_energy_sword_t0).toBe(1)
+    expect(state.performance!.itemsConsumed.weapon_energy_sword_t0).toBe(1)
     expect(state.weaponState.charges).toBe(19)
     expect(state.itemCharges.weapon_energy_sword_t0).toEqual([0, 7])
     state.weaponState.charges = 0
     const summary = processElapsed(state, 3500, () => 0.9, 7000)
     expect(summary.itemsConsumed.weapon_energy_sword_t0).toBe(1)
+    expect(state.combat!.consumablesUsed!.weapon_energy_sword_t0).toBe(2)
     expect(state.weaponState.charges).toBe(6)
     expect(state.itemCharges.weapon_energy_sword_t0).toEqual([0])
     state.weaponState.charges = 0

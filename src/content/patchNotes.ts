@@ -19,6 +19,7 @@ export const patchNotes: PatchNote[] = [
       'Explore expanded Performance Log records for combat, experience, Pulsecoin, items and gigs, including offline progress. Some older history is recovered where available.',
       'Clear the Performance Log independently of gameplay progress, with confirmation before resetting your records.',
       'Select an equipment slot to see and swap to alternatives from your locker.',
+      'Combat now stops if a weapon swap selects a locked skill, and spent charged-weapon replacements appear in the Performance Log.',
     ],
   },
   {
