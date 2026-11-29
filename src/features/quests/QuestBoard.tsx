@@ -78,12 +78,16 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
   const updatePosition = useRef<(() => void) | null>(null)
   const [spotlight, setSpotlight] = useState<{ top: number; left: number; width: number; height: number } | null>(null)
   const [targetAction, setTargetAction] = useState<'navigation' | 'skills' | 'skill' | 'contract' | 'activity' | 'equipment' | 'equipment-navigation' | 'unequip' | null>(null)
+  const guidedTarget = useRef<HTMLElement | null>(null)
+  const [activeGuidanceKey, setActiveGuidanceKey] = useState<string | null>(null)
   const [coachOnTop, setCoachOnTop] = useState(false)
   const [pausedObjective, setPausedObjective] = useState<string | null>(null)
   const questId = quest?.id
   const objectiveKind = objective?.kind
   const resourceKey = restocking ? `${restocking.activity.id}:${restocking.resource.kind === 'item' ? restocking.resource.itemId : 'currency'}:${restocking.resource.quantity}` : ''
   const objectiveKey = objective ? `${questId}:${objective.id}:${resourceKey}` : null
+  const guidanceKey = `${tutorial.stage}:${objectiveKey ?? ''}:${targetId ?? ''}:${targetAction ?? ''}`
+  const guiding = !!targetId && activeGuidanceKey === guidanceKey
   const running = !!guidedActivity && state.activeActivityId === guidedActivity.id
   const paused = pausedObjective !== null && pausedObjective === objectiveKey && running
   const intro = tutorial.stage === 0
@@ -103,7 +107,7 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
       const target = [...document.querySelectorAll<HTMLElement>(`[data-tutorial-target="${targetId}"]`)]
         .find((element) => !element.closest('[hidden]') && (!recovering || !element.closest('.quest-board')))
       const contract = target?.closest<HTMLDetailsElement>('.contract-card')
-      if (contract) contract.open = true
+      if (guiding && contract) contract.open = true
       if (target) return target
       if (guidedActivity && (tutorial.stage > 1 || recovering)) {
         return document.querySelector<HTMLElement>(skillsMenuOpen
@@ -116,13 +120,16 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
       return document.querySelector<HTMLElement>('[data-tutorial-target="navigation:quests"]')
     }
     const target = findTarget()
-    target?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
-    if (target && !target.matches(':disabled')) target.focus({ preventScroll: true })
+    if (guiding) {
+      target?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+      if (target && !target.matches(':disabled')) target.focus({ preventScroll: true })
+    }
     let positionedTarget: HTMLElement | null = null
     let viewportWidth = 0
     let viewportHeight = 0
     const update = () => {
       const target = findTarget()
+      guidedTarget.current = target
       const bounds = target?.getBoundingClientRect()
       setTargetAction(!target ? null : target.dataset.tutorialTarget === 'navigation:quests' ? 'navigation'
         : target.dataset.tutorialTarget === 'navigation:skills' ? 'skills'
@@ -141,7 +148,7 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
           bounds.bottom + 8 > viewportHeight - panel.height - 16 && bounds.top - 8 < viewportHeight - 16
         setCoachOnTop(overlapsBottom && !!bounds && !!panel && bounds.top - 8 > panel.height + 16)
       }
-      const next = bounds && bounds.width > 0 && bounds.height > 0
+      const next = guiding && bounds && bounds.width > 0 && bounds.height > 0
         ? { top: bounds.top - 8, left: bounds.left - 8, width: bounds.width + 16, height: bounds.height + 16 }
         : null
       setSpotlight((current) => current?.top === next?.top && current?.left === next?.left &&
@@ -163,10 +170,22 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
       window.removeEventListener('resize', update)
       window.removeEventListener('scroll', update, true)
     }
-  }, [intro, targetId, activeTab, questId, objectiveKind, paused,
+  }, [intro, targetId, activeTab, questId, objectiveKind, paused, guiding,
     selectedSkillId, skillsMenuOpen, guidedActivity, recovering, tutorial.stage, isReplaying])
 
   useLayoutEffect(() => { updatePosition.current?.() }, [state])
+
+  useEffect(() => {
+    if (!guiding) return
+    const target = guidedTarget.current
+    if (!target) {
+      setActiveGuidanceKey(null)
+      return
+    }
+    const finishStep = () => setActiveGuidanceKey(null)
+    target.addEventListener('click', finishStep, { once: true })
+    return () => target.removeEventListener('click', finishStep)
+  }, [guidanceKey, guiding])
 
   if (tutorial.stage >= 5) return null
   if (paused) return <button className="tutorial-resume" onClick={() => setPausedObjective(null)}>
@@ -194,22 +213,26 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
     : targetAction === 'navigation' ? lumen8.line('navigation')
     : targetAction === 'equipment-navigation' ? lumen8.line('equipmentNavigation')
     : targetAction === 'unequip' ? lumen8.line('equipmentRehearsal')
-    : targetAction === 'contract' && objective ? lumen8.line('contract', { objective: objective.label })
+    : targetAction === 'contract' && quest && objective ? lumen8.line('contract', { contract: quest.name })
     : targetAction === 'equipment' ? lumen8.line('equipment')
     : running && objective ? lumen8.line('waiting', {
       objective: objective.label, progress, target: objective.target,
     })
-    : lumen8.line('activity')
+    : lumen8.line('activity', { activity: guidedActivity?.name ?? objectiveActivity?.name ?? 'the gig' })
   const action = () => {
     if (intro) {
       onAdvance(1)
     } else if (!quest) onAdvance(5)
   }
-  const activeSpotlight = !intro && quest ? spotlight : null
+  const guide = () => {
+    const target = guidedTarget.current
+    if (target && !target.matches(':disabled')) setActiveGuidanceKey(guidanceKey)
+  }
+  const activeSpotlight = guiding && !intro && quest ? spotlight : null
 
   return <>
-    <div className={activeSpotlight ? 'tutorial-spotlight' : 'tutorial-shade'} style={activeSpotlight ?? undefined} aria-hidden="true" />
-    <section ref={coach} className={`tutorial-drone tutorial-coach${intro ? ' tutorial-intro' : ''}`}
+    {activeSpotlight && <div className="tutorial-spotlight" style={activeSpotlight} aria-hidden="true" />}
+    <section ref={coach} className={`tutorial-drone tutorial-coach${intro ? ' tutorial-intro' : ''}${!intro && quest && coachOnTop ? ' tutorial-coach-on-top' : ''}`}
       style={!intro && quest && coachOnTop ? { top: 16, bottom: 'auto' } : undefined}
       role={intro ? 'dialog' : 'region'} aria-modal={intro ? true : undefined}
       aria-label={intro ? `Meet ${lumen8.name}` : 'Tutorial drone'}
@@ -232,6 +255,7 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
       {(intro || !quest) && <button ref={button} className="train-button tutorial-highlight" onClick={action}>
         {lumen8.line(intro ? replay ? 'replayBegin' : 'begin' : 'connect')}
       </button>}
+      {!intro && quest && !waiting && targetAction && <button className="train-button" onClick={guide}>{lumen8.line('guideMe')}</button>}
       {waiting && <button className="train-button" onClick={() => setPausedObjective(objectiveKey)}>{lumen8.line('standby')}</button>}
     </div>
     {(intro || quest) && <button className="tutorial-skip" onClick={() => onAdvance(4)}>Skip Tutorial</button>}
@@ -274,7 +298,6 @@ export function QuestBoard({ state, onNavigate, onTrack }: {
   onTrack: (contractId: string | null) => void
 }) {
   const [view, setView] = useState(state.tutorial?.replay ? 'all' : 'available')
-  const replayQuestId = new TutorialReplay(state).current()?.quest.id
   const journal = new QuestJournal(state)
   const all = questRegistry.all()
   const completed = all.filter((quest) => journal.status(quest) === 'completed').length
@@ -294,7 +317,7 @@ export function QuestBoard({ state, onNavigate, onTrack }: {
       {visible.map((quest) => {
         const status = journal.status(quest)
         const finished = quest.objectives.filter((objective) => journal.progress(quest.id, objective.id) >= objective.target).length
-        return <details className={`contract-card ${status}`} key={quest.id} open={status === 'available' || quest.id === replayQuestId}>
+        return <details className={`contract-card ${status}`} key={quest.id}>
           <summary><div><small>{quest.category.toUpperCase()} // {status === 'completed' ? 'PAID & ARCHIVED' : status === 'locked' ? 'QUEUED' : 'OPEN LEAD'}</small>
             <h2>{quest.name}</h2><span>{finished}/{quest.objectives.length} milestones</span></div></summary>
           <div className="contract-body">

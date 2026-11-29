@@ -170,6 +170,7 @@ describe('combat', () => {
     const result = processElapsed(state, 3000, () => 0, 3000)
     expect(result.interruption).toBe('combat-defeat')
     expect(state.activeActivityId).toBeNull()
+    expect(state.activityStopReason).toBe('combat')
     expect(state.combat!.defeats).toBe(1)
     expect(state.combat!.enemyId).toBeNull()
     expect(new CombatSimulation().rest(state).success).toBe(true)
@@ -264,7 +265,7 @@ describe('combat', () => {
     expect(summary.interruption).not.toBe('combat-defeat')
   })
 
-  it('recovers when selected medicine is depleted at low health, including offline time', () => {
+  it('rests idle when selected medicine runs out at low health, including offline time', () => {
     const online = start()
     online.combat!.health = 40
     online.combat!.healingItemId = 'medicine_t0'
@@ -274,12 +275,13 @@ describe('combat', () => {
     const summary = processElapsed(offline, 34000, () => 0, 34000)
     expect(offline).toEqual(online)
     expect(summary.interruption).toBe('resources-depleted')
-    expect(summary.currencyGained).toBe(2)
-    expect(offline.activeActivityId).toBe('validate_chain_t7')
+    expect(summary.currencyGained).toBe(0)
+    expect(offline.activeActivityId).toBeNull()
+    expect(offline.activityStopReason).toBe('combat')
     expect(offline.combat!.health).toBe(40)
   })
 
-  it('spends ammunition per attack and uses remaining time for mining recovery', () => {
+  it('rests idle when ammunition runs out during combat', () => {
     const state = start('ballistics')
     state.equipment!.weapon = 'weapon_ballistic_t0'
     state.inventory.ammo_t0 = 1
@@ -287,8 +289,9 @@ describe('combat', () => {
     expect(result.interruption).toBe('resources-depleted')
     expect(result.itemsConsumed.ammo_t0).toBe(1)
     expect(state.inventory.ammo_t0).toBeUndefined()
-    expect(state.activeActivityId).toBe('relay_chain')
-    expect(result.currencyGained).toBe(1)
+    expect(state.activeActivityId).toBeNull()
+    expect(state.activityStopReason).toBe('combat')
+    expect(result.currencyGained).toBe(0)
     expect(state.combat!.enemyId).toBeNull()
   })
 
@@ -361,13 +364,15 @@ describe('combat', () => {
     expect(state.activityProgressMs).toBe(0)
   })
 
-  it('shares the 24-hour cap with mining after input depletion', () => {
+  it('stops combat on supply depletion rather than mining through the offline cap', () => {
     const state = start('ballistics')
     state.equipment!.weapon = 'weapon_ballistic_t0'
     state.inventory.ammo_t0 = 1
     const result = processElapsed(state, 48 * 60 * 60 * 1000, () => 0.9)
-    expect(result.simulatedMs).toBe(24 * 60 * 60 * 1000)
+    expect(result.simulatedMs).toBe(2500)
     expect(result.itemsConsumed.ammo_t0).toBe(1)
+    expect(state.activeActivityId).toBeNull()
+    expect(state.activityStopReason).toBe('combat')
   })
 
   it.each(['defence', 'vitality'])('trains %s through real encounters', (skill) => {
@@ -454,7 +459,8 @@ describe('combat', () => {
     state.combat!.health = 70
     const depleted = processElapsed(state, 30000, () => 0, 31000)
     expect(depleted.interruption).toBe('resources-depleted')
-    expect(state.activeActivityId).toBe('relay_chain')
+    expect(state.activeActivityId).toBeNull()
+    expect(state.activityStopReason).toBe('combat')
   })
 
   it('renews pharmaceuticals exactly on expiry and continues fighting when they run out', () => {
@@ -586,7 +592,8 @@ describe('combat', () => {
     state.inventory.energy_t0 = 10
     expect(new WeaponLoadout(state).available).toBe(false)
     expect(processElapsed(state, 30000, () => 0.9, 37000).interruption).toBe('resources-depleted')
-    expect(state.activeActivityId).toBe('relay_chain')
+    expect(state.activeActivityId).toBeNull()
+    expect(state.activityStopReason).toBe('combat')
   })
 
   it('retains partial charges through swaps, save round trips and re-equipping', () => {

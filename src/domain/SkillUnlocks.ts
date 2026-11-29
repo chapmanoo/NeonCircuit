@@ -95,6 +95,7 @@ export function stopLockedActivity(state: PlayerState): string | null {
   const unlocks = new SkillUnlocks(state)
   if (unlocks.isUnlocked(skillId)) return null
   state.activeActivityId = null
+  state.activityStopReason = 'interrupted'
   delete state.activityActionsRemaining
   state.activityProgressMs = 0
   combat.resetEncounter(state)

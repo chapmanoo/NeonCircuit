@@ -237,6 +237,7 @@ export class CombatSimulation {
       summary.interruption = 'activity-invalid'
       summary.interruptionMessage = 'That target has gone dark.'
       state.activeActivityId = null
+      state.activityStopReason = 'combat'
       this.resetEncounter(state)
       return 0
     }
@@ -251,6 +252,7 @@ export class CombatSimulation {
       summary.interruption = 'combat-defeat'
       summary.interruptionMessage = 'Flatlined. Stand down and rest up before you go back in.'
       state.activeActivityId = null
+      state.activityStopReason = 'combat'
       this.resetEncounter(state)
       return 0
     }
@@ -295,6 +297,7 @@ export class CombatSimulation {
           summary.interruption = 'inventory-full'
           summary.interruptionMessage = 'Your stash is full; no room to strip the loot off the body.'
           state.activeActivityId = null
+          state.activityStopReason = 'combat'
           this.resetEncounter(state)
           return step
         }
@@ -336,6 +339,7 @@ export class CombatSimulation {
         summary.interruption = 'combat-defeat'
         summary.interruptionMessage = 'Flatlined. Rest up while off the clock to recover.'
         state.activeActivityId = null
+        state.activityStopReason = 'combat'
         state.activityProgressMs = 0
         this.resetEncounter(state)
       } else {

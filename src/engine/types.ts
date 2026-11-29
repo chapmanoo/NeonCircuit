@@ -4,6 +4,7 @@ export type Rng = () => number
 export type FontStyle = 'circuit' | 'classic'
 export type ColorScheme = 'neon' | 'contrast' | 'ember'
 export type DisplaySize = 'small' | 'medium' | 'large'
+export type SecretDiscoveryId = 'prismatic_slime' | `golden_palette:${string}`
 
 export interface SkillState {
   level: number
@@ -73,11 +74,13 @@ export interface PlayerState {
   inventoryModel?: 'slots'
   skills: Record<string, SkillState>
   activeActivityId: string | null
+  activityStopReason?: 'manual' | 'combat' | 'completed' | 'interrupted'
   /** Remaining completed actions for a limited consuming gig; absent means continuous. */
   activityActionsRemaining?: number
   activityProgressMs: number
   lastUpdatedAt: number
   discoveries: string[]
+  secretDiscoveries?: SecretDiscoveryId[]
   activityMastery?: Record<string, number>
   equipment?: Partial<Record<EquipmentSlot, string>>
   combat?: CombatState
@@ -96,6 +99,8 @@ export interface PlayerState {
   pets?: PetCollectionState
   /** Timed activity boost schedule and active acceleration window. */
   boost?: BoostState
+  /** Whether LUMEN-8 has explained each BOOST type. */
+  boostGuidanceSeen?: { activity: boolean; combat: boolean }
   performance?: PerformanceStats
 }
 

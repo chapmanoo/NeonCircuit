@@ -16,6 +16,7 @@ it('saves a coherent payout ledger and balance while IndexedDB opens asynchronou
   const request = { result: database, onsuccess: null as (() => void) | null }
   vi.stubGlobal('indexedDB', { open: () => request })
   const state = createInitialState(0)
+  state.activeActivityId = 'abandoned_alleyways'
   processElapsed(state, 60000, () => 0.99, 60000)
   const saving = saveGame(state)
   state.credits += 8

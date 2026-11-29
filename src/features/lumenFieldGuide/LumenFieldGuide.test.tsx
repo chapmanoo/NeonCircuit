@@ -167,7 +167,15 @@ describe('LUMEN-8 knowledge', () => {
     const state = createInitialState(0)
     render(<LumenFieldGuide playerSkills={state.skills} inventory={{}} activityMastery={{}} onOpenActivity={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /^Patch Notes/ }))
-    expect(within(screen.getByRole('article')).getByRole('heading', { name: /Version 0\.1\.3/ })).toBeDefined()
+    expect(within(screen.getByRole('article')).getByRole('heading', { name: /Version 0\.1\.6/ })).toBeDefined()
+    expect(within(screen.getByRole('article')).getByText(/LUMEN-8 may have more to share with observant operators/)).toBeDefined()
+    expect(within(screen.getByRole('article')).getByText(/Tutorial progress is saved/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /Version 0\.1\.5/ }))
+    expect(within(screen.getByRole('article')).getByRole('heading', { name: /Version 0\.1\.5/ })).toBeDefined()
+    expect(within(screen.getByRole('article')).getByText(/Existing progressed operators with no active gig resume/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /Version 0\.1\.4/ }))
+    expect(within(screen.getByRole('article')).getByText(/Use Guide Me to spotlight LUMEN-8's current tutorial action/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /Version 0\.1\.3/ }))
     expect(within(screen.getByRole('article')).getByText(/Set an optional Make X count/)).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: /Version 0\.1\.2/ }))
     expect(within(screen.getByRole('article')).getByText(/Combat training is more evenly shared/)).toBeDefined()
@@ -204,6 +212,53 @@ describe('LUMEN-8 knowledge', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Mechanics/ }))
     expect(within(screen.getByRole('article')).getByRole('heading', { name: 'Pets' })).toBeDefined()
     expect(screen.getByRole('article').textContent).not.toMatch(/golden|palette/i)
+  })
+
+  it('reveals Discoveries after the first secret and masks undiscovered entries until found', () => {
+    const state = createInitialState(0)
+    const props = { playerState: state, playerSkills: state.skills, inventory: {}, activityMastery: {}, onOpenActivity: vi.fn() }
+    const view = render(<LumenFieldGuide {...props} />)
+    expect(screen.queryByRole('button', { name: /^Discoveries/ })).toBeNull()
+
+    state.secretDiscoveries = ['golden_palette:green_slime']
+    view.rerender(<LumenFieldGuide {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Discoveries/ }))
+    const total = 10
+    expect(screen.getByRole('button', { name: /Green Slime — Golden Palette/ })).toBeDefined()
+    expect(screen.getByText(`1 / ${total} FOUND`)).toBeDefined()
+    const unknown = screen.getAllByRole('button', { name: '??? Undiscovered' })
+    expect(unknown).toHaveLength(total - 1)
+    expect(screen.queryByRole('button', { name: /Prismatic Slime/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Purple Slime — Golden Palette/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Green Slime — Golden Palette/ }).querySelector('svg')?.getAttribute('data-icon-id'))
+      .toBe('pet:green_slime:golden')
+    fireEvent.click(unknown[0])
+    expect(within(screen.getByRole('article')).getByRole('heading', { name: '???' })).toBeDefined()
+    expect(screen.getByRole('article').textContent).toContain('You have not discovered this yet.')
+    expect(screen.getByRole('article').querySelector('svg')).toBeNull()
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search LUMEN-8' }), { target: { value: 'Prismatic' } })
+    expect(screen.queryByRole('button', { name: '??? Undiscovered' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Prismatic Slime/ })).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search LUMEN-8' }), { target: { value: '' } })
+
+    state.secretDiscoveries = ['golden_palette:green_slime', 'prismatic_slime']
+    view.rerender(<LumenFieldGuide {...props} />)
+    expect(screen.getAllByRole('button', { name: '??? Undiscovered' })).toHaveLength(total - 2)
+    expect(screen.getByText(`2 / ${total} FOUND`)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /Prismatic Slime/ }))
+    expect(screen.getByRole('article').textContent).toContain('A secret companion formed by merging six max-level colored slimes.')
+
+    state.secretDiscoveries = [
+      'prismatic_slime',
+      ...petRegistry.all().filter((pet) => pet.id !== 'prismatic_slime' && pet.palettes.some((palette) => palette.id === 'golden'))
+        .map((pet) => `golden_palette:${pet.id}` as const),
+      'golden_palette:prismatic_slime',
+    ]
+    view.rerender(<LumenFieldGuide {...props} />)
+    expect(screen.queryByRole('button', { name: '??? Undiscovered' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Prismatic Slime — Golden Palette/ })).toBeNull()
+    expect(screen.getByText(`${total} / ${total} FOUND`)).toBeDefined()
   })
 
   it('uses muscle memory consistently in the mechanics and activity descriptions', () => {

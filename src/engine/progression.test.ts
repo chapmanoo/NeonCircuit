@@ -20,12 +20,13 @@ describe('progression engine', () => {
     const state = createInitialState(1000)
     expect(state.credits).toBe(50)
     expect(state.skills.scavenging.level).toBe(1)
-    expect(state.activeActivityId).toBe('abandoned_alleyways')
+    expect(state.activeActivityId).toBeNull()
     expect(state.pets).toEqual({ ownedIds: [], activeId: null, fedUntil: {}, feedItemIds: {}, progress: {}, palettes: {} })
   })
 
   it('completes actions and awards XP at twice the rate across short ticks', () => {
     const state = createInitialState(0)
+    state.activeActivityId = 'abandoned_alleyways'
     state.boost = { readyAt: 60000, expiresAt: 80000, activeFrom: 0, activeUntil: 15000 }
     for (let now = 250; now < 2500; now += 250) {
       expect(processElapsed(state, 250, () => 1, now).actionsCompleted).toBe(0)
@@ -41,6 +42,7 @@ describe('progression engine', () => {
 
   it('preserves partial work across the exact boost start and expiry', () => {
     const state = createInitialState(0)
+    state.activeActivityId = 'abandoned_alleyways'
     state.activityProgressMs = 3000
     state.boost = { readyAt: 60000, expiresAt: 80000, activeFrom: 1000, activeUntil: 16000 }
     expect(processElapsed(state, 1499, () => 1, 1499).actionsCompleted).toBe(0)
@@ -55,6 +57,7 @@ describe('progression engine', () => {
 
   it('produces the same boosted results in short ticks and offline, including older saved boost windows', () => {
     const online = createInitialState(0)
+    online.activeActivityId = 'abandoned_alleyways'
     online.activityProgressMs = 1000
     online.boost = { readyAt: 60000, expiresAt: 80000, activeUntil: 18000 }
     const offline = upgradePlayerState(structuredClone(online))
@@ -76,6 +79,12 @@ describe('progression engine', () => {
     const legacy = createInitialState(1000)
     delete legacy.pets
     expect(upgradePlayerState(legacy).pets).toEqual({ ownedIds: [], activeId: null, fedUntil: {}, feedItemIds: {}, progress: {}, palettes: {} })
+    const discoveredLegacy = createInitialState(1000)
+    discoveredLegacy.pets!.ownedIds = ['green_slime']
+    discoveredLegacy.pets!.progress.green_slime = { level: 99, experience: 0 }
+    discoveredLegacy.pets!.palettes.green_slime = 'golden'
+    delete discoveredLegacy.secretDiscoveries
+    expect(upgradePlayerState(discoveredLegacy).secretDiscoveries).toContain('golden_palette:green_slime')
     expect(() => upgradePlayerState({ ...legacy, pets: {
       ownedIds: ['missing'], activeId: null, fedUntil: {}, feedItemIds: {}, progress: {}, palettes: {},
     } })).toThrow('Invalid saved pets')
@@ -89,9 +98,9 @@ describe('progression engine', () => {
     expect(restored.lastSeenVersion).toBe('0.0.1')
     expect(state.lastSeenVersion).toBeUndefined()
     expect(upgradePlayerState(restored).lastSeenVersion).toBe('0.0.1')
-    expect(notesSince(restored.lastSeenVersion!).map((note) => note.version)).toEqual(['0.1.3', '0.1.2', '0.1.1', '0.1.0', '0.0.2'])
-    expect(notesSince('0.0.2').map((note) => note.version)).toEqual(['0.1.3', '0.1.2', '0.1.1', '0.1.0'])
-    expect(notesSince('0.1.2').map((note) => note.version)).toEqual(['0.1.3'])
+    expect(notesSince(restored.lastSeenVersion!).map((note) => note.version)).toEqual(['0.1.6', '0.1.5', '0.1.4', '0.1.3', '0.1.2', '0.1.1', '0.1.0', '0.0.2'])
+    expect(notesSince('0.0.2').map((note) => note.version)).toEqual(['0.1.6', '0.1.5', '0.1.4', '0.1.3', '0.1.2', '0.1.1', '0.1.0'])
+    expect(notesSince('0.1.2').map((note) => note.version)).toEqual(['0.1.6', '0.1.5', '0.1.4', '0.1.3'])
     expect(upgradePlayerState({ ...state, lastSeenVersion: '0.0.2' }).lastSeenVersion).toBe('0.0.2')
     expect(notesSince(currentVersion)).toEqual([])
     expect(compareVersions('0.0.10', '0.0.2')).toBeGreaterThan(0)
@@ -248,6 +257,7 @@ describe('progression engine', () => {
 
   it('completes scavenging actions and awards experience', () => {
     const state = createInitialState(1000)
+    state.activeActivityId = 'abandoned_alleyways'
     const summary = processElapsed(state, 15000, () => 1, 16000)
     expect(summary.actionsCompleted).toBe(3)
     expect(summary.experienceGained).toBe(24)
@@ -319,6 +329,7 @@ describe('progression engine', () => {
 
   it('does not allow inventory beyond capacity', () => {
     const state = createInitialState(1000)
+    state.activeActivityId = 'abandoned_alleyways'
     state.inventoryCapacity = 1
     state.inventory = { scrap_metal: Inventory.stackLimit - 3 }
     const summary = processElapsed(state, 50000, () => 1, 51000)
@@ -377,7 +388,7 @@ describe('progression engine', () => {
     expect(new Item('bad', 'Bad', '', 'material', 'common', -1).validate()).toContain('bad: baseValue cannot be negative')
   })
 
-  it.each([undefined, { stage: 0, fieldGuideUnlocked: false }, { stage: 2, fieldGuideUnlocked: false }])(
+  it.each([undefined, { stage: 0, fieldGuideUnlocked: false }])(
     'exempts existing saves without automatic-onboarding eligibility: %j', (tutorial) => {
       const state = createInitialState(0)
       state.tutorial = tutorial
@@ -389,6 +400,13 @@ describe('progression engine', () => {
       expect(restored.questProgress).toEqual(originalProgress)
     },
   )
+
+  it.each([1, 2, 3, 4])('resumes an unfinished tutorial at saved stage %i after an update', (stage) => {
+    const state = createInitialState(0)
+    state.lastSeenVersion = '0.1.4'
+    state.tutorial = { stage, fieldGuideUnlocked: false }
+    expect(upgradePlayerState(state).tutorial).toEqual({ stage, fieldGuideUnlocked: false })
+  })
 
   it('preserves automatic onboarding for newly created saves and unfinished first playthroughs', () => {
     const state = createInitialState(0)

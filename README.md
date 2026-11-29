@@ -57,7 +57,7 @@ Name feature branches exactly after the version being built (for example, `0.1.2
 
 ## Craft Your First Tool
 
-Open **Contracts** for the guided route. Available leads appear first; choose **All contracts** to inspect the full progression ladder. The fixer board tracks gathering, production and equipped gear, recommends combat preparation, and awards modest one-time PLS and related XP. The overview highlights your next contract. Activity leads navigate without changing your running job; press **DEPLOY** yourself when ready.
+Open the **Dispatch Board** for the guided route. Available leads appear first; choose **All contracts** to inspect the full progression ladder. The fixer board tracks gathering, production and equipped gear, recommends combat preparation, and awards modest one-time PLS and related XP. The overview highlights your next contract. Activity leads navigate without changing your running job; press **DEPLOY** yourself when ready.
 
 Skills appear as their associated contracts become available, with Electronics following the copper-wire milestone. Crypto-mining opens alongside Refining through the Mesh Safety Net contract so emergency income stays available. After First Breach, specialist contracts open the remaining skills. LUMEN-8's Skills index shows each unlock requirement. Skipping the tutorial does not bypass these requirements. On loading or importing an existing save, a gig whose skill is still locked stops; skill progress and passive installations are retained.
 

@@ -92,7 +92,7 @@ export const questRegistry = new ContentRegistry<QuestDefinition>([
       { id: 'victory', label: 'Win your first encounter', target: 1, kind: 'activity', activityIds: victories(1), leads: [tab('combat')] },
     ], { currency: 15, experience: { defence: 15, vitality: 15 }, weaponExperience: 35 }),
   new QuestDefinition('relay_lifeline', 'Mesh Safety Net',
-    'Validate a free block to learn your emergency income route. Resource exhaustion switches to your highest eligible blockchain, even offline. Restock and manually restart the original job; mining never resumes it for you.',
+    'Validate a free block to learn your emergency income route. Non-combat resource exhaustion switches to your highest eligible blockchain, even offline. Restock and manually restart the original job; mining never resumes it for you. Combat setbacks stay idle so you can rest and choose when to return.',
     'side', ['salvage_sweep'], [
       { id: 'block', label: 'Validate a Crypto-mining block', target: 1, kind: 'activity',
         activityIds: activityRegistry.all().filter((activity) => activity.skillId === 'crypto_mining').map((activity) => activity.id),

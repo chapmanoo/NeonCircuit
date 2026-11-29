@@ -3,6 +3,7 @@ import { activities } from '../content/activities'
 import { createInitialState, processElapsed } from '../engine/progression'
 import { ActivityDefinition } from './Activity'
 import { ActivitySupplyEstimate } from './ActivitySupplyEstimate'
+import { QuestJournal } from './QuestJournal'
 
 const estimate = new ActivitySupplyEstimate()
 
@@ -45,6 +46,9 @@ describe('ActivitySupplyEstimate', () => {
 
   it('matches resource exhaustion in the simulation when conditions stay fixed', () => {
     const state = createInitialState(0)
+    state.questProgress!.acquiredItems.scrap_metal = 24
+    new QuestJournal(state).update()
+    state.credits = 50
     state.activeActivityId = 'smelt_scrap'
     state.inventory = { scrap_metal: 12 }
     state.activityProgressMs = 2000

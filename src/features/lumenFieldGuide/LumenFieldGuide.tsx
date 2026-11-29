@@ -3,7 +3,8 @@ import { activities } from '../../content/activities'
 import { items } from '../../content/items'
 import { skills } from '../../content/skills'
 import { currency } from '../../content/currency'
-import type { FactionState, PetCollectionState, PlayerState, SkillState } from '../../engine/types'
+import { petRegistry } from '../../content/pets'
+import type { FactionState, PetCollectionState, PetPalette, PlayerState, SecretDiscoveryId, SkillState } from '../../engine/types'
 import { EquipmentItem } from '../../domain/EquipmentItem'
 import { GearRental } from '../../domain/GearRental'
 import type { EquipmentSlot } from '../../domain/EquipmentItem'
@@ -28,7 +29,16 @@ import { NpcTips } from '../npcs/NpcTips'
 import { lumen8 } from '../../content/npcs'
 import { SkillUnlocks } from '../../domain/SkillUnlocks'
 
-type LumenFieldGuideCategory = 'activities' | 'items' | 'skills' | 'pets' | 'mechanics' | 'patch-notes'
+type LumenFieldGuideCategory = 'activities' | 'items' | 'skills' | 'pets' | 'discoveries' | 'mechanics' | 'patch-notes'
+
+interface SecretDiscoveryEntry {
+  id: SecretDiscoveryId
+  petId: string
+  name: string
+  detail: string
+  palette: PetPalette
+  discovered: boolean
+}
 
 interface LumenFieldGuideProps {
   playerState?: PlayerState
@@ -80,6 +90,23 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
   const petEntries = visiblePets.filter((pet) =>
     `${pet.name} ${pet.description} ${pet.modifiers.map((modifier) => skills[modifier.skillId].name).join(' ')}`
       .toLowerCase().includes(search.toLowerCase()))
+  const discoveredSecrets = new Set(playerState?.secretDiscoveries ?? [])
+  const allSecretEntries: SecretDiscoveryEntry[] = [
+    {
+      id: 'prismatic_slime', petId: 'prismatic_slime', name: 'Prismatic Slime',
+      detail: 'A secret companion formed by merging six max-level colored slimes.', palette: 'base',
+      discovered: discoveredSecrets.has('prismatic_slime'),
+    },
+    ...petRegistry.all().filter(PetCollection.hasGoldenPaletteDiscovery).map((pet): SecretDiscoveryEntry => ({
+      id: `golden_palette:${pet.id}`, petId: pet.id, name: `${pet.name} — Golden Palette`,
+      detail: `You discovered the golden palette for ${pet.name}.`, palette: 'golden',
+      discovered: discoveredSecrets.has(`golden_palette:${pet.id}`),
+    })),
+  ]
+  const discoveredCount = allSecretEntries.filter((entry) => entry.discovered).length
+  const secretEntries = allSecretEntries.filter((entry) =>
+    (entry.discovered ? `${entry.name} ${entry.detail}` : '??? You have not discovered this yet.')
+      .toLowerCase().includes(search.toLowerCase()))
   const patchEntries = patchNotes.filter((note) =>
     `${note.version} ${note.title} ${note.changes.join(' ')}`.toLowerCase().includes(search.toLowerCase()))
   const selectedPatch = patchNotes.find((note) => note.version === selectedId)
@@ -88,6 +115,7 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
   const selectedItem = selectedId ? items[selectedId] : undefined
   const selectedSkill = selectedId ? skills[selectedId] : undefined
   const selectedPet = visiblePets.find((pet) => pet.id === selectedId)
+  const selectedSecret = secretEntries.find((entry) => entry.id === selectedId)
   const weapon = items[equipment.weapon ?? '']
   const combatSkillId = combatSkillIds[weapon instanceof EquipmentItem ? weapon.weapon?.style ?? 'melee' : 'melee']
   const activitySkillId = (activity: typeof indexedActivities[number]) => activity instanceof CombatActivityDefinition ? combatSkillId : activity.skillId
@@ -103,6 +131,7 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
     if (nextCategory === 'items') setSelectedId('scrap_metal')
     if (nextCategory === 'skills') setSelectedId('scavenging')
     if (nextCategory === 'pets') setSelectedId(visiblePets[0]?.id ?? '')
+    if (nextCategory === 'discoveries') setSelectedId(allSecretEntries.find((entry) => entry.discovered)?.id ?? '')
     if (nextCategory === 'patch-notes') setSelectedId(patchNotes[0]?.version ?? '')
   }
 
@@ -162,6 +191,7 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
               ['activities', 'Activities', indexedActivities.length],
               ['items', 'Items', Object.keys(items).length],
               ['pets', 'Pets', visiblePets.length],
+              ...(discoveredCount ? [['discoveries', 'Discoveries', discoveredCount] as const] : []),
               ['patch-notes', 'Patch Notes', patchNotes.length],
             ] as const).map(([id, label, count]) => (
               <button
@@ -256,6 +286,24 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
             </>
           )}
 
+          {category === 'discoveries' && (
+            <>
+              <div className="lumen-field-guide-list-heading"><span>DISCOVERY INDEX</span><b>{discoveredCount} / {allSecretEntries.length} FOUND</b></div>
+              {secretEntries.map((entry) => (
+                <button className={selectedId === entry.id ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
+                  key={entry.id} onClick={() => setSelectedId(entry.id)}
+                  aria-label={entry.discovered ? undefined : '??? Undiscovered'}>
+                  {entry.discovered ? <PixelIcon kind="pet" id={entry.petId} palette={entry.palette} />
+                    : <span className="lumen-field-guide-entry-mark" aria-hidden="true">?</span>}
+                  <span className="lumen-field-guide-entry-copy">
+                    <strong>{entry.discovered ? entry.name : '???'}</strong>
+                    <small>{entry.discovered ? 'Secret discovered' : 'Undiscovered'}</small>
+                  </span>
+                </button>
+              ))}
+            </>
+          )}
+
           {category === 'mechanics' && (
             <>
               <div className="lumen-field-guide-list-heading"><span>MECHANICS INDEX</span><b>{visibleMechanicTopics.length} TOPICS</b></div>
@@ -324,6 +372,17 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
                 retaining fractional XP. Contract and installation XP do not count.</p>
               <p>Successfully paid inactive upkeep grants {PetProgression.upkeepExperiencePercentPerHour}% of the consumed item's
                 fence value per hour of the feeding interval. Fractional XP is retained; unpaid upkeep grants no XP.</p>
+            </>
+          )}
+          {category === 'discoveries' && selectedSecret && (
+            <>
+              <div className="lumen-field-guide-breadcrumb">Discoveries / {selectedSecret.discovered ? selectedSecret.name : '???'}</div>
+              <header className="lumen-field-guide-article-header">
+                {selectedSecret.discovered ? <PixelIcon kind="pet" id={selectedSecret.petId} palette={selectedSecret.palette} size={48} />
+                  : <span className="lumen-field-guide-entry-mark" aria-hidden="true">?</span>}
+                <div><small>SECRET DISCOVERY</small><h2>{selectedSecret.discovered ? selectedSecret.name : '???'}</h2></div>
+              </header>
+              <p className="lumen-field-guide-lead">{selectedSecret.discovered ? selectedSecret.detail : 'You have not discovered this yet.'}</p>
             </>
           )}
           {category === 'patch-notes' && selectedPatch && (
@@ -602,7 +661,7 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
                 Cycles run in real time for hours, whether you are training something else or offline (with no 24-hour cap). Finished output waits in the bay until you collect it; collecting grants XP and restarts the cycle if you can pay the upkeep.
                 Output grows 2% per Automation level above the installation's requirement. Decommissioning frees the bay but refunds nothing, and the one-time commissioning XP bonus is only paid on an installation's first ever build.</p>
               <h3>Fixer Contracts</h3>
-              <p>Open Contracts for a guided path from gathering and crafting to combat preparation and district clearance through level 99.
+              <p>Open the Dispatch Board for a guided path from gathering and crafting to combat preparation and district clearance through level 99.
                 Skills become available when their associated contracts open; Electronics also requires the copper-wire milestone.
                 The Skills index lists each unlock requirement. After First Breach, specialist contracts open the remaining disciplines.
                 Leads open the relevant activity or setup screen without starting or stopping a job. Skipping guidance does not bypass skill unlocks.

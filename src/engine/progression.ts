@@ -1,10 +1,11 @@
-import type { PlayerState, Rng, SimulationSummary } from './types'
+import type { PlayerState, Rng, SecretDiscoveryId, SimulationSummary } from './types'
 import { Inventory } from '../domain/Inventory'
 import { InventoryExpansion } from '../domain/InventoryExpansion'
 import { SkillProgression } from '../domain/SkillProgression'
 import { GameSimulation } from './GameSimulation'
 import { skillRegistry } from '../content/skills'
 import { itemRegistry } from '../content/items'
+import { petRegistry } from '../content/pets'
 import { EquipmentItem, equipmentSlots } from '../domain/EquipmentItem'
 import { initialCombatState, CombatSimulation } from '../domain/CombatSimulation'
 import { HealingItem } from '../domain/HealingItem'
@@ -53,10 +54,11 @@ export function createInitialState(now: number = Date.now()): PlayerState {
     skills: Object.fromEntries(skillRegistry.all().map((skill) =>
       [skill.id, { level: 1, experience: 0, mastery: 0 }],
     )),
-    activeActivityId: 'abandoned_alleyways',
+    activeActivityId: null,
     activityProgressMs: 0,
     lastUpdatedAt: now,
     discoveries: [],
+    secretDiscoveries: [],
     activityMastery: {},
     equipment: {},
     weaponState: null,
@@ -76,6 +78,10 @@ export function createInitialState(now: number = Date.now()): PlayerState {
 
 export function upgradePlayerState(state: PlayerState): PlayerState {
   if (state.schemaVersion !== 1) throw new Error('Unsupported save version')
+  if (state.activityStopReason !== undefined &&
+    !['manual', 'combat', 'completed', 'interrupted'].includes(state.activityStopReason)) {
+    throw new Error('Invalid saved activity stop reason')
+  }
   const lastSeenVersion = state.lastSeenVersion === undefined ? legacyVersion : state.lastSeenVersion
   if (typeof lastSeenVersion !== 'string' || compareVersions(lastSeenVersion, currentVersion) > 0) throw new Error('Unsupported saved game version')
   if (state.fontStyle !== undefined && state.fontStyle !== 'circuit' && state.fontStyle !== 'classic') throw new Error('Invalid saved font style')
@@ -83,6 +89,10 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
   if (state.textSize !== undefined && state.textSize !== 'small' && state.textSize !== 'medium' && state.textSize !== 'large') throw new Error('Invalid saved text size')
   if (state.panelSize !== undefined && state.panelSize !== 'small' && state.panelSize !== 'medium' && state.panelSize !== 'large') throw new Error('Invalid saved panel size')
   if (state.trackedContractId !== undefined && (typeof state.trackedContractId !== 'string' || !questRegistry.has(state.trackedContractId))) throw new Error('Invalid tracked contract')
+  if (state.boostGuidanceSeen !== undefined && (!state.boostGuidanceSeen ||
+    typeof state.boostGuidanceSeen.activity !== 'boolean' || typeof state.boostGuidanceSeen.combat !== 'boolean')) {
+    throw new Error('Invalid saved BOOST guidance state')
+  }
   if (state.activityActionsRemaining !== undefined) {
     const activity = state.activeActivityId ? activities[state.activeActivityId] : undefined
     if (!Number.isSafeInteger(state.activityActionsRemaining) || state.activityActionsRemaining < 1 ||
@@ -96,6 +106,7 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
     weaponState: state.weaponState ? { ...state.weaponState } : null,
     itemCharges: Object.fromEntries(Object.entries(state.itemCharges ?? {}).map(([id, charges]) => [id, [...charges]])),
     combat: { ...initialCombatState(), ...state.combat } }
+  if (upgraded.activeActivityId) delete upgraded.activityStopReason
   upgraded.performance = state.performance === undefined ? undefined : PerformanceTracker.restore(state.performance, upgraded)
   const tutorial = state.tutorial
   if (tutorial !== undefined && (!tutorial || !Number.isSafeInteger(tutorial.stage) || tutorial.stage < 0 || tutorial.stage > 5 ||
@@ -103,7 +114,8 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
     (tutorial.autoOnboarding !== undefined && typeof tutorial.autoOnboarding !== 'boolean'))) throw new Error('Invalid saved tutorial state')
   const replay = tutorial?.replay === undefined ? undefined : TutorialReplay.restore(tutorial.replay)
   if (replay && (tutorial?.stage === 5 || !tutorial?.fieldGuideUnlocked)) throw new Error('Invalid saved tutorial replay access')
-  upgraded.tutorial = tutorial && (tutorial.autoOnboarding || replay)
+  const tutorialInProgress = tutorial !== undefined && tutorial.stage > 0 && tutorial.stage < 5
+  upgraded.tutorial = tutorial && (tutorial.autoOnboarding || replay || tutorialInProgress)
     ? { ...tutorial, ...(replay ? { replay } : {}) }
     : { stage: 5, fieldGuideUnlocked: true }
   if (!state.boost) upgraded.boost = createBoostState(Date.now())
@@ -180,6 +192,28 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
   upgraded.installations = InstallationBays.restore(state.installations, installationRegistry)
   upgraded.commissionedInstallations = InstallationBays.restoreCommissioned(state.commissionedInstallations, upgraded.installations, installationRegistry)
   upgraded.pets = PetCollection.restore(state.pets)
+  const savedSecretDiscoveries: unknown = state.secretDiscoveries ?? []
+  const validSecretDiscoveries = new Set<string>([
+    'prismatic_slime',
+    ...petRegistry.all()
+      .filter((pet) => pet.palettes.some((palette) => palette.id === 'golden'))
+      .map((pet) => `golden_palette:${pet.id}`),
+  ])
+  const isValidSecretDiscovery = (id: unknown): id is SecretDiscoveryId =>
+    typeof id === 'string' && validSecretDiscoveries.has(id)
+  if (!Array.isArray(savedSecretDiscoveries) ||
+    savedSecretDiscoveries.some((id) => !isValidSecretDiscovery(id)) ||
+    new Set(savedSecretDiscoveries).size !== savedSecretDiscoveries.length) {
+    throw new Error('Invalid saved secret discoveries')
+  }
+  const secretDiscoveries = new Set<SecretDiscoveryId>(savedSecretDiscoveries)
+  secretDiscoveries.delete('golden_palette:prismatic_slime')
+  for (const [id, palette] of Object.entries(upgraded.pets.palettes)) {
+    const pet = petRegistry.get(id)
+    if (palette === 'golden' && pet && PetCollection.hasGoldenPaletteDiscovery(pet)) secretDiscoveries.add(`golden_palette:${id}`)
+  }
+  if (upgraded.pets.ownedIds.includes('prismatic_slime')) secretDiscoveries.add('prismatic_slime')
+  upgraded.secretDiscoveries = [...secretDiscoveries]
   upgraded.factionState = FactionNetwork.restore(state.factionState)
   const factionErrors = new FactionNetwork(upgraded).validate(upgraded.factionState!)
   if (factionErrors.length) throw new Error(`Invalid faction state: ${factionErrors.join('; ')}`)

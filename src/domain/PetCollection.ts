@@ -6,7 +6,7 @@ import { PerformanceTracker } from './PerformanceTracker'
 import type { PetDefinition } from './Pet'
 import type { PetDurationModifier } from './Pet'
 import type { RarePetDrop } from './Activity'
-import type { CommandResult, PetCollectionState, PetPalette, PetProgressState, PlayerState, Rng, SimulationSummary } from '../engine/types'
+import type { CommandResult, PetCollectionState, PetPalette, PetProgressState, PlayerState, Rng, SecretDiscoveryId, SimulationSummary } from '../engine/types'
 
 export interface PetCatalogue {
   get(id: string): PetDefinition | undefined
@@ -87,6 +87,10 @@ export class PetCollection {
     const consumed = new Set((collection?.ownedIds ?? []).flatMap((id) => catalogue.get(id)?.mergeFrom ?? []))
     return catalogue.all().filter((pet) => !consumed.has(pet.id) &&
       (!pet.mergeFrom.length || collection?.ownedIds.includes(pet.id) || mergeReady(pet, collection)))
+  }
+
+  static hasGoldenPaletteDiscovery(pet: PetDefinition): boolean {
+    return pet.id !== 'prismatic_slime' && pet.palettes.some((palette) => palette.id === 'golden')
   }
 
   isFed(id: string, now: number): boolean {
@@ -204,13 +208,15 @@ export class PetCollection {
 
   setPalette(id: string, palette: PetPalette): CommandResult {
     if (!this.isOwned(id)) return { success: false, message: 'That companion is not in your menagerie.' }
-    if (!this.catalogue.get(id)!.palettes.some((choice) => choice.id === palette)) {
+    const pet = this.catalogue.get(id)!
+    if (!pet.palettes.some((choice) => choice.id === palette)) {
       return { success: false, message: 'That palette is not available.' }
     }
     if (palette === 'golden' && this.state.pets!.progress[id].level < PetProgression.maximumLevel) {
       return { success: false, message: 'That palette is not available yet.' }
     }
     this.state.pets!.palettes[id] = palette
+    if (palette === 'golden' && PetCollection.hasGoldenPaletteDiscovery(pet)) this.recordSecretDiscovery(`golden_palette:${id}`)
     return { success: true, message: 'Companion palette updated.' }
   }
 
@@ -255,6 +261,7 @@ export class PetCollection {
     }
     collection.ownedIds.push(id)
     collection.progress[id] = { level: PetProgression.maximumLevel, experience: 0 }
+    if (id === 'prismatic_slime') this.recordSecretDiscovery(id)
     new PerformanceTracker(this.state).add('milestones', 'Companions merged', 1)
     if (wasActive) collection.activeId = id
     return { success: true, message: `${pet.name} formed! Your companions' bonus effects are united, with no upkeep required.` }
@@ -330,6 +337,11 @@ export class PetCollection {
       progress,
       palettes,
     }
+  }
+
+  private recordSecretDiscovery(id: SecretDiscoveryId): void {
+    this.state.secretDiscoveries ??= []
+    if (!this.state.secretDiscoveries.includes(id)) this.state.secretDiscoveries.push(id)
   }
 
   private awardExperience(

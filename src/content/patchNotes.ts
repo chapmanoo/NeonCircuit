@@ -1,4 +1,4 @@
-export const currentVersion = '0.1.3'
+export const currentVersion = '0.1.6'
 export const legacyVersion = '0.0.1'
 
 export interface PatchNote {
@@ -9,6 +9,35 @@ export interface PatchNote {
 
 // Keep releases newest first and add an entry whenever currentVersion changes.
 export const patchNotes: PatchNote[] = [
+  {
+    version: '0.1.6',
+    title: 'Guidance on the circuit',
+    changes: [
+      'LUMEN-8 explains each tutorial step first; Guide Me optionally highlights the current action without taking control.',
+      'Dispatch Board leads start collapsed. The tutorial now explains tracking a named contract, and its tracker remains visible during guidance.',
+      'Tutorial progress is saved so you can continue after an update or a break.',
+      'LUMEN-8 briefly explains BOOST the first time you use it in a gig and in combat.',
+      'LUMEN-8 may have more to share with observant operators.'
+    ],
+  },
+  {
+    version: '0.1.5',
+    title: 'Operators back on the circuit',
+    changes: [
+      'Existing progressed operators with no active gig resume in Crypto-mining.',
+      'Non-combat gigs switch to Crypto-mining when resources run out.',
+      'Combat defeats and medical-supply interruptions remain idle until you choose your next move.',
+    ],
+  },
+  {
+    version: '0.1.4',
+    title: 'A smoother first shift',
+    changes: [
+      "Use Guide Me to spotlight LUMEN-8's current tutorial action whenever you want.",
+      'New operators now begin idle and can choose when to start their first gig.',
+      'Find contracts from the Dispatch Board navigation.',
+    ],
+  },
   {
     version: '0.1.3',
     title: 'A clearer path through the circuit',

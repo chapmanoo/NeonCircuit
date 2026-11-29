@@ -32,12 +32,17 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 
 ## Player Feedback — Implemented
 
+- Added a hidden LUMEN-8 Discoveries tab that unlocks after the first secret, shows undiscovered secrets as anonymous entries, tracks golden pet palettes (except Prismatic Slime's) and the Prismatic Slime, and backfills existing saves.
 - Added an optional Make X action count to material- and currency-consuming gigs, with persistent online and offline completion.
 - Revealed skills and navigation progressively through the opening contracts, with unlock requirements in LUMEN-8. Added post-First-Breach specialist contracts; existing saves follow the same unlocks and stop locked active gigs on load.
 - Expanded the Performance Log with cumulative combat damage, healing, dodges, XP, Pulsecoin, items, gig completions and other gameplay totals, including offline progress. Existing saves recover available skill, acquisition and gig history; reconstructed totals can be incomplete.
 - Added a tracking-start timestamp and a twice-confirmed Performance Log reset, without resetting gameplay progress. Older logs whose start date was not recorded show it as unknown.
 - Added periodic BOOST prompts that temporarily double non-combat action speed for 15 seconds or grant level-scaled Defence and Vitality XP in combat, with 60–90 second cooldown windows.
-- Added a tutorial drone that links new players to their first quest and gig.
+- Added a tutorial drone that links new players to their first quest and gig. Dispatch Board leads start collapsed; LUMEN-8 explains how to track a contract and its progress.
+- Added a Guide Me action to LUMEN-8's actionable tutorial steps and eased the spotlight dimming for readability.
+- New operators start idle and decide when to begin their first gig.
+- Renamed the Contracts navigation item to Dispatch Board.
+- Restored existing progressed operators to Crypto-mining when their save has no active gig; combat setbacks remain idle.
 - Reordered LUMEN-8's knowledge to Mechanics, Skills, Activities and Items; skills are grouped by category and alphabetized.
 - Rebranded the in-game reference as LUMEN-8, the player's point of contact for knowledge and tips.
 - Added optional ballistic and tech weapon fabrication contracts after the melee loadout contract.
@@ -49,10 +54,6 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 - Added Defence and Vitality levels, progress bars and recorded combat XP to combat readiness and the expandable desktop combat tracker.
 - **Pet collection implemented:** Six colored slimes provide distinct bonuses with shared 1–99 XP and any-item/two-hour upkeep. Acquisition mixes existing contracts, a global rare drop and a level-50 Procurement purchase. A secret manual merge at six level-99 slimes creates an upkeep-free Prismatic companion with combined effects and selectable palettes. See the [pet implementation plan](./PETS_PLAN.md).
 
-## Player Feedback TO-DO
-
-- No feedback items currently queued.
-
 ## Develop wants — Implemented
 
 - Added grouped, alphabetized skill shortcuts to the sidebar navigation.
@@ -60,11 +61,11 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 - Added an Ask for a tip panel below LUMEN-8's ordered navigation categories with cycling gameplay tips. All four portraits gently hover with a separately pulsing jet; reduced-motion preferences disable both animations.
 - Revised LUMEN-8's onboarding, knowledge greeting and tips with a precise android voice: short status reports, explicit next actions and clear offers of assistance.
 - Established a typed NPC definition/registry and shared dialogue, portrait and tip components. LUMEN-8 is content-backed; future contacts can register their own identity, voice, artwork and optional tips without duplicating presentation or altering onboarding saves.
-- Added supply recovery to onboarding: missing crafting materials are traced to unlocked guaranteed sources, including nested inputs. LUMEN-8 highlights Skills, the relevant skill shortcut and the actual gig, then returns to the original recipe when stocked. Recovery waits support normal-view breaks; dry wallets are routed to free income.
+- Added supply recovery to onboarding: missing crafting materials are traced to unlocked guaranteed sources, including nested inputs. LUMEN-8 explains the next action by default; Guide Me optionally spotlights only the current control and never clicks it or navigates for the player. Recovery waits support normal-view breaks; dry wallets are routed to free income.
 - Stabilized the LUMEN-8 guidance panel's corner during live progress and scrolling. It prefers bottom-right and only chooses top-right for a new target or viewport size when needed to keep the highlighted control unobstructed.
 - Added Minimize Guidance breaks while tutorial gigs run; monitoring continues and LUMEN-8 returns automatically when the waiting milestone completes. An optional Skip Tutorial link jumps to persistent on-call LUMEN-8 access without completing contracts or paying their rewards; the handoff dims the whole interface without retaining the previous quest spotlight. Existing saves retain their knowledge access through the legacy save key.
-- Automatic onboarding now applies only to newly created saves. Existing saves without the new eligibility marker have LUMEN-8 access immediately. Replay tutorial on LUMEN-8's page rehearses every opening milestone using separate, saved practice baselines and explicit equipment actions, without resetting the save or repeating completed contract rewards. Knowledge access remains available during replay; normal activity costs still apply.
-- LUMEN-8, a hovering service droid with bright headlight eyes and original pixel-art portraits (idle welcome, pointing, scanning while gigs run, and on-call handoff), welcomes new operators in a focused overlay, then dims the interface and spotlights the actual quest tab, contract lead, gig or equipment button to click (no proxy navigation buttons). One-step instructions follow the opening contract milestones across pages, unlock LUMEN-8's knowledge after Field Upgrade, and leave the player in control.
+- Automatic onboarding now applies only to newly created saves. Existing saves without the new eligibility marker have LUMEN-8 access immediately, while an explicitly in-progress tutorial resumes at its saved step after an update. Replay tutorial on LUMEN-8's page rehearses every opening milestone using separate, saved practice baselines and explicit equipment actions, without resetting the save or repeating completed contract rewards. Knowledge access remains available during replay; normal activity costs still apply.
+- LUMEN-8, a hovering service droid with bright headlight eyes and original pixel-art portraits (idle welcome, pointing, scanning while gigs run, and on-call handoff), welcomes new operators in a focused overlay. It describes the next tutorial action by default; selecting Guide Me dims the interface and spotlights only that action's control without activating it. One-step instructions follow the opening contract milestones across pages, unlock LUMEN-8's knowledge after Field Upgrade, and leave the player in control.
 
 ## Developer wants TO-DO
 
