@@ -404,10 +404,12 @@ main { min-width: 0; }
 .tutorial-coach { position: fixed; z-index: 31; right: 16px; bottom: 16px; width: min(380px, calc(100vw - 32px)); max-height: calc(45dvh - 16px); overflow-y: auto; margin: 0; background: var(--theme-surface, #10161a); box-shadow: 0 12px 48px #000; }
 .faction-guide-navigation { top: 16px; bottom: auto; }
 @media (max-width: 1023px) {
-  .contract-tracker-stack.tutorial-tracker-stack { top: calc(var(--topbar-height) + 8px); right: 8px; bottom: auto; left: auto; width: min(340px, calc(100vw - 32px)); max-height: min(35dvh, calc(100dvh - var(--topbar-height) - 16px)); }
+  .contract-tracker-stack.tutorial-tracker-stack { top: calc(var(--topbar-height) + 8px); right: 8px; bottom: auto; left: auto; width: min(340px, calc(100vw - 32px)); max-height: min(35dvh, max(0px, calc(55dvh - var(--topbar-height) - 16px))); }
+  .contract-tracker-stack.tutorial-tracker-stack:has(~ .tutorial-coach-on-top) { top: auto; bottom: 16px; max-height: min(35dvh, max(0px, calc(55dvh - 24px))); }
 }
 @media (max-width: 620px) {
   .contract-tracker-stack.tutorial-tracker-stack { right: 8px; left: 8px; width: auto; }
+  .contract-tracker-stack.tutorial-tracker-stack:has(~ .tutorial-coach-on-top) { bottom: 74px; max-height: min(35dvh, max(0px, calc(55dvh - 82px))); }
   .faction-guide:not(.tutorial-intro):not(.faction-guide-navigation) { bottom: 74px; }
 }
 .tutorial-intro { top: 50%; left: 50%; right: auto; bottom: auto; transform: translate(-50%, -50%); max-height: calc(100dvh - 32px); padding: calc(24px * var(--panel-scale, 1)); }

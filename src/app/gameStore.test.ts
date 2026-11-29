@@ -135,23 +135,35 @@ describe('production commands', () => {
     expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activeActivityId: null }))
   })
 
-  it('recovers a progressed legacy idle save into the best unlocked Crypto-mining gig', async () => {
+  it('recovers a rested legacy operator after processing offline idle time without mining rewards', async () => {
     const now = 120000
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
     try {
-      const saved = createInitialState(now)
+      const saved = createInitialState(now - 60000)
       saved.activityMastery = { relay_chain: 3 }
       saved.questProgress!.acquiredItems.scrap_metal = 24
       saved.questProgress!.objectives.salvage_sweep = { scrap: 24 }
       saved.questProgress!.objectives.relay_lifeline = { block: 1 }
       saved.questProgress!.completedIds.push('salvage_sweep', 'relay_lifeline')
       saved.skills.crypto_mining.level = 25
+      saved.combat!.defeats = 1
+      const priorCredits = saved.credits
+      const priorProgress = structuredClone(saved.questProgress)
       vi.mocked(loadGame).mockResolvedValueOnce(saved)
       useGameStore.setState({ hydrated: false })
       await useGameStore.getState().hydrate()
-      expect(useGameStore.getState().state.activeActivityId).toBe('prism_chain')
+      const restored = useGameStore.getState()
+      expect(restored.state.activeActivityId).toBe('prism_chain')
+      expect(restored.state.lastUpdatedAt).toBe(now)
+      expect(restored.state.credits).toBe(priorCredits)
+      expect(restored.state.skills.crypto_mining.experience).toBe(0)
+      expect(restored.state.questProgress).toEqual(priorProgress)
+      expect(restored.offlineSummary).toMatchObject({ actionsCompleted: 0, currencyGained: 0, experienceGained: 0 })
       expect(useGameStore.getState().notice?.message).toContain('Prism Chain')
       expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activeActivityId: 'prism_chain' }))
+      clock.mockReturnValue(now + 24000)
+      expect(useGameStore.getState().tick(24000)?.actionsCompleted).toBe(1)
+      expect(useGameStore.getState().state.credits).toBeGreaterThan(priorCredits)
     } finally {
       clock.mockRestore()
     }
@@ -177,6 +189,20 @@ describe('production commands', () => {
     } finally {
       clock.mockRestore()
     }
+  })
+
+  it('keeps a combat supply interruption idle even with health remaining', async () => {
+    const saved = createInitialState(Date.now() - 60000)
+    saved.activityMastery = { relay_chain: 3 }
+    saved.questProgress!.objectives.salvage_sweep = { scrap: 24 }
+    saved.questProgress!.completedIds.push('salvage_sweep')
+    saved.combat!.health = 40
+    saved.activityStopReason = 'combat'
+    vi.mocked(loadGame).mockResolvedValueOnce(saved)
+    useGameStore.setState({ hydrated: false })
+    await useGameStore.getState().hydrate()
+    expect(useGameStore.getState().state.activeActivityId).toBeNull()
+    expect(useGameStore.getState().state.activityStopReason).toBe('combat')
   })
 
   it('stops and persists combat before a swapped weapon can train a locked skill', () => {

@@ -15,8 +15,7 @@ export function bestAvailableCryptoMiningActivity(state: PlayerState, excludeId?
 }
 
 export function resumeProgressedIdleOperator(state: PlayerState): ActivityDefinition | undefined {
-  if (state.activeActivityId || state.activityStopReason || (state.combat?.defeats ?? 0) > 0 ||
-    (state.combat?.health ?? 100) <= 0) return undefined
+  if (state.activeActivityId || state.activityStopReason || (state.combat?.health ?? 100) <= 0) return undefined
 
   const hasProgress = Object.values(state.activityMastery ?? {}).some((amount) => amount > 0) ||
     Object.values(state.performance?.activitiesCompleted ?? {}).some((amount) => amount > 0) ||

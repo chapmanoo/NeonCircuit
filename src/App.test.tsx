@@ -1457,6 +1457,42 @@ describe('progression interface', () => {
     expect(trackers()).toHaveLength(2)
   })
 
+  it('marks a top-positioned tutorial coach so the tracker can move to the opposite corner', async () => {
+    const width = Object.getOwnPropertyDescriptor(window, 'innerWidth')
+    const height = Object.getOwnPropertyDescriptor(window, 'innerHeight')
+    let targetAtBottom = true
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 800 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 700 })
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('tutorial-coach')) return new DOMRect(404, 484, 380, 200)
+      if (this.dataset.tutorialTarget === 'navigation:quests') {
+        return targetAtBottom ? new DOMRect(650, 520, 120, 40) : new DOMRect(10, 100, 120, 40)
+      }
+      return new DOMRect()
+    })
+    try {
+      const state = createInitialState()
+      state.tutorial = { stage: 1, fieldGuideUnlocked: false }
+      state.trackedContractId = 'salvage_sweep'
+      vi.mocked(loadGame).mockResolvedValueOnce(state)
+      render(<App />)
+      await waitFor(() => expect(useGameStore.getState().hydrated).toBe(true))
+      const coach = screen.getByRole('region', { name: 'Tutorial drone' })
+      expect(coach.classList.contains('tutorial-coach-on-top')).toBe(true)
+      expect(document.querySelector('.tutorial-tracker-stack:has(~ .tutorial-coach-on-top)')).not.toBeNull()
+
+      targetAtBottom = false
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 801 })
+      act(() => window.dispatchEvent(new Event('resize')))
+      expect(coach.classList.contains('tutorial-coach-on-top')).toBe(false)
+      expect(document.querySelector('.tutorial-tracker-stack:has(~ .tutorial-coach-on-top)')).toBeNull()
+    } finally {
+      bounds.mockRestore()
+      if (width) Object.defineProperty(window, 'innerWidth', width)
+      if (height) Object.defineProperty(window, 'innerHeight', height)
+    }
+  })
+
   it('accepts and completes an offer directly when its goods are in the stash', async () => {
     const state = createInitialState()
     state.skills.scavenging.level = 10

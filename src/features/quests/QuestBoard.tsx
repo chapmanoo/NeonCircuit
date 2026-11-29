@@ -232,7 +232,7 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
 
   return <>
     {activeSpotlight && <div className="tutorial-spotlight" style={activeSpotlight} aria-hidden="true" />}
-    <section ref={coach} className={`tutorial-drone tutorial-coach${intro ? ' tutorial-intro' : ''}`}
+    <section ref={coach} className={`tutorial-drone tutorial-coach${intro ? ' tutorial-intro' : ''}${!intro && quest && coachOnTop ? ' tutorial-coach-on-top' : ''}`}
       style={!intro && quest && coachOnTop ? { top: 16, bottom: 'auto' } : undefined}
       role={intro ? 'dialog' : 'region'} aria-modal={intro ? true : undefined}
       aria-label={intro ? `Meet ${lumen8.name}` : 'Tutorial drone'}

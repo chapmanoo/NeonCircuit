@@ -217,9 +217,11 @@ export const useGameStore = create<GameStore>((set, get) => {
         const saved = loaded ? upgradePlayerState(loaded) : null
         if (saved) {
           const stopped = stopLockedActivity(saved)
-          const resumed = stopped ? undefined : resumeProgressedIdleOperator(saved)
-          const elapsed = Math.max(0, Date.now() - saved.lastUpdatedAt)
-          const summary = processElapsed(saved, elapsed)
+          const wasIdle = !saved.activeActivityId && !stopped
+          const now = Date.now()
+          const elapsed = Math.max(0, now - saved.lastUpdatedAt)
+          const summary = processElapsed(saved, elapsed, undefined, now)
+          const resumed = wasIdle ? resumeProgressedIdleOperator(saved) : undefined
           if (stopped) {
             summary.interruption = 'activity-invalid'
             summary.interruptionMessage = stopped
