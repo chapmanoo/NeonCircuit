@@ -8,6 +8,14 @@ import { ActivityDefinition } from '../domain/Activity'
 import { ItemSale } from '../domain/ItemSale'
 import { items } from '../content/items'
 import { InventoryExpansion } from '../domain/InventoryExpansion'
+import { QuestJournal } from '../domain/QuestJournal'
+
+function unlockCryptoMining(state: ReturnType<typeof createInitialState>) {
+  state.questProgress!.acquiredItems.scrap_metal = 24
+  state.activityMastery!.relay_chain = 3
+  new QuestJournal(state).update()
+  state.credits = 50
+}
 
 describe('production actions', () => {
   it('completes exactly the requested actions online and offline, even when the last input is used', () => {
@@ -33,6 +41,7 @@ describe('production actions', () => {
 
   it('abandons the action limit on resource failure and retains the mining fail-safe', () => {
     const state = createInitialState(0)
+    unlockCryptoMining(state)
     state.inventory = { scrap_metal: 4 }
     state.activeActivityId = 'smelt_scrap'
     state.activityActionsRemaining = 2
@@ -125,6 +134,7 @@ describe('production actions', () => {
     [{ alloy_ingot: 2, circuit: 1 }, 4],
   ])('switches to mining on insufficient inputs or currency without partial spending', (inventory, balance) => {
     const state = createInitialState(0)
+    unlockCryptoMining(state)
     state.inventory = { ...inventory }
     state.credits = balance
     state.activeActivityId = 'craft_salvage_tool'
@@ -176,6 +186,7 @@ describe('production actions', () => {
 
   it('gathers, refines, assembles electronics and fabricates a useful tool', () => {
     const state = createInitialState(0)
+    state.activeActivityId = 'abandoned_alleyways'
     processElapsed(state, 40000, () => 1, 40000)
     expect(state.inventory.scrap_metal).toBe(16)
     state.activeActivityId = 'smelt_scrap'
@@ -242,6 +253,7 @@ describe('production actions', () => {
 
   it('produces identical online and offline consumption, mastery and stop outcomes', () => {
     const online = createInitialState(0)
+    unlockCryptoMining(online)
     online.inventory = { alloy_ingot: 6, circuit: 3 }
     online.activeActivityId = 'craft_salvage_tool'
     online.activityMastery = { relay_chain: 300 }
@@ -271,6 +283,7 @@ describe('automatic recovery activity', () => {
     [99, 'validate_chain_t7'],
   ])('selects the highest available blockchain at Crypto-mining level %i', (level, expected) => {
     const state = createInitialState(0)
+    unlockCryptoMining(state)
     state.skills.crypto_mining.level = level
     state.skills.scavenging.level = 99
     state.inventory = { alloy_ingot: 2, circuit: 1 }
@@ -284,6 +297,7 @@ describe('automatic recovery activity', () => {
 
   it('uses only remaining time for mining after the final crafting action', () => {
     const state = createInitialState(0)
+    unlockCryptoMining(state)
     state.skills.crypto_mining.level = 25
     state.inventory = { alloy_ingot: 2, circuit: 1 }
     state.activeActivityId = 'craft_salvage_tool'
@@ -301,6 +315,7 @@ describe('automatic recovery activity', () => {
 
   it('discards unfinished crafting progress rather than transferring it to mining', () => {
     const state = createInitialState(0)
+    unlockCryptoMining(state)
     state.activeActivityId = 'craft_salvage_tool'
     state.activityProgressMs = 9999
     processElapsed(state, 29999, () => 1, 29999)
@@ -318,6 +333,7 @@ describe('automatic recovery activity', () => {
     expect(idle.activeActivityId).toBeNull()
     expect(idle.credits).toBe(50)
     const full = createInitialState(0)
+    full.activeActivityId = 'abandoned_alleyways'
     full.inventoryCapacity = 1
     full.inventory = { scrap_metal: Inventory.stackLimit }
     const summary = processElapsed(full, 60000, () => 1, 60000)
@@ -329,6 +345,7 @@ describe('automatic recovery activity', () => {
 
   it('preserves mining selection and partial progress across save upgrades', () => {
     const state = createInitialState(0)
+    unlockCryptoMining(state)
     state.skills.crypto_mining.level = 10
     state.activeActivityId = 'craft_salvage_tool'
     processElapsed(state, 5000, () => 1, 5000)
@@ -355,6 +372,7 @@ describe('automatic recovery activity', () => {
 
   it('keeps the offline cap shared between the original activity and mining', () => {
     const state = createInitialState(0)
+    unlockCryptoMining(state)
     state.skills.crypto_mining.level = 25
     state.inventory = { alloy_ingot: 2, circuit: 1 }
     state.activeActivityId = 'craft_salvage_tool'

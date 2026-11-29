@@ -32,6 +32,7 @@ import { questRegistry } from './content/quests'
 import { petRegistry } from './content/pets'
 import { PixelIcon } from './features/shared/PixelIcon'
 import { ActivityScene } from './features/shared/ActivityScene'
+import { NpcDialogue } from './features/npcs/NpcDialogue'
 import { boostSpeedMultiplier, boostWindow } from './engine/boost'
 import { CityBackdrop } from './features/shared/CityBackdrop'
 import { HealthBar } from './features/shared/HealthBar'
@@ -47,6 +48,7 @@ import { factionRegistry } from './content/factions'
 import { FactionPage, FactionTracker } from './features/factions/FactionPage'
 import { FactionOnboarding } from './features/factions/FactionOnboarding'
 import { SkillUnlocks, stopLockedActivity } from './domain/SkillUnlocks'
+import { resumeProgressedIdleOperator } from './domain/ActivityRecovery'
 
 const activityModifiers = new ActivityModifiers()
 const activityRequirements = new ActivityRequirements()
@@ -140,6 +142,7 @@ function App() {
   const [skillsMenuOpen, setSkillsMenuOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [factionGuidanceStarted, setFactionGuidanceStarted] = useState(false)
+  const [boostGuidancePrompt, setBoostGuidancePrompt] = useState<'activity' | 'combat' | null>(null)
   const skillsButton = useRef<HTMLButtonElement>(null)
   const factionButton = useRef<HTMLButtonElement>(null)
   const patchDialog = useRef<HTMLElement>(null)
@@ -205,6 +208,12 @@ function App() {
   }, [store.tick, store.hydrated])
 
   useEffect(() => {
+    if (!boostGuidancePrompt) return
+    const timer = window.setTimeout(() => setBoostGuidancePrompt(null), 8000)
+    return () => window.clearTimeout(timer)
+  }, [boostGuidancePrompt])
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
       const current = useGameStore.getState()
       if (current.hydrated) void saveGame(current.state).catch((error: unknown) => {
@@ -240,6 +249,10 @@ function App() {
     setSelectedSkillId(id)
     setActivitySearch('')
     return true
+  }
+  const activateBoost = () => {
+    const guidanceContext = store.activateBoost()
+    if (guidanceContext) setBoostGuidancePrompt(guidanceContext)
   }
   const openActivity = (id: string) => {
     const activity = activities[id]
@@ -291,11 +304,13 @@ function App() {
       if (imported.schemaVersion !== 1 || !imported.skills?.scavenging) throw new Error('Unsupported save')
       const upgraded = upgradePlayerState(imported)
       const stopped = stopLockedActivity(upgraded)
+      const resumed = stopped ? undefined : resumeProgressedIdleOperator(upgraded)
       await saveGame(upgraded)
       setSelectedSkillId('scavenging')
       setSkillsMenuOpen(false)
       useGameStore.setState({ state: upgraded, hydrated: true, offlineSummary: null,
-        notice: stopped ? { success: false, message: stopped } : null })
+        notice: stopped ? { success: false, message: stopped } :
+          resumed ? { success: true, message: `Existing operator recovered: ${resumed.name} (Crypto-mining) is online.` } : null })
     } catch {
       window.alert('Memory shard corrupted: this save could not be decoded.')
     }
@@ -335,7 +350,7 @@ function App() {
                   if (tab === 'combat') selectSkill('close_quarters')
                   store.setTab(tab)
                 }}>
-                {tab === 'lumen-field-guide' ? lumen8.name : tab === 'quests' ? 'contracts' : tab === 'performance-log' ? 'performance log' : tab}
+                {tab === 'lumen-field-guide' ? lumen8.name : tab === 'quests' ? 'dispatch board' : tab === 'performance-log' ? 'performance log' : tab}
               </button>
               {tab === 'skills' && <div id="sidebar-skill-shortcuts" className="skill-shortcuts" aria-label="Skill shortcuts" hidden={!skillsMenuOpen}>
                 {skillCategories.filter((category) => visibleSkills.some((definition) => definition.category === category)).map((category) => <section key={category} aria-label={`${category} skills`}>
@@ -403,7 +418,7 @@ function App() {
                     <div><small>RUNNING GIG</small><h2 className="icon-heading"><PixelIcon kind="activity" id={active.id} size={48} />{active.name}</h2></div>
                     <button className="stop-button" onClick={store.stopActivity}>STOP</button>
                   </div>
-                  <ActivityScene activity={active} state={state} now={clock} onBoost={store.activateBoost} />
+                  <ActivityScene activity={active} state={state} now={clock} onBoost={activateBoost} />
                   <p>{active.description}</p>
                   {state.activityActionsRemaining !== undefined && <p className="reward-line">
                     MAKE X // {state.activityActionsRemaining.toLocaleString()} action{state.activityActionsRemaining === 1 ? '' : 's'} remaining
@@ -432,7 +447,7 @@ function App() {
                 </section>
               ) : (
                 <section className="action-panel idle-panel">
-                  <ActivityScene activity={null} state={state} now={clock} onBoost={store.activateBoost} />
+                  <ActivityScene activity={null} state={state} now={clock} onBoost={activateBoost} />
                   <p>Your operator is idling in the dark. Pick a gig below and put them to work.</p>
                 </section>
               )}
@@ -754,9 +769,10 @@ function App() {
           )}
         </div>
       </main>
-      {!store.offlineSummary && !showPatchNotes && !tutorialVisible && !factionOnboardingVisible && <div className="contract-tracker-stack">
+      {!store.offlineSummary && !showPatchNotes && !factionOnboardingVisible &&
+        (!tutorialVisible || (!tutorialIntro && !!state.trackedContractId)) && <div className={`contract-tracker-stack${tutorialVisible ? ' tutorial-tracker-stack' : ''}`}>
         <ContractTracker state={state} onClose={() => store.setTrackedContract(null)} />
-        <FactionTracker state={state} now={clock} onClose={() => store.setTrackedFactionOffer(null)} />
+        {!tutorialVisible && <FactionTracker state={state} now={clock} onClose={() => store.setTrackedFactionOffer(null)} />}
       </div>}
 
       {store.offlineSummary && (
@@ -793,6 +809,12 @@ function App() {
       )}
       {tutorialVisible && <TutorialDrone state={state} activeTab={store.activeTab} onAdvance={store.setTutorialStage} onReplayAdvance={store.advanceTutorialReplay}
         selectedSkillId={selectedSkillId} skillsMenuOpen={skillsMenuOpen} />}
+      {boostGuidancePrompt && <aside className="boost-guidance-toast" role="status" aria-label="LUMEN-8 BOOST explanation">
+        <NpcDialogue npc={lumen8} pose="pointing"
+          title={lumen8.line(boostGuidancePrompt === 'combat' ? 'combatBoostTitle' : 'activityBoostTitle')}
+          instruction={lumen8.line(boostGuidancePrompt === 'combat' ? 'combatBoost' : 'activityBoost')}
+          instructionId="boost-guidance-instruction" />
+      </aside>}
       {factionOnboardingVisible && pendingFactionId && (
         <FactionOnboarding factionName={factionRegistry.get(pendingFactionId)?.name ?? pendingFactionId}
           started={factionGuidanceStarted} onStart={() => setFactionGuidanceStarted(true)}

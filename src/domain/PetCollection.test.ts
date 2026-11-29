@@ -77,6 +77,9 @@ describe('PetCollection', () => {
     expect(collection.setPalette(id, 'golden').success).toBe(true)
     expect(skills.map((skill) => collection.modifiers(skill, 4 * interval))).toEqual(before)
     expect(upgradePlayerState(state).pets!.palettes[id]).toBe('golden')
+    expect(upgradePlayerState(state).secretDiscoveries).toContain(`golden_palette:${id}`)
+    expect(collection.setPalette(id, 'base').success).toBe(true)
+    expect(upgradePlayerState(state).secretDiscoveries).toContain(`golden_palette:${id}`)
     expect(collection.canMerge('prismatic_slime')).toBe(false)
   })
 
@@ -132,6 +135,7 @@ describe('PetCollection', () => {
     collection.rollActivityDrops([], rng, 0, summary())
     expect(rng).not.toHaveBeenCalled()
     const activityState = createInitialState(0)
+    activityState.activeActivityId = 'abandoned_alleyways'
     const action = new GameSimulation(() => 0).processElapsed(activityState, 5000, 5000)
     expect(action.petsAcquired).toContain('black_slime')
     const idle = createInitialState(0)
@@ -177,6 +181,10 @@ describe('PetCollection', () => {
     expect(collection.isVisible(prismatic.id)).toBe(true)
     expect(collection.merge(prismatic.id).success).toBe(true)
     expect(collection.ownedIds).toEqual([prismatic.id])
+    expect(state.secretDiscoveries).toContain('prismatic_slime')
+    const legacy = structuredClone(state)
+    delete legacy.secretDiscoveries
+    expect(upgradePlayerState(legacy).secretDiscoveries).toContain('prismatic_slime')
     expect(collection.activeId).toBe(prismatic.id)
     expect(collection.progress(prismatic.id)).toEqual({ level: 99, experience: 0 })
     for (const effect of prismatic.modifiers) {
@@ -196,6 +204,13 @@ describe('PetCollection', () => {
       expect(collection.setPalette(prismatic.id, palette.id).success).toBe(true)
       expect(upgradePlayerState(state).pets!.palettes[prismatic.id]).toBe(palette.id)
     }
+    expect(state.secretDiscoveries).toEqual(['prismatic_slime'])
+    const previouslyRecorded = structuredClone(state)
+    previouslyRecorded.secretDiscoveries = ['prismatic_slime', 'golden_palette:prismatic_slime', 'golden_palette:green_slime']
+    const migrated = upgradePlayerState(previouslyRecorded)
+    expect(migrated.secretDiscoveries).toEqual(['prismatic_slime', 'golden_palette:green_slime'])
+    expect(migrated.pets!.palettes.prismatic_slime).toBe('golden')
+    expect(upgradePlayerState(migrated).secretDiscoveries).toEqual(migrated.secretDiscoveries)
     for (const id of prismatic.mergeFrom) {
       expect(collection.acquire(id, 0)).toBe(false)
       expect(collection.isVisible(id)).toBe(false)
@@ -447,6 +462,7 @@ describe('PetCollection', () => {
 
   it('uses the shared duration resolver for fed and active pet modifiers', () => {
     const state = createInitialState(0)
+    state.activeActivityId = 'abandoned_alleyways'
     state.inventory.scrap_metal = 10
     const collection = new PetCollection(state, catalogue)
     collection.acquire(fixturePet.id, 0)
@@ -454,6 +470,7 @@ describe('PetCollection', () => {
     expect(fed.actionsCompleted).toBe(1)
 
     const active = createInitialState(0)
+    active.activeActivityId = 'abandoned_alleyways'
     const activeCollection = new PetCollection(active, catalogue)
     activeCollection.acquire(fixturePet.id, 0)
     activeCollection.activate(fixturePet.id, 0)

@@ -150,7 +150,9 @@ describe('fixer contracts', () => {
 
   it('gives identical offline/online progress and never counts mining as a combat victory', () => {
     const offline = createInitialState(0)
+    offline.activeActivityId = 'abandoned_alleyways'
     const online = createInitialState(0)
+    online.activeActivityId = 'abandoned_alleyways'
     processElapsed(offline, 60000, () => 0.99, 60000)
     for (let i = 0; i < 60; i++) processElapsed(online, 1000, () => 0.99, (i + 1) * 1000)
     expect(online.questProgress).toEqual(offline.questProgress)
@@ -166,6 +168,7 @@ describe('fixer contracts', () => {
 
   it('pays currency and related XP once, including across save reloads', () => {
     const state = createInitialState(0)
+    state.activeActivityId = 'abandoned_alleyways'
     const summary = processElapsed(state, 60000, () => 0.99, 60000)
     expect(summary.questsCompleted).toEqual(['salvage_sweep'])
     expect(summary.petsAcquired).toEqual(['green_slime'])
@@ -222,8 +225,10 @@ describe('fixer contracts', () => {
     loaded.pets!.feedItemIds.green_slime = 'scrap_metal'
     loaded.pets!.progress.green_slime = { level: 99, experience: 0 }
     loaded.pets!.palettes.green_slime = 'golden'
-    expect(upgradePlayerState(loaded)).toEqual(loaded)
-    const repeat = processElapsed(loaded, 0, () => 0.99, loaded.lastUpdatedAt)
+    const upgraded = upgradePlayerState(loaded)
+    expect(upgraded.secretDiscoveries).toContain('golden_palette:green_slime')
+    expect(upgradePlayerState(upgraded)).toEqual(upgraded)
+    const repeat = processElapsed(upgraded, 0, () => 0.99, upgraded.lastUpdatedAt)
     expect(repeat.currencyGained).toBe(0)
     expect(repeat.experienceGained).toBe(0)
     expect(repeat.petsAcquired).toBeUndefined()

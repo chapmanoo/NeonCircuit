@@ -15,7 +15,9 @@ vi.mock('../engine/persistence', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  useGameStore.setState({ state: createInitialState(0), hydrated: true, notice: null, offlineSummary: null })
+  const state = createInitialState(0)
+  state.activeActivityId = 'abandoned_alleyways'
+  useGameStore.setState({ state, hydrated: true, notice: null, offlineSummary: null })
 })
 
 function unlockFabrication(state: PlayerState) {
@@ -26,6 +28,7 @@ function unlockFabrication(state: PlayerState) {
 describe('production commands', () => {
   it('validates, saves, switches and stops limited gigs without leaking the limit', () => {
     const state = useGameStore.getState().state
+    state.activeActivityId = 'abandoned_alleyways'
     unlockFabrication(state)
     state.inventory = { scrap_metal: 20 }
     useGameStore.getState().startActivity('smelt_scrap', 0)
@@ -132,6 +135,50 @@ describe('production commands', () => {
     expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activeActivityId: null }))
   })
 
+  it('recovers a progressed legacy idle save into the best unlocked Crypto-mining gig', async () => {
+    const now = 120000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const saved = createInitialState(now)
+      saved.activityMastery = { relay_chain: 3 }
+      saved.questProgress!.acquiredItems.scrap_metal = 24
+      saved.questProgress!.objectives.salvage_sweep = { scrap: 24 }
+      saved.questProgress!.objectives.relay_lifeline = { block: 1 }
+      saved.questProgress!.completedIds.push('salvage_sweep', 'relay_lifeline')
+      saved.skills.crypto_mining.level = 25
+      vi.mocked(loadGame).mockResolvedValueOnce(saved)
+      useGameStore.setState({ hydrated: false })
+      await useGameStore.getState().hydrate()
+      expect(useGameStore.getState().state.activeActivityId).toBe('prism_chain')
+      expect(useGameStore.getState().notice?.message).toContain('Prism Chain')
+      expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activeActivityId: 'prism_chain' }))
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('keeps a legacy combat-defeat save idle instead of recovering it to Crypto-mining', async () => {
+    const now = 120000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const saved = createInitialState(now)
+      saved.activityMastery = { relay_chain: 3 }
+      saved.questProgress!.acquiredItems.scrap_metal = 24
+      saved.questProgress!.objectives.salvage_sweep = { scrap: 24 }
+      saved.questProgress!.objectives.relay_lifeline = { block: 1 }
+      saved.questProgress!.completedIds.push('salvage_sweep', 'relay_lifeline')
+      saved.combat!.defeats = 1
+      saved.combat!.health = 0
+      vi.mocked(loadGame).mockResolvedValueOnce(saved)
+      useGameStore.setState({ hydrated: false })
+      await useGameStore.getState().hydrate()
+      expect(useGameStore.getState().state.activeActivityId).toBeNull()
+      expect(useGameStore.getState().state.activityStopReason).toBeUndefined()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('stops and persists combat before a swapped weapon can train a locked skill', () => {
     const state = useGameStore.getState().state
     state.questProgress!.completedIds.push('industrial_backbone')
@@ -172,6 +219,7 @@ describe('production commands', () => {
   })
 
   it('rejects attempts to start a gig before its skill contract is open', () => {
+    useGameStore.getState().state.activeActivityId = 'abandoned_alleyways'
     useGameStore.getState().startActivity('smelt_scrap')
     expect(useGameStore.getState().state.activeActivityId).toBe('abandoned_alleyways')
     expect(useGameStore.getState().notice?.message).toContain('Wire the Bench')
@@ -333,7 +381,7 @@ describe('production commands', () => {
       state.pets!.progress.green_slime = { level: 1, experience: 0 }
       useGameStore.setState({ state })
 
-      useGameStore.getState().activateBoost()
+      expect(useGameStore.getState().activateBoost()).toBe('combat')
       const defence = Math.floor(SkillProgression.experienceRequired(50) / 100)
       const vitality = Math.floor(SkillProgression.experienceRequired(10) / 100)
       expect(state.skills.defence.experience).toBe(defence)
@@ -350,9 +398,10 @@ describe('production commands', () => {
       expect(saveGame).toHaveBeenCalledWith(state)
       const restored = upgradePlayerState(structuredClone(state))
       expect(restored.boost).toEqual(state.boost)
+      expect(restored.boostGuidanceSeen).toEqual({ activity: false, combat: true })
       expect(restored.skills.defence).toEqual(state.skills.defence)
       expect(restored.combat!.experienceBySkill).toEqual(state.combat!.experienceBySkill)
-      useGameStore.getState().activateBoost()
+      expect(useGameStore.getState().activateBoost()).toBeNull()
       expect(state.skills.defence.experience).toBe(defence)
       expect(state.skills.vitality.experience).toBe(vitality)
       expect(saveGame).toHaveBeenCalledTimes(1)
@@ -372,7 +421,7 @@ describe('production commands', () => {
       state.skills.defence = { level: 1, experience: SkillProgression.experienceRequired(1) - 1, mastery: 0 }
       state.skills.vitality.level = 99
       useGameStore.setState({ state })
-      useGameStore.getState().activateBoost()
+      expect(useGameStore.getState().activateBoost()).toBeNull()
       expect(state.skills.defence.level).toBe(1)
       expect(saveGame).not.toHaveBeenCalled()
       state.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
@@ -397,14 +446,20 @@ describe('production commands', () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
     try {
       const state = createInitialState(now)
+      state.activeActivityId = 'abandoned_alleyways'
       state.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
       useGameStore.setState({ state })
-      useGameStore.getState().activateBoost()
+      expect(useGameStore.getState().activateBoost()).toBe('activity')
       expect(state.boost!.activeFrom).toBe(now)
       expect(state.boost!.activeUntil).toBe(now + 15000)
       expect(state.combat!.experienceBySkill).toEqual({})
       expect(state.skills.defence.experience).toBe(0)
       expect(state.skills.vitality.experience).toBe(0)
+      const current = useGameStore.getState().state
+      current.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
+      useGameStore.setState({ state: { ...current } })
+      expect(useGameStore.getState().activateBoost()).toBeNull()
+      expect(useGameStore.getState().state.boostGuidanceSeen).toEqual({ activity: true, combat: false })
     } finally {
       clock.mockRestore()
     }
@@ -440,6 +495,23 @@ describe('production commands', () => {
     vi.mocked(loadGame).mockResolvedValueOnce(structuredClone(useGameStore.getState().state))
     await useGameStore.getState().hydrate()
     expect(useGameStore.getState().state.lastSeenVersion).toBe(currentVersion)
+  })
+
+  it('resumes a saved in-progress tutorial after an update and preserves it when notes are acknowledged', async () => {
+    const state = createInitialState(Date.now())
+    state.lastSeenVersion = '0.1.4'
+    state.tutorial = { stage: 2, fieldGuideUnlocked: false }
+    vi.mocked(loadGame).mockResolvedValueOnce(state)
+    useGameStore.setState({ hydrated: false })
+
+    await useGameStore.getState().hydrate()
+
+    expect(useGameStore.getState().state.tutorial).toEqual({ stage: 2, fieldGuideUnlocked: false })
+    useGameStore.getState().dismissPatchNotes()
+    expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
+      lastSeenVersion: currentVersion,
+      tutorial: { stage: 2, fieldGuideUnlocked: false },
+    }))
   })
 
   it('reports a newer-version save without overwriting it', async () => {
@@ -510,6 +582,7 @@ describe('production commands', () => {
   })
   it('shows why crafting cannot start and preserves the previous activity', () => {
     const store = useGameStore.getState()
+    store.state.activeActivityId = 'abandoned_alleyways'
     unlockFabrication(store.state)
     store.startActivity('craft_salvage_tool')
     expect(useGameStore.getState().notice?.success).toBe(false)

@@ -36,6 +36,7 @@ import { TutorialReplay } from '../domain/TutorialReplay'
 import { FactionNetwork } from '../domain/FactionNetwork'
 import { SkillUnlocks, stopLockedActivity } from '../domain/SkillUnlocks'
 import { PerformanceTracker } from '../domain/PerformanceTracker'
+import { resumeProgressedIdleOperator } from '../domain/ActivityRecovery'
 
 interface GameStore {
   state: PlayerState
@@ -75,7 +76,7 @@ interface GameStore {
   setPetPalette: (id: string, palette: PetPalette) => void
   purchasePet: (id: string) => void
   mergePets: (id: string) => void
-  activateBoost: () => void
+  activateBoost: () => 'activity' | 'combat' | null
   setTutorialStage: (stage: number) => void
   startTutorialReplay: () => void
   advanceTutorialReplay: () => void
@@ -216,6 +217,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         const saved = loaded ? upgradePlayerState(loaded) : null
         if (saved) {
           const stopped = stopLockedActivity(saved)
+          const resumed = stopped ? undefined : resumeProgressedIdleOperator(saved)
           const elapsed = Math.max(0, Date.now() - saved.lastUpdatedAt)
           const summary = processElapsed(saved, elapsed)
           if (stopped) {
@@ -228,11 +230,12 @@ export const useGameStore = create<GameStore>((set, get) => {
           set({ state: saved, offlineSummary: elapsed > 1000 ? summary : null, hydrated: true,
             notice: stopped ? { success: false, message: stopped } :
               summary.interruptionMessage ? { success: false, message: summary.interruptionMessage } :
-              summary.completionMessage ? { success: true, message: summary.completionMessage } : readyNotice })
+              summary.completionMessage ? { success: true, message: summary.completionMessage } :
+              resumed ? { success: true, message: `Existing operator recovered: ${resumed.name} (Crypto-mining) is online.` } : readyNotice })
           if (!loaded?.questProgress || loaded.tutorial?.stage !== saved.tutorial?.stage ||
             loaded.tutorial?.fieldGuideUnlocked !== saved.tutorial?.fieldGuideUnlocked ||
             JSON.stringify(loaded.factionState) !== JSON.stringify(saved.factionState) ||
-            stopped || (loaded.activityActionsRemaining !== undefined && summary.actionsCompleted > 0) ||
+            stopped || resumed || (loaded.activityActionsRemaining !== undefined && summary.actionsCompleted > 0) ||
             summary.questsCompleted?.length || summary.petsAcquired?.length ||
             saved.pets!.ownedIds.length > (loaded.pets?.ownedIds.length ?? 0)) persist(saved)
         } else {
@@ -309,6 +312,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       return
     }
     state.activeActivityId = activityId
+    delete state.activityStopReason
     if (actions === undefined) delete state.activityActionsRemaining
     else {
       const maxActions = new ActivitySupplyEstimate().estimate(activity, state)?.actions
@@ -324,6 +328,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   stopActivity: () => {
     const state = get().state
     state.activeActivityId = null
+    state.activityStopReason = 'manual'
     delete state.activityActionsRemaining
     new CombatSimulation().resetEncounter(state)
     state.activityProgressMs = 0
@@ -339,7 +344,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       now < state.boost.readyAt || now > state.boost.expiresAt ||
       state.boost.activeUntil > now) {
       set({ notice: { success: false, message: 'That boost is no longer available.' } })
-      return
+      return null
+    }
+    const guidanceContext = activity instanceof CombatActivityDefinition ? 'combat' : 'activity'
+    const shouldExplain = !state.boostGuidanceSeen?.[guidanceContext]
+    state.boostGuidanceSeen = {
+      activity: state.boostGuidanceSeen?.activity ?? false,
+      combat: state.boostGuidanceSeen?.combat ?? false,
+      [guidanceContext]: true,
     }
     let message = 'Overclock engaged: gig actions are 2x faster for 15 seconds.'
     if (activity instanceof CombatActivityDefinition) {
@@ -356,6 +368,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     new PerformanceTracker(state).add('milestones', 'Boosts activated', 1)
     set({ state: snapshot(state), notice: { success: true, message } })
     persist(state)
+    return shouldExplain ? guidanceContext : null
   },
 
   sellItem: (itemId, quantity) => {

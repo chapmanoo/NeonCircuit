@@ -1,4 +1,4 @@
-import { activities, activityRegistry } from '../content/activities'
+import { activities } from '../content/activities'
 import { Inventory } from '../domain/Inventory'
 import { SkillProgression } from '../domain/SkillProgression'
 import { ActivityModifiers } from '../domain/ActivityModifiers'
@@ -15,6 +15,7 @@ import type { PlayerState, Rng, SimulationSummary } from './types'
 import { boostSpeedMultiplier, boostWindow } from './boost'
 import { FactionNetwork } from '../domain/FactionNetwork'
 import { PerformanceTracker } from '../domain/PerformanceTracker'
+import { bestAvailableCryptoMiningActivity } from '../domain/ActivityRecovery'
 
 export class GameSimulation {
   private readonly rng: Rng
@@ -69,6 +70,7 @@ export class GameSimulation {
       summary.interruption = 'activity-invalid'
       summary.interruptionMessage = 'That gig has dropped off the grid.'
       state.activeActivityId = null
+      state.activityStopReason = 'interrupted'
       delete state.activityActionsRemaining
       state.activityProgressMs = 0
       combat.resetEncounter(state)
@@ -84,6 +86,7 @@ export class GameSimulation {
       summary.interruption = 'activity-invalid'
       summary.interruptionMessage = 'That discipline is missing from this memory shard.'
       state.activeActivityId = null
+      state.activityStopReason = 'interrupted'
       delete state.activityActionsRemaining
       state.activityProgressMs = 0
       combat.resetEncounter(state)
@@ -106,21 +109,25 @@ export class GameSimulation {
       state.activityProgressMs = 0
       delete state.activityActionsRemaining
       combat.resetEncounter(state)
+      if (activity instanceof CombatActivityDefinition) {
+        state.activityStopReason = 'combat'
+        state.activeActivityId = null
+        return false
+      }
       if (check.reason === 'resources-depleted') {
-        const recovery = activityRegistry.all()
-          .filter((candidate) => candidate.skillId === 'crypto_mining' && candidate.id !== activity.id)
-          .sort((left, right) => right.requiredLevel - left.requiredLevel || left.durationMs - right.durationMs)
-          .find((candidate) => requirements.check(candidate, state).reason === 'none')
+        const recovery = bestAvailableCryptoMiningActivity(state, activity.id)
         if (recovery) {
           activity = recovery
           skill = state.skills[recovery.skillId]
           state.activeActivityId = recovery.id
+          delete state.activityStopReason
           summary.interruptionMessage = `${check.message} Fail-safe engaged: Automatically switched to ${recovery.name} (Crypto-mining) to keep the PLS trickling.`
           return true
         }
         summary.interruptionMessage = `${check.message} No Crypto-mining activity is currently available; your rig goes quiet.`
       }
       state.activeActivityId = null
+      state.activityStopReason = 'interrupted'
       return false
     }
 
@@ -220,6 +227,7 @@ export class GameSimulation {
         if (state.activityActionsRemaining === 0) {
           delete state.activityActionsRemaining
           state.activeActivityId = null
+          state.activityStopReason = 'completed'
           summary.completionMessage = `${activity.name}: requested actions complete.`
           break
         }
