@@ -36,6 +36,10 @@ describe('InstallationBays', () => {
 
     expect(bays.collect(0, vat.cycleMs).success).toBe(true)
     for (const drop of vat.outputs) expect(new Inventory(state).get(drop.itemId)).toBeGreaterThanOrEqual(drop.quantity)
+    for (const drop of vat.yieldFor(afterSetup.level)) expect(state.performance!.itemsAcquired[drop.itemId]).toBe(drop.quantity)
+    expect(state.performance!.experienceBySkill.automation).toBe(vat.setupExperience + vat.experience)
+    expect(state.performance!.currencySpent.Installations).toBe(vat.setup.currency + 2 * vat.upkeep.currency)
+    expect(state.performance!.milestones['Installation hauls collected']).toBe(1)
     const automation = state.skills.automation
     expect(automation.level > afterSetup.level || automation.experience === afterSetup.experience + vat.experience).toBe(true)
     expect(bays.status(0, vat.cycleMs).phase).toBe('running')

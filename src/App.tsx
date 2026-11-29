@@ -5,6 +5,7 @@ import brandMark from './assets/neon-circuit.svg'
 import { activities } from './content/activities'
 import { items } from './content/items'
 import { skills } from './content/skills'
+import { PerformanceLog } from './features/performanceLog/PerformanceLog'
 import { currency } from './content/currency'
 import { lumen8 } from './content/npcs'
 import { currentVersion, legacyVersion, notesSince } from './content/patchNotes'
@@ -45,6 +46,7 @@ import type { PlayerState, SkillState } from './engine/types'
 import { factionRegistry } from './content/factions'
 import { FactionPage, FactionTracker } from './features/factions/FactionPage'
 import { FactionOnboarding } from './features/factions/FactionOnboarding'
+import { SkillUnlocks, stopLockedActivity } from './domain/SkillUnlocks'
 
 const activityModifiers = new ActivityModifiers()
 const activityRequirements = new ActivityRequirements()
@@ -124,10 +126,13 @@ function HeaderHealth({ state }: { state: PlayerState }) {
 function App() {
   const store = useGameStore()
   const state = store.state
+  const skillUnlocks = new SkillUnlocks(state)
   const lastSeenVersion = state.lastSeenVersion ?? legacyVersion
   const [saleItemId, setSaleItemId] = useState<string | null>(null)
-  const [selectedSkillId, setSelectedSkillId] = useState('scavenging')
+  const [selectedSkill, setSelectedSkillId] = useState('scavenging')
+  const selectedSkillId = skillUnlocks.isUnlocked(selectedSkill) ? selectedSkill : 'scavenging'
   const [activitySearch, setActivitySearch] = useState('')
+  const [actionLimits, setActionLimits] = useState<Record<string, string>>({})
   const [showLocked, setShowLocked] = useState(false)
   const [inventorySearch, setInventorySearch] = useState('')
   const [inventoryFilter, setInventoryFilter] = useState('all')
@@ -148,6 +153,20 @@ function App() {
   const factionOnboardingVisible = store.hydrated && !store.offlineSummary && !showPatchNotes &&
     !tutorialVisible && !!pendingFactionId
   const factionIntro = factionOnboardingVisible && !factionGuidanceStarted
+  const visibleSkills = Object.values(skills).filter((definition) => skillUnlocks.isUnlocked(definition.id))
+  const tutorialStage = state.tutorial?.stage ?? 5
+  const guidedOpening = tutorialStage < 4 && !state.tutorial?.replay
+  const equipmentIntroduced = (state.questProgress?.objectives.field_upgrade?.tool ?? 0) >= 1 ||
+    (state.questProgress?.completedIds.includes('field_upgrade') ?? false)
+  const canNavigate = (tab: typeof store.activeTab) => {
+    if (tab === 'skills') return !guidedOpening || tutorialStage >= 2
+    if (tab === 'equipment') return !guidedOpening || equipmentIntroduced
+    if (tab === 'combat') return skillUnlocks.isUnlocked('close_quarters')
+    if (tab === 'performance-log') return !guidedOpening || tutorialStage >= 2
+    if (tab === 'inventory') return !guidedOpening || tutorialStage >= 2
+    if (tab === 'pets' || tab === 'factions') return !guidedOpening
+    return true
+  }
 
   useLayoutEffect(() => {
     const header = topbar.current
@@ -214,13 +233,18 @@ function App() {
     store.setTab('lumen-field-guide')
   }
   const selectSkill = (id: string) => {
+    if (!skillUnlocks.isUnlocked(id)) {
+      useGameStore.setState({ notice: { success: false, message: skillUnlocks.requirement(id) } })
+      return false
+    }
     setSelectedSkillId(id)
     setActivitySearch('')
+    return true
   }
   const openActivity = (id: string) => {
     const activity = activities[id]
     const combat = activity instanceof CombatActivityDefinition
-    selectSkill(combat ? combatSimulation.skillId(state) : activity.skillId)
+    if (!selectSkill(combat ? combatSimulation.skillId(state) : activity.skillId)) return
     setActivitySearch(activity.name)
     setShowLocked(true)
     store.setTab(combat ? 'combat' : 'overview')
@@ -230,7 +254,11 @@ function App() {
     if (lead.type === 'activity') {
       openActivity(lead.id)
     } else {
-      if (lead.tab === 'combat') selectSkill('close_quarters')
+      if (!canNavigate(lead.tab)) {
+        useGameStore.setState({ notice: { success: false, message: 'Continue the opening contracts to access this section.' } })
+        return
+      }
+      if (lead.tab === 'combat' && !selectSkill('close_quarters')) return
       store.setTab(lead.tab)
     }
   }
@@ -262,8 +290,12 @@ function App() {
       const imported = JSON.parse(await file.text()) as typeof state
       if (imported.schemaVersion !== 1 || !imported.skills?.scavenging) throw new Error('Unsupported save')
       const upgraded = upgradePlayerState(imported)
+      const stopped = stopLockedActivity(upgraded)
       await saveGame(upgraded)
-      useGameStore.setState({ state: upgraded, hydrated: true, offlineSummary: null, notice: null })
+      setSelectedSkillId('scavenging')
+      setSkillsMenuOpen(false)
+      useGameStore.setState({ state: upgraded, hydrated: true, offlineSummary: null,
+        notice: stopped ? { success: false, message: stopped } : null })
     } catch {
       window.alert('Memory shard corrupted: this save could not be decoded.')
     }
@@ -291,7 +323,7 @@ function App() {
           {(['overview', 'skills', 'quests',
             ...(state.factionState?.unlockedFactionIds.length ? ['factions'] as const : []),
             'combat', 'inventory', 'equipment', 'pets',
-            ...(state.tutorial?.fieldGuideUnlocked ? ['lumen-field-guide'] as const : []), 'settings'] as const).map((tab) => (
+            ...(state.tutorial?.fieldGuideUnlocked ? ['lumen-field-guide'] as const : []), 'performance-log', 'settings'] as const).filter(canNavigate).map((tab) => (
             <Fragment key={tab}>
               <button className={`${store.activeTab === tab ? 'nav-item active' : 'nav-item'}${tab === 'factions' && factionOnboardingVisible && factionGuidanceStarted && store.activeTab !== 'factions' ? ' tutorial-highlight' : ''}`}
                 ref={tab === 'skills' ? skillsButton : tab === 'factions' ? factionButton : undefined}
@@ -303,12 +335,12 @@ function App() {
                   if (tab === 'combat') selectSkill('close_quarters')
                   store.setTab(tab)
                 }}>
-                {tab === 'lumen-field-guide' ? lumen8.name : tab === 'quests' ? 'contracts' : tab}
+                {tab === 'lumen-field-guide' ? lumen8.name : tab === 'quests' ? 'contracts' : tab === 'performance-log' ? 'performance log' : tab}
               </button>
               {tab === 'skills' && <div id="sidebar-skill-shortcuts" className="skill-shortcuts" aria-label="Skill shortcuts" hidden={!skillsMenuOpen}>
-                {skillCategories.map((category) => <section key={category} aria-label={`${category} skills`}>
+                {skillCategories.filter((category) => visibleSkills.some((definition) => definition.category === category)).map((category) => <section key={category} aria-label={`${category} skills`}>
                   <h3>{category}</h3>
-                  {Object.values(skills).filter((definition) => definition.category === category)
+                  {visibleSkills.filter((definition) => definition.category === category)
                     .sort((left, right) => left.name.localeCompare(right.name)).map((definition) =>
                       <button key={definition.id} className="skill-shortcut" data-tutorial-target={`skill:${definition.id}`} aria-current={store.activeTab === 'overview' && selectedSkillId === definition.id ? 'page' : undefined}
                         onClick={() => {
@@ -363,7 +395,7 @@ function App() {
               <div className="play-layout">
               <aside className="play-rail" aria-label="Operator status">
               {store.activeTab === 'overview' && <NextContract state={state} onOpen={() => store.setTab('quests')} />}
-              {store.activeTab === 'overview' && <AutomationSummary state={state} now={clock} onOpen={() => selectSkill(InstallationBays.skillId)} />}
+              {store.activeTab === 'overview' && skillUnlocks.isUnlocked(InstallationBays.skillId) && <AutomationSummary state={state} now={clock} onOpen={() => selectSkill(InstallationBays.skillId)} />}
 
               {active ? (
                 <section className="action-panel">
@@ -373,6 +405,9 @@ function App() {
                   </div>
                   <ActivityScene activity={active} state={state} now={clock} onBoost={store.activateBoost} />
                   <p>{active.description}</p>
+                  {state.activityActionsRemaining !== undefined && <p className="reward-line">
+                    MAKE X // {state.activityActionsRemaining.toLocaleString()} action{state.activityActionsRemaining === 1 ? '' : 's'} remaining
+                  </p>}
                   <p className="reward-line">{active instanceof CombatActivityDefinition ? 'Every landed hit and every blow you shrug off feeds your combat skills.' : `+${active.experience} ${skills[active.skillId].name} XP`}
                     {active.currencyReward > 0 && ` / +${active.currencyReward} ${currency.symbol}`}
                   </p>
@@ -402,17 +437,17 @@ function App() {
                 </section>
               )}
 
-                <CombatPanel state={state} activity={combatPreview} onRest={store.rest} onMedicine={store.selectMedicine}
-                  onThreshold={store.setHealingThreshold} onPharmaceutical={store.selectPharmaceutical} />
+                {skillUnlocks.isUnlocked('close_quarters') && <CombatPanel state={state} activity={combatPreview} onRest={store.rest} onMedicine={store.selectMedicine}
+                  onThreshold={store.setHealingThreshold} onPharmaceutical={store.selectPharmaceutical} />}
               </aside>
 
               <section className="play-main">
                 <div className="progression-controls">
                   <label>Discipline
                     <select aria-label="Choose a skill" value={selectedSkillId} onChange={(event) => selectSkill(event.target.value)}>
-                      {skillCategories.map((category) => (
+                      {skillCategories.filter((category) => visibleSkills.some((definition) => definition.category === category)).map((category) => (
                         <optgroup label={category.toUpperCase()} key={category}>
-                          {Object.values(skills).filter((definition) => definition.category === category).map((definition) =>
+                          {visibleSkills.filter((definition) => definition.category === category).map((definition) =>
                             <option key={definition.id} value={definition.id}>{definition.name} · {state.skills[definition.id].level}/{definition.maximumLevel}</option>)}
                         </optgroup>
                       ))}
@@ -425,7 +460,7 @@ function App() {
                 </div>
                 {skills[selectedSkillId].category === 'combat' ?
                   <EncounterList state={state} showLocked={showLocked} search={activitySearch} onStart={store.startActivity}
-                    onSource={(id, name) => { selectSkill(id); setShowLocked(true); setActivitySearch(name) }} /> :
+                    onSource={(id, name) => { if (selectSkill(id)) { setShowLocked(true); setActivitySearch(name) } }} /> :
                   skills[selectedSkillId].category === 'passive' ?
                   <AutomationPanel state={state} now={clock} onBuild={store.buildInstallation} onStart={store.startInstallation}
                     onCollect={store.collectInstallation} onCollectAll={store.collectAllInstallations} onDecommission={store.decommissionInstallation} onItemClick={openItem} /> :
@@ -438,6 +473,10 @@ function App() {
                     const unlocked = skill.level >= activity.requiredLevel
                     const duration = activityModifiers.resolveDuration(activity, state).durationMs
                     const check = activityRequirements.check(activity, state)
+                    const maxActions = activitySupplyEstimate.estimate(activity, state, clock)?.actions
+                    const limit = actionLimits[activity.id] ?? ''
+                    const cappedLimit = limit !== '' && /^\d+$/.test(limit) && maxActions !== undefined
+                      ? String(Math.min(Number(limit), maxActions, Number.MAX_SAFE_INTEGER)) : limit
                     return (
                       <article className={state.activeActivityId === activity.id ? 'activity-card selected' : 'activity-card'} key={activity.id}>
                         <div className="activity-index"><PixelIcon kind="activity" id={activity.id} size={48} /></div>
@@ -465,7 +504,7 @@ function App() {
                               {activity.inputs.filter((input) => (state.inventory[input.itemId] ?? 0) < input.quantity).map((input) => {
                                 const source = Object.values(activities).find((candidate) => candidate.guaranteedDrops.some((drop) => drop.itemId === input.itemId))
                                 return <li key={input.itemId}>{items[input.itemId].name}: {source ?
-                                  <button className="reference-link" onClick={() => { selectSkill(source.skillId); setShowLocked(true); setActivitySearch(source.name) }}>
+                                  <button className="reference-link" onClick={() => { if (selectSkill(source.skillId)) { setShowLocked(true); setActivitySearch(source.name) } }}>
                                     {source.name} ({skills[source.skillId].name} {source.requiredLevel})
                                   </button> : <button className="reference-link" onClick={() => openItem(input.itemId)}>{lumen8.line('itemLookup')}</button>}</li>
                               })}
@@ -477,9 +516,26 @@ function App() {
                           ))}
                           {check.message && <p className="requirement-message">{check.message}</p>}
                         </div>
-                        <button data-tutorial-target={`activity:${activity.id}`} disabled={check.reason !== 'none' || state.activeActivityId === activity.id} onClick={() => store.startActivity(activity.id)}>
-                          {state.activeActivityId === activity.id ? 'RUNNING' : !unlocked ? 'LOCKED' : check.reason === 'none' ? 'JACK IN' : 'NOT READY'}
-                        </button>
+                        <div className="activity-actions">
+                          {(activity.inputs.length > 0 || activity.currencyCost > 0) && <label className="action-limit">
+                            Make X actions
+                            <input type="text" inputMode="numeric" aria-label={`Make X actions for ${activity.name}`}
+                              placeholder="Continuous" value={cappedLimit}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                const capped = value !== '' && /^\d+$/.test(value) && maxActions !== undefined
+                                  ? String(Math.min(Number(value), maxActions, Number.MAX_SAFE_INTEGER)) : value
+                                setActionLimits((limits) => ({ ...limits, [activity.id]: capped }))
+                              }} />
+                            <span>{Number.isFinite(maxActions) ? `Max ${maxActions?.toLocaleString()} actions with current supplies. ` : 'No net supply limit. '}
+                              Blank repeats until stopped. Each action yields the amount shown above.</span>
+                          </label>}
+                          <button data-tutorial-target={`activity:${activity.id}`} disabled={check.reason !== 'none' || state.activeActivityId === activity.id} onClick={() => {
+                            store.startActivity(activity.id, cappedLimit === '' ? undefined : /^\d+$/.test(cappedLimit) ? Number(cappedLimit) : NaN)
+                          }}>
+                            {state.activeActivityId === activity.id ? 'RUNNING' : !unlocked ? 'LOCKED' : check.reason === 'none' ? 'JACK IN' : 'NOT READY'}
+                          </button>
+                        </div>
                       </article>
                     )
                   })}
@@ -494,13 +550,15 @@ function App() {
           {store.activeTab === 'quests' && <QuestBoard state={state} onNavigate={followContractLead}
             onTrack={store.setTrackedContract} />}
 
+          {store.activeTab === 'performance-log' && <PerformanceLog state={state} onReset={store.resetPerformanceLog} />}
+
           {store.activeTab === 'skills' && (
             <section>
               <div className="page-heading"><div><small>NEURAL PROFILE // SKILL MATRIX</small><h1>Skills</h1></div></div>
               <section className="skill-overview" aria-label="Skill overview">
-                <div className="section-heading"><h2>Skill overview</h2><span>{Object.keys(skills).length} DISCIPLINES</span></div>
+                <div className="section-heading"><h2>Skill overview</h2><span>{visibleSkills.length} DISCIPLINES</span></div>
                 <div className="skill-overview-grid">
-                  {Object.values(skills).map((definition) => (
+                  {visibleSkills.map((definition) => (
                     <button className="skill-overview-card" key={definition.id}
                       aria-label={`Browse ${definition.name}, level ${state.skills[definition.id].level} of ${definition.maximumLevel}`}
                       onClick={() => { selectSkill(definition.id); store.setTab('overview') }}>
@@ -511,7 +569,7 @@ function App() {
                 </div>
               </section>
               <div className="skill-panel-list">
-              {Object.values(skills).map((definition) => {
+              {visibleSkills.map((definition) => {
                 const progress = state.skills[definition.id]
                 return (
               <article className="skill-panel" key={definition.id}>
@@ -605,7 +663,10 @@ function App() {
           )}
 
           {store.activeTab === 'equipment' && <EquipmentPage state={state} onEquip={store.equipItem} onUnequip={store.unequipItem}
-            onRent={store.rentGear} onSetActivePet={store.setActivePet} onSelectPet={() => store.setTab('pets')} />}
+            onRent={store.rentGear} onSelectPet={() => {
+              if (canNavigate('pets')) store.setTab('pets')
+              else useGameStore.setState({ notice: { success: false, message: 'Continue the opening contracts to access companions.' } })
+            }} />}
 
           {store.activeTab === 'factions' && state.factionState?.unlockedFactionIds.length && (
             <FactionPage state={state} now={clock}
@@ -619,7 +680,7 @@ function App() {
             onPurchase={store.purchasePet} onSetFeedItem={store.setPetFeedItem} onSetPalette={store.setPetPalette} onMerge={store.mergePets} />}
 
           {store.activeTab === 'lumen-field-guide' && (
-            <LumenFieldGuide key={lumenFieldGuideItemId ?? 'home'} initialItemId={lumenFieldGuideItemId} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} factions={state.factionState} onOpenActivity={openActivity} onOpenSkill={(id) => { selectSkill(id); store.setTab('overview') }}
+            <LumenFieldGuide key={lumenFieldGuideItemId ?? 'home'} initialItemId={lumenFieldGuideItemId} playerState={state} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} factions={state.factionState} onOpenActivity={openActivity} onOpenSkill={(id) => { if (selectSkill(id)) store.setTab('overview') }}
               onReplayTutorial={() => {
                 store.startTutorialReplay()
                 setLumenFieldGuideItemId(null)
@@ -669,7 +730,14 @@ function App() {
                 </article>
                 <article><h3>Save Management</h3><p>Your operator's memory is cached on this deck (IndexedDB) and synced automatically.</p><button onClick={exportSave}>BURN SAVE SHARD</button></article>
                 <article><h3>Import Save</h3><p>Slot in an exported JSON save shard.</p><input aria-label="Import save" type="file" accept="application/json" onChange={(event) => event.target.files?.[0] && void importSave(event.target.files[0])} /></article>
-                <article><h3>Reset Progress</h3><p>Wipe this operator's memory and start fresh from the gutter.</p><button className="danger" onClick={() => window.confirm('Flatline this operator? All progression will be wiped.') && store.reset()}>WIPE OPERATOR</button></article>
+                <article><h3>Reset Progress</h3><p>Wipe this operator's memory and start fresh from the gutter.</p><button className="danger" onClick={() => {
+                  if (window.confirm('Flatline this operator? All progression will be wiped.')) {
+                    store.reset()
+                    setSelectedSkillId('scavenging')
+                    setSkillsMenuOpen(false)
+                    store.setTab('overview')
+                  }
+                }}>WIPE OPERATOR</button></article>
                 <article>
                   <h3>About</h3>
                   <p>A note from the creator about how this game was made.</p>
@@ -718,6 +786,7 @@ function App() {
               <><h3>Hauled in</h3><ul>{Object.entries(store.offlineSummary.itemsAcquired).map(([id, quantity]) => <li key={id}>{quantity} {items[id]?.name ?? id}</li>)}</ul></>
             )}
             {store.offlineSummary.interruptionMessage && <p>{store.offlineSummary.interruptionMessage}</p>}
+            {store.offlineSummary.completionMessage && <p>{store.offlineSummary.completionMessage}</p>}
             <button onClick={() => useGameStore.setState({ offlineSummary: null })}>COPY THAT</button>
           </article>
         </div>

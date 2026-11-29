@@ -12,6 +12,7 @@ import { CombatRules } from './CombatRules'
 import { PetCollection } from './PetCollection'
 import { petRegistry } from '../content/pets'
 import { skillRegistry } from '../content/skills'
+import { PerformanceTracker } from './PerformanceTracker'
 import type { PetCatalogue } from './PetCollection'
 import type { CombatStyle } from './Enemy'
 import type { CommandResult, CombatState, PlayerState, Rng, SimulationSummary } from '../engine/types'
@@ -21,7 +22,8 @@ export const combatSkillIds = { melee: 'close_quarters', ballistic: 'ballistics'
 export function initialCombatState(): CombatState {
   return { health: 100, enemyId: null, enemyHealth: 0, enemyAttackProgressMs: 0,
     healingItemId: null, defeats: 0, activityId: null, healingThresholdPercent: 50,
-    pharmaceuticalId: null, activePharmaceutical: null, experienceBySkill: {}, events: [], victories: 0 }
+    pharmaceuticalId: null, activePharmaceutical: null, experienceBySkill: {}, events: [], victories: 0,
+    enemyDefeats: {}, consumablesUsed: {} }
 }
 
 export class CombatSimulation {
@@ -77,6 +79,9 @@ export class CombatSimulation {
     }
     this.resetEncounter(state)
     state.activityProgressMs = 0
+    const performance = new PerformanceTracker(state)
+    performance.combat('damageHealed', maximum - combat.health)
+    performance.combat('rests', 1)
     combat.health = maximum
     combat.restReadyAt = now + CombatSimulation.restCooldownMs
     return { success: true, message: `You hole up, patch the leaks and walk out at full health. Next rest in ${CombatSimulation.restCooldownMs / 60000} min.` }
@@ -145,6 +150,9 @@ export class CombatSimulation {
     if (inventory.remove(item.id, 1) !== 1) throw new Error('Pharmaceutical changed during renewal.')
     combat.activePharmaceutical = { itemId: item.id, expiresAt: at + item.durationMs }
     summary.itemsConsumed[item.id] = (summary.itemsConsumed[item.id] ?? 0) + 1
+    combat.consumablesUsed ??= {}
+    combat.consumablesUsed[item.id] = (combat.consumablesUsed[item.id] ?? 0) + 1
+    new PerformanceTracker(state).add('itemsConsumed', item.id, 1)
     this.event(state, `${item.name} hits your bloodstream: ${item.durationMs / 1000}s of edge.`)
   }
 
@@ -209,10 +217,15 @@ export class CombatSimulation {
     const combat = state.combat ??= initialCombatState()
     const healing = combat.healingItemId ? itemRegistry.get(combat.healingItemId) : undefined
     const maximum = this.maximumHealth(state)
+    const performance = new PerformanceTracker(state)
     combat.health = Math.min(combat.health, maximum)
     while (combat.health > 0 && combat.health <= maximum * (combat.healingThresholdPercent ?? 50) / 100 && healing instanceof HealingItem && inventory.get(healing.id) > 0) {
       if (!inventory.remove(healing.id, 1)) throw new Error('Selected medical supply changed during healing.')
       summary.itemsConsumed[healing.id] = (summary.itemsConsumed[healing.id] ?? 0) + 1
+      combat.consumablesUsed ??= {}
+      combat.consumablesUsed[healing.id] = (combat.consumablesUsed[healing.id] ?? 0) + 1
+      performance.add('itemsConsumed', healing.id, 1)
+      performance.combat('damageHealed', Math.min(healing.healing, maximum - combat.health))
       combat.health = Math.min(maximum, combat.health + healing.healing)
     }
   }
@@ -253,13 +266,19 @@ export class CombatSimulation {
     summary.simulatedMs += step
     this.renewPharmaceutical(state, summary, at + step)
     const stats = this.predict(activity, state, at + step)
+    const performance = new PerformanceTracker(state)
     if (state.activityProgressMs >= duration) {
       state.activityProgressMs = 0
       new WeaponLoadout(state).spend(summary)
+      performance.combat('attacks', 1)
       if (this.rng() < stats.accuracy) {
         const power = stats.rawMinimumDamage + Math.floor(this.rng() * (stats.rawMaximumDamage - stats.rawMinimumDamage + 1))
+        const critical = this.rng() < CombatRules.criticalChance
         const damage = Math.min(combat.enemyHealth, CombatRules.damage(power, stats.powerMultiplier, stats.effectiveArmour, stats.resistance,
-          this.rng() < CombatRules.criticalChance))
+          critical))
+        performance.combat('hits', 1)
+        if (critical) performance.combat('criticalHits', 1)
+        performance.combat('damageDealt', damage)
         combat.enemyHealth -= damage
         const multiplier = enemy.profile.experienceMultiplier ?? 1
         const experience = damage > 0 ? Math.max(1, Math.round(damage * multiplier * 1.5)) : 0
@@ -270,6 +289,8 @@ export class CombatSimulation {
         this.event(state, `${stats.style} strike whiffs.`)
       }
       if (combat.enemyHealth <= 0) {
+        combat.enemyDefeats ??= {}
+        combat.enemyDefeats[enemy.id] = (combat.enemyDefeats[enemy.id] ?? 0) + 1
         if (!inventory.exchange([], activity.guaranteedDrops)) {
           summary.interruption = 'inventory-full'
           summary.interruptionMessage = 'Your stash is full; no room to strip the loot off the body.'
@@ -282,6 +303,7 @@ export class CombatSimulation {
         state.activityMastery ??= {}
         state.activityMastery[activity.id] = (state.activityMastery[activity.id] ?? 0) + activity.masteryExperience
         summary.actionsCompleted++
+        performance.add('activitiesCompleted', activity.id, 1)
         const pets = new PetCollection(state, this.petCatalogue)
         pets.rollActivityDrops(activity.petDrops, this.rng, at + step, summary)
         combat.victories = (combat.victories ?? 0) + 1
@@ -297,6 +319,13 @@ export class CombatSimulation {
       const incoming = hit ? Math.floor(Math.max(0, rawDamage - stats.mitigation) * (1 - stats.damageReduction)) : 0
       const taken = Math.min(combat.health, incoming)
       const avoided = rawDamage - incoming
+      performance.combat('enemyAttacks', 1)
+      performance.combat('damageTaken', taken)
+      if (hit) performance.combat('damageMitigated', avoided)
+      else {
+        performance.combat('dodges', 1)
+        performance.combat('damageDodged', rawDamage)
+      }
       const defenceExperience = Math.round((rawDamage + avoided) * (enemy.profile.experienceMultiplier ?? 1))
       this.experience(state, summary, 'defence', defenceExperience, at + step)
       this.experience(state, summary, 'vitality', Math.round(taken * (enemy.profile.experienceMultiplier ?? 1) / 2), at + step)

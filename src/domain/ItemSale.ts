@@ -1,6 +1,7 @@
 import type { PlayerState } from '../engine/types'
 import type { Item } from './Item'
 import { Inventory } from './Inventory'
+import { PerformanceTracker } from './PerformanceTracker'
 
 export interface SalePreset {
   label: string
@@ -45,6 +46,9 @@ export class ItemSale {
   sell(quantity: number): number {
     const sold = new Inventory(this.state).remove(this.item.id, this.clamp(quantity))
     this.state.credits += this.item.baseValue * sold
+    const performance = new PerformanceTracker(this.state)
+    performance.add('itemsSold', this.item.id, sold)
+    performance.add('currencyEarned', 'Item sales', this.item.baseValue * sold)
     return sold
   }
 }

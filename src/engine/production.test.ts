@@ -5,8 +5,55 @@ import { ActivityModifiers } from '../domain/ActivityModifiers'
 import { activities } from '../content/activities'
 import { Inventory } from '../domain/Inventory'
 import { ActivityDefinition } from '../domain/Activity'
+import { ItemSale } from '../domain/ItemSale'
+import { items } from '../content/items'
+import { InventoryExpansion } from '../domain/InventoryExpansion'
 
 describe('production actions', () => {
+  it('completes exactly the requested actions online and offline, even when the last input is used', () => {
+    const online = createInitialState(0)
+    online.inventory = { scrap_metal: 8 }
+    online.activeActivityId = 'smelt_scrap'
+    online.activityActionsRemaining = 2
+    const offline = upgradePlayerState(JSON.parse(JSON.stringify(online)))
+    processElapsed(online, 6000, () => 1, 6000)
+    expect(online.activityActionsRemaining).toBe(1)
+    const onlineSummary = processElapsed(online, 6000, () => 1, 12000)
+    const offlineSummary = processElapsed(offline, 60000, () => 1, 60000)
+    expect(offlineSummary.actionsCompleted).toBe(2)
+    expect(offlineSummary.itemsConsumed).toEqual({ scrap_metal: 8 })
+    expect(offlineSummary.itemsAcquired).toEqual({ alloy_ingot: 2 })
+    expect(offlineSummary.interruption).toBe('none')
+    expect(offlineSummary.completionMessage).toContain('requested actions complete')
+    expect(onlineSummary.completionMessage).toBe(offlineSummary.completionMessage)
+    expect(offline.activeActivityId).toBeNull()
+    expect(offline.activityActionsRemaining).toBeUndefined()
+    expect(online.inventory).toEqual(offline.inventory)
+  })
+
+  it('abandons the action limit on resource failure and retains the mining fail-safe', () => {
+    const state = createInitialState(0)
+    state.inventory = { scrap_metal: 4 }
+    state.activeActivityId = 'smelt_scrap'
+    state.activityActionsRemaining = 2
+    const summary = processElapsed(state, 6000, () => 1, 6000)
+    expect(summary.interruption).toBe('resources-depleted')
+    expect(summary.completionMessage).toBeUndefined()
+    expect(state.activeActivityId).toBe('relay_chain')
+    expect(state.activityActionsRemaining).toBeUndefined()
+  })
+
+  it('rejects invalid saved action limits and preserves legacy unlimited saves', () => {
+    const state = createInitialState(0)
+    state.activeActivityId = 'smelt_scrap'
+    expect(upgradePlayerState(state).activityActionsRemaining).toBeUndefined()
+    state.activityActionsRemaining = 0
+    expect(() => upgradePlayerState(state)).toThrow('Invalid saved activity quantity')
+    state.activityActionsRemaining = 2
+    state.activeActivityId = 'abandoned_alleyways'
+    expect(() => upgradePlayerState(state)).toThrow('Invalid saved activity quantity')
+  })
+
   it('consumes inputs and currency only when a complete recipe succeeds', () => {
     const state = createInitialState(0)
     state.inventory = { alloy_ingot: 2, circuit: 1 }
@@ -22,6 +69,55 @@ describe('production actions', () => {
     expect(state.inventory).toEqual({ salvage_tool: 1 })
     expect(state.credits).toBe(45)
     expect(state.activityMastery?.craft_salvage_tool).toBe(3)
+    expect(state.performance!.itemsAcquired).toEqual({ salvage_tool: 1 })
+    expect(state.performance!.itemsConsumed).toEqual({ alloy_ingot: 2, circuit: 1 })
+    expect(state.performance!.currencySpent.Activities).toBe(5)
+    expect(state.performance!.activitiesCompleted.craft_salvage_tool).toBe(1)
+    expect(state.performance!.experienceBySkill.fabrication).toBe(finished.skillExperienceGained!.fabrication)
+  })
+
+  it('records sales and purchases without counting equipment transfers or failed transactions', () => {
+    const state = createInitialState(0)
+    state.inventory = { salvage_tool: 1, scrap_metal: 3 }
+    state.credits = 200
+    const gear = new Equipment(state)
+    expect(gear.equip('salvage_tool').success).toBe(true)
+    expect(gear.unequip('utility').success).toBe(true)
+    expect(state.performance!.itemsAcquired).toEqual({})
+    expect(state.performance!.itemsConsumed).toEqual({})
+    expect(new ItemSale(state, items.scrap_metal).sell(2)).toBe(2)
+    expect(state.performance!.itemsSold.scrap_metal).toBe(2)
+    expect(state.performance!.currencyEarned['Item sales']).toBe(8)
+    expect(new InventoryExpansion(state).purchase().success).toBe(true)
+    expect(state.performance!.currencySpent['Locker expansion']).toBe(100)
+    state.credits = 0
+    expect(new InventoryExpansion(state).purchase().success).toBe(false)
+    expect(state.performance!.currencySpent['Locker expansion']).toBe(100)
+  })
+
+  it('recovers provable legacy history and validates and clones persisted performance data', () => {
+    const legacy = createInitialState(0)
+    delete legacy.performance
+    legacy.skills.scavenging.level = 3
+    legacy.skills.scavenging.experience = 4
+    legacy.questProgress!.acquiredItems.scrap_metal = 12
+    legacy.activityMastery!.abandoned_alleyways = activities.abandoned_alleyways.masteryExperience * 3
+    const restored = upgradePlayerState(legacy)
+    expect(restored.performance!.recoveredHistory).toBe(true)
+    expect(restored.performance!.trackedFrom).toBeNull()
+    expect(restored.performance!.experienceBySkill.scavenging).toBe(4 + 21 + 46)
+    expect(restored.performance!.itemsAcquired.scrap_metal).toBe(12)
+    expect(restored.performance!.activitiesCompleted.abandoned_alleyways).toBe(3)
+    const roundTrip = upgradePlayerState(JSON.parse(JSON.stringify(restored)))
+    expect(roundTrip.performance).toEqual(restored.performance)
+    roundTrip.performance!.itemsAcquired.scrap_metal = -1
+    expect(restored.performance!.itemsAcquired.scrap_metal).toBe(12)
+    expect(() => upgradePlayerState(roundTrip)).toThrow('Invalid saved performance statistics')
+    const older = JSON.parse(JSON.stringify(restored))
+    delete older.performance.trackedFrom
+    expect(upgradePlayerState(older).performance!.trackedFrom).toBeNull()
+    older.performance.trackedFrom = -1
+    expect(() => upgradePlayerState(older)).toThrow('Invalid saved performance statistics')
   })
 
   it.each([

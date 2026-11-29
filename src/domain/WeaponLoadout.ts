@@ -4,6 +4,7 @@ import { EquipmentItem } from './EquipmentItem'
 import { GearRental } from './GearRental'
 import { Inventory } from './Inventory'
 import type { RewardDrop } from './Activity'
+import { PerformanceTracker } from './PerformanceTracker'
 
 export class WeaponLoadout {
   private readonly state: PlayerState
@@ -76,6 +77,11 @@ export class WeaponLoadout {
       }
       status.ammunition--
       summary.itemsConsumed[ammunition] = (summary.itemsConsumed[ammunition] ?? 0) + 1
+      new PerformanceTracker(this.state).add('itemsConsumed', ammunition, 1)
+      if (this.state.combat) {
+        this.state.combat.consumablesUsed ??= {}
+        this.state.combat.consumablesUsed[ammunition] = (this.state.combat.consumablesUsed[ammunition] ?? 0) + 1
+      }
     }
     if (item.weapon.chargeCapacity) {
       // The rental desk swaps a spent leased weapon for a fresh one instead of drawing on the stash.
@@ -93,6 +99,11 @@ export class WeaponLoadout {
         else delete this.state.itemCharges[item.id]
         status.charges = charge
         summary.itemsConsumed[item.id] = (summary.itemsConsumed[item.id] ?? 0) + 1
+        new PerformanceTracker(this.state).add('itemsConsumed', item.id, 1)
+        if (this.state.combat) {
+          this.state.combat.consumablesUsed ??= {}
+          this.state.combat.consumablesUsed[item.id] = (this.state.combat.consumablesUsed[item.id] ?? 0) + 1
+        }
       }
       status.charges--
     }

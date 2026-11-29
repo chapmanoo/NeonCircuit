@@ -32,6 +32,10 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 
 ## Player Feedback — Implemented
 
+- Added an optional Make X action count to material- and currency-consuming gigs, with persistent online and offline completion.
+- Revealed skills and navigation progressively through the opening contracts, with unlock requirements in LUMEN-8. Added post-First-Breach specialist contracts; existing saves follow the same unlocks and stop locked active gigs on load.
+- Expanded the Performance Log with cumulative combat damage, healing, dodges, XP, Pulsecoin, items, gig completions and other gameplay totals, including offline progress. Existing saves recover available skill, acquisition and gig history; reconstructed totals can be incomplete.
+- Added a tracking-start timestamp and a twice-confirmed Performance Log reset, without resetting gameplay progress. Older logs whose start date was not recorded show it as unknown.
 - Added periodic BOOST prompts that temporarily double non-combat action speed for 15 seconds or grant level-scaled Defence and Vitality XP in combat, with 60–90 second cooldown windows.
 - Added a tutorial drone that links new players to their first quest and gig.
 - Reordered LUMEN-8's knowledge to Mechanics, Skills, Activities and Items; skills are grouped by category and alphabetized.
@@ -66,6 +70,7 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 
 - weather and daynight cycle; should be smooth/subtle changes when rain starts/stops and day/night should cycle over ~1hr 20 minutes (40 minutes day, 40 minutes night); weather should be rain/heavy rain/overcast/clear skys/foggy. This should make the background more dynamic.
 - obfuscate FE code to avoid technical exploitation or data mining
+- haggling with fences
 - Factions and reputations
     - integrate factions following OO principle to allow easy implementation of new factions
     - Reaching skill thresholds opens the player to oppurtunities with factions; factions offer the player new types of contracts - these act as item syncs; they desire various amounts of different items and reward the player with PLS and progress towards the next tier of reputation with that faction - higher tiers unlock more contracts.

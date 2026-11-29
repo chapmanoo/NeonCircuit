@@ -14,6 +14,7 @@ import type { RequirementCheck } from '../domain/ActivityRequirements'
 import type { PlayerState, Rng, SimulationSummary } from './types'
 import { boostSpeedMultiplier, boostWindow } from './boost'
 import { FactionNetwork } from '../domain/FactionNetwork'
+import { PerformanceTracker } from '../domain/PerformanceTracker'
 
 export class GameSimulation {
   private readonly rng: Rng
@@ -62,11 +63,13 @@ export class GameSimulation {
     let activity = activities[state.activeActivityId]
     const skillProgression = new SkillProgression(state)
     const inventory = new Inventory(state)
+    const performance = new PerformanceTracker(state)
 
     if (!activity) {
       summary.interruption = 'activity-invalid'
       summary.interruptionMessage = 'That gig has dropped off the grid.'
       state.activeActivityId = null
+      delete state.activityActionsRemaining
       state.activityProgressMs = 0
       combat.resetEncounter(state)
       combat.expirePharmaceutical(state, now)
@@ -81,6 +84,7 @@ export class GameSimulation {
       summary.interruption = 'activity-invalid'
       summary.interruptionMessage = 'That discipline is missing from this memory shard.'
       state.activeActivityId = null
+      delete state.activityActionsRemaining
       state.activityProgressMs = 0
       combat.resetEncounter(state)
       combat.expirePharmaceutical(state, now)
@@ -100,6 +104,7 @@ export class GameSimulation {
       summary.interruptionMessage = check.message
       progress = 0
       state.activityProgressMs = 0
+      delete state.activityActionsRemaining
       combat.resetEncounter(state)
       if (check.reason === 'resources-depleted') {
         const recovery = activityRegistry.all()
@@ -170,9 +175,11 @@ export class GameSimulation {
         throw new Error('Inventory transaction changed after its requirements were validated.')
       }
       state.credits -= activity.currencyCost
+      performance.add('currencySpent', 'Activities', activity.currencyCost)
       summary.currencySpent += activity.currencyCost
       for (const input of activity.inputs) {
         summary.itemsConsumed[input.itemId] = (summary.itemsConsumed[input.itemId] ?? 0) + input.quantity
+        performance.add('itemsConsumed', input.itemId, input.quantity)
       }
 
       summary.simulatedMs += needed
@@ -199,13 +206,24 @@ export class GameSimulation {
       state.activityMastery ??= {}
       state.activityMastery[activity.id] = (state.activityMastery[activity.id] ?? 0) + activity.masteryExperience
       state.credits += activity.currencyReward
+      performance.add('currencyEarned', 'Activities', activity.currencyReward)
       summary.currencyGained += activity.currencyReward
       summary.experienceGained += activity.experience
       summary.skillExperienceGained ??= {}
       summary.skillExperienceGained[activity.skillId] = (summary.skillExperienceGained[activity.skillId] ?? 0) + activity.experience
       summary.actionsCompleted += 1
+      performance.add('activitiesCompleted', activity.id, 1)
       pets.rollActivityDrops(activity.petDrops, this.rng, clock + needed, summary)
       journal.update(summary, clock + needed)
+      if (state.activityActionsRemaining !== undefined) {
+        state.activityActionsRemaining -= 1
+        if (state.activityActionsRemaining === 0) {
+          delete state.activityActionsRemaining
+          state.activeActivityId = null
+          summary.completionMessage = `${activity.name}: requested actions complete.`
+          break
+        }
+      }
     }
 
     if (state.activeActivityId) {

@@ -14,6 +14,7 @@ import { SkillProgression } from './SkillProgression'
 import { CombatActivityDefinition } from './CombatActivity'
 import { enemyRegistry } from '../content/combat'
 import { PetCollection } from './PetCollection'
+import { PerformanceTracker } from './PerformanceTracker'
 import type { QuestDefinition, QuestObjective } from './QuestDefinition'
 import type { PlayerState, QuestProgress, SimulationSummary } from '../engine/types'
 
@@ -63,6 +64,7 @@ export class QuestJournal {
   acquire(itemId: string, quantity: number): void {
     const progress = this.state.questProgress ??= QuestJournal.restore(undefined)
     progress.acquiredItems[itemId] = (progress.acquiredItems[itemId] ?? 0) + quantity
+    new PerformanceTracker(this.state).add('itemsAcquired', itemId, quantity)
   }
 
   progress(questId: string, objectiveId: string): number {
@@ -160,13 +162,13 @@ export class QuestJournal {
 
   restorePetRewards(now = Date.now()): void {
     for (const id of this.state.questProgress?.completedIds ?? []) {
-      this.rewardPets(questRegistry.get(id)!, undefined, now)
+      this.rewardPets(questRegistry.get(id)!, undefined, now, false)
     }
   }
 
-  private rewardPets(quest: QuestDefinition, summary: SimulationSummary | undefined, now: number): void {
+  private rewardPets(quest: QuestDefinition, summary: SimulationSummary | undefined, now: number, record = true): void {
     for (const id of quest.rewards.pets ?? []) {
-      if (new PetCollection(this.state).acquire(id, now)) {
+      if (new PetCollection(this.state).acquire(id, now, record)) {
         if (summary) {
           summary.petsAcquired ??= []
           summary.petsAcquired.push(id)
@@ -177,6 +179,8 @@ export class QuestJournal {
 
   private reward(quest: QuestDefinition, summary?: SimulationSummary, now = Date.now()): void {
     this.state.credits += quest.rewards.currency
+    new PerformanceTracker(this.state).add('currencyEarned', 'Contracts', quest.rewards.currency)
+    new PerformanceTracker(this.state).add('milestones', 'Fixer contracts completed', 1)
     this.rewardPets(quest, summary, now)
     const experience = { ...quest.rewards.experience }
     if (quest.rewards.weaponExperience) {

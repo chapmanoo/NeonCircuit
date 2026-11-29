@@ -25,8 +25,36 @@ export interface CombatState {
   experienceBySkill?: Record<string, number>
   events?: string[]
   victories?: number
+  enemyDefeats?: Record<string, number>
+  consumablesUsed?: Record<string, number>
   /** Real-time timestamp when resting becomes available again. */
   restReadyAt?: number
+}
+
+export interface PerformanceStats {
+  trackedFrom: number | null
+  recoveredHistory: boolean
+  experienceBySkill: Record<string, number>
+  itemsAcquired: Record<string, number>
+  itemsConsumed: Record<string, number>
+  itemsSold: Record<string, number>
+  activitiesCompleted: Record<string, number>
+  currencyEarned: Record<string, number>
+  currencySpent: Record<string, number>
+  milestones: Record<string, number>
+  combat: {
+    damageDealt: number
+    damageTaken: number
+    damageHealed: number
+    damageDodged: number
+    damageMitigated: number
+    attacks: number
+    hits: number
+    criticalHits: number
+    enemyAttacks: number
+    dodges: number
+    rests: number
+  }
 }
 
 export interface PlayerState {
@@ -45,6 +73,8 @@ export interface PlayerState {
   inventoryModel?: 'slots'
   skills: Record<string, SkillState>
   activeActivityId: string | null
+  /** Remaining completed actions for a limited consuming gig; absent means continuous. */
+  activityActionsRemaining?: number
   activityProgressMs: number
   lastUpdatedAt: number
   discoveries: string[]
@@ -66,6 +96,7 @@ export interface PlayerState {
   pets?: PetCollectionState
   /** Timed activity boost schedule and active acceleration window. */
   boost?: BoostState
+  performance?: PerformanceStats
 }
 
 export interface TutorialState {
@@ -174,6 +205,7 @@ export interface SimulationSummary {
   itemsConsumed: Record<string, number>
   interruption: ActivityInterruption
   interruptionMessage: string | null
+  completionMessage?: string
   skillExperienceGained?: Record<string, number>
   questsCompleted?: string[]
   petsAcquired?: string[]

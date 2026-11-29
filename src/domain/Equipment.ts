@@ -7,6 +7,7 @@ import type { EquipmentSlot } from './EquipmentItem'
 import { GearRental } from './GearRental'
 import { Inventory } from './Inventory'
 import { WeaponLoadout } from './WeaponLoadout'
+import { PerformanceTracker } from './PerformanceTracker'
 
 export class Equipment {
   private readonly state: PlayerState
@@ -66,6 +67,7 @@ export class Equipment {
     this.detach(item.slot)
     this.state.equipment ??= {}
     this.state.equipment[item.slot] = itemId
+    new PerformanceTracker(this.state).add('milestones', 'Gear equipped', 1)
     if (item.slot === 'weapon') new WeaponLoadout(this.state).initialize(item, charge)
     return { success: true, message: `${item.name} slotted in and synced.` }
   }
@@ -78,6 +80,7 @@ export class Equipment {
       return { success: false, message: 'Clear stash space for this gear and any loaded rounds before moving it to your locker.' }
     }
     this.detach(slot)
+    new PerformanceTracker(this.state).add('milestones', leased ? 'Gear returned early' : 'Gear unequipped', 1)
     const name = itemRegistry.get(itemId)?.name ?? itemId
     return { success: true, message: leased ? `Handed ${name} back to the rental desk early. Unused lease time is not refunded.` : `Moved ${name} to your locker.` }
   }

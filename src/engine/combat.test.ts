@@ -176,6 +176,57 @@ describe('combat', () => {
     expect(state.combat!.health).toBe(100)
   })
 
+  it('records target and supply breakdowns through combat and save restoration', () => {
+    const state = start('ballistics')
+    state.equipment!.weapon = 'weapon_ballistic_t0'
+    state.inventory = { ammo_t0: 30, medicine_t0: 3, overclock_t0: 1 }
+    state.combat!.health = 50
+    state.combat!.healingItemId = 'medicine_t0'
+    state.combat!.pharmaceuticalId = 'overclock_t0'
+    const summary = processElapsed(state, 30000, () => 0, 30000)
+    expect(state.combat!.enemyDefeats!['enemy_tech_t0']).toBeGreaterThan(0)
+    expect(state.combat!.consumablesUsed!.ammo_t0).toBe(summary.itemsConsumed.ammo_t0)
+    expect(state.combat!.consumablesUsed!.medicine_t0).toBe(summary.itemsConsumed.medicine_t0)
+    expect(state.combat!.consumablesUsed!.overclock_t0).toBe(1)
+    expect(state.performance!.itemsConsumed.ammo_t0).toBe(summary.itemsConsumed.ammo_t0)
+    expect(state.performance!.itemsConsumed.medicine_t0).toBe(summary.itemsConsumed.medicine_t0)
+    expect(state.performance!.combat.damageDealt).toBeGreaterThan(0)
+    expect(state.performance!.combat.damageTaken).toBeGreaterThan(0)
+    expect(state.performance!.combat.damageHealed).toBeGreaterThan(0)
+    expect(state.performance!.combat.hits).toBeGreaterThan(0)
+    expect(state.performance!.combat.criticalHits).toBe(state.performance!.combat.hits)
+    expect(upgradePlayerState(JSON.parse(JSON.stringify(state))).combat!.consumablesUsed).toEqual(state.combat!.consumablesUsed)
+  })
+
+  it('tracks dodges separately from mitigation and counts only actual recovery', () => {
+    const state = start()
+    processElapsed(state, 3000, () => 1, 3000)
+    expect(state.performance!.combat.dodges).toBe(1)
+    expect(state.performance!.combat.damageDodged).toBeGreaterThan(0)
+    expect(state.performance!.combat.damageMitigated).toBe(0)
+    expect(state.performance!.combat.damageTaken).toBe(0)
+    state.activeActivityId = null
+    state.combat!.health = 90
+    expect(new CombatSimulation().rest(state, 3000).success).toBe(true)
+    expect(state.performance!.combat.damageHealed).toBe(10)
+    expect(state.performance!.combat.rests).toBe(1)
+  })
+
+  it('starts detailed counts at zero for legacy saves and rejects corrupted counts', () => {
+    const state = start()
+    state.combat!.victories = 7
+    state.combat!.defeats = 2
+    delete state.combat!.enemyDefeats
+    delete state.combat!.consumablesUsed
+    const restored = upgradePlayerState(state)
+    expect(restored.combat!.victories).toBe(7)
+    expect(restored.combat!.defeats).toBe(2)
+    expect(restored.combat!.enemyDefeats).toEqual({})
+    expect(restored.combat!.consumablesUsed).toEqual({})
+    restored.combat!.enemyDefeats = { enemy_tech_t0: -1 }
+    expect(() => upgradePlayerState(restored)).toThrow('Invalid saved combat tracker')
+  })
+
   it('puts free rest on a cooldown and never wastes it at full health', () => {
     const state = start()
     state.activeActivityId = null
@@ -520,11 +571,14 @@ describe('combat', () => {
     state.itemCharges = { weapon_energy_sword_t0: [0, 7] }
     const result = processElapsed(state, 3500, () => 0.9, 3500)
     expect(result.itemsConsumed.weapon_energy_sword_t0).toBe(1)
+    expect(state.combat!.consumablesUsed!.weapon_energy_sword_t0).toBe(1)
+    expect(state.performance!.itemsConsumed.weapon_energy_sword_t0).toBe(1)
     expect(state.weaponState.charges).toBe(19)
     expect(state.itemCharges.weapon_energy_sword_t0).toEqual([0, 7])
     state.weaponState.charges = 0
     const summary = processElapsed(state, 3500, () => 0.9, 7000)
     expect(summary.itemsConsumed.weapon_energy_sword_t0).toBe(1)
+    expect(state.combat!.consumablesUsed!.weapon_energy_sword_t0).toBe(2)
     expect(state.weaponState.charges).toBe(6)
     expect(state.itemCharges.weapon_energy_sword_t0).toEqual([0])
     state.weaponState.charges = 0
