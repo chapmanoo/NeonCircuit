@@ -31,13 +31,14 @@ export function NextContract({ state, onOpen }: { state: PlayerState; onOpen: ()
   </section>
 }
 
-export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, selectedSkillId, skillsMenuOpen }: {
+export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, selectedSkillId, skillsMenuOpen, mobileMenuClosed }: {
   state: PlayerState
   onAdvance: (stage: number) => void
   onReplayAdvance: () => void
   activeTab: string
   selectedSkillId: string
   skillsMenuOpen: boolean
+  mobileMenuClosed: boolean
 }) {
   const journal = new QuestJournal(state)
   const tutorial = state.tutorial ?? { stage: 5, fieldGuideUnlocked: true }
@@ -77,7 +78,7 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
   const coach = useRef<HTMLElement>(null)
   const updatePosition = useRef<(() => void) | null>(null)
   const [spotlight, setSpotlight] = useState<{ top: number; left: number; width: number; height: number } | null>(null)
-  const [targetAction, setTargetAction] = useState<'navigation' | 'skills' | 'skill' | 'contract' | 'activity' | 'equipment' | 'equipment-navigation' | 'unequip' | null>(null)
+  const [targetAction, setTargetAction] = useState<'menu' | 'navigation' | 'skills' | 'skill' | 'contract' | 'activity' | 'equipment' | 'equipment-navigation' | 'unequip' | null>(null)
   const guidedTarget = useRef<HTMLElement | null>(null)
   const [activeGuidanceKey, setActiveGuidanceKey] = useState<string | null>(null)
   const [coachOnTop, setCoachOnTop] = useState(false)
@@ -104,20 +105,24 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
       return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus() }
     }
     const findTarget = () => {
+      const visibleTarget = (element: HTMLElement | null | undefined) =>
+        mobileMenuClosed && element?.closest('#main-navigation')
+          ? document.querySelector<HTMLElement>('[data-tutorial-target="navigation:menu"]')
+          : element ?? null
       const target = [...document.querySelectorAll<HTMLElement>(`[data-tutorial-target="${targetId}"]`)]
         .find((element) => !element.closest('[hidden]') && (!recovering || !element.closest('.quest-board')))
       const contract = target?.closest<HTMLDetailsElement>('.contract-card')
       if (guiding && contract) contract.open = true
-      if (target) return target
+      if (target) return visibleTarget(target)
       if (guidedActivity && (tutorial.stage > 1 || recovering)) {
-        return document.querySelector<HTMLElement>(skillsMenuOpen
+        return visibleTarget(document.querySelector<HTMLElement>(skillsMenuOpen
           ? `[data-tutorial-target="skill:${guidedActivity.skillId}"]`
-          : '[data-tutorial-target="navigation:skills"]')
+          : '[data-tutorial-target="navigation:skills"]'))
       }
       if (isReplaying && objectiveKind === 'equip') {
-        return document.querySelector<HTMLElement>('[data-tutorial-target="navigation:equipment"]')
+        return visibleTarget(document.querySelector<HTMLElement>('[data-tutorial-target="navigation:equipment"]'))
       }
-      return document.querySelector<HTMLElement>('[data-tutorial-target="navigation:quests"]')
+      return visibleTarget(document.querySelector<HTMLElement>('[data-tutorial-target="navigation:quests"]'))
     }
     const target = findTarget()
     if (guiding) {
@@ -131,7 +136,8 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
       const target = findTarget()
       guidedTarget.current = target
       const bounds = target?.getBoundingClientRect()
-      setTargetAction(!target ? null : target.dataset.tutorialTarget === 'navigation:quests' ? 'navigation'
+      setTargetAction(!target ? null : target.dataset.tutorialTarget === 'navigation:menu' ? 'menu'
+        : target.dataset.tutorialTarget === 'navigation:quests' ? 'navigation'
         : target.dataset.tutorialTarget === 'navigation:skills' ? 'skills'
         : target.dataset.tutorialTarget?.startsWith('skill:') ? 'skill'
         : target.dataset.tutorialTarget === 'navigation:equipment' ? 'equipment-navigation'
@@ -171,7 +177,7 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
       window.removeEventListener('scroll', update, true)
     }
   }, [intro, targetId, activeTab, questId, objectiveKind, paused, guiding,
-    selectedSkillId, skillsMenuOpen, guidedActivity, recovering, tutorial.stage, isReplaying])
+    selectedSkillId, skillsMenuOpen, mobileMenuClosed, guidedActivity, recovering, tutorial.stage, isReplaying])
 
   useLayoutEffect(() => { updatePosition.current?.() }, [state])
 
@@ -204,6 +210,7 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
     : skipped ? lumen8.line('skipped')
     : !quest ? lumen8.line(replay ? 'replayComplete' : 'complete')
     : recovery?.kind === 'blocked' ? lumen8.line('supplyBlocked', { reason: recovery.message })
+    : targetAction === 'menu' ? lumen8.line('mobileNavigation')
     : targetAction === 'skills' && guidedActivity ? lumen8.line('skillsNavigation', { skill: skills[guidedActivity.skillId].name, activity: guidedActivity.name })
     : targetAction === 'skill' && guidedActivity ? lumen8.line('skillSelection', { skill: skills[guidedActivity.skillId].name, activity: guidedActivity.name })
     : restocking && objectiveActivity ? lumen8.line(running ? 'supplyWaiting' : 'supplyActivity', {

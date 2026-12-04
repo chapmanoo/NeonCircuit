@@ -32,6 +32,10 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 
 ## Player Feedback — Implemented
 
+- Combat targets appear only after unlocking the skill that counters their style and require that skill's level; an unlocked target can still be fought with another unlocked weapon skill.
+- Replaced repetitive combat warnings with concise, in-world Street Intel based on the target and loadout; weapon suggestions omit DPS and supply mechanics, while clearance and supply blockers remain visible separately.
+- Reflowed combat encounter cards to keep attack, matchup and enemy threat estimates readable across screen sizes, with clearer labels for damage and defeat time.
+- Replaced the cramped mobile bottom navigation with a top menu, including tutorial and faction guidance. Healing thresholds can be edited freely and are validated when the player leaves the field or presses Enter.
 - Collapsed LUMEN-8's Skills, Activities and Items index groups by default; the last expanded group in each index is remembered while the app remains open, without changing save data.
 - Reserved a dedicated inventory badge row so stack quantities no longer cover tier artwork; activity rows show current input/output stock beside each action's costs and yields.
 - Reorganized combat encounter estimates into operator, matchup and threat panels, and removed the repeated generic "Street intel" disclaimer.

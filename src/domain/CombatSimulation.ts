@@ -8,7 +8,7 @@ import { Inventory } from './Inventory'
 import { SkillProgression } from './SkillProgression'
 import { WeaponLoadout } from './WeaponLoadout'
 import { PharmaceuticalItem } from './PharmaceuticalItem'
-import { CombatRules } from './CombatRules'
+import { CombatRules, combatSkillIds } from './CombatRules'
 import { PetCollection } from './PetCollection'
 import { petRegistry } from '../content/pets'
 import { skillRegistry } from '../content/skills'
@@ -16,8 +16,6 @@ import { PerformanceTracker } from './PerformanceTracker'
 import type { PetCatalogue } from './PetCollection'
 import type { CombatStyle } from './Enemy'
 import type { CommandResult, CombatState, PlayerState, Rng, SimulationSummary } from '../engine/types'
-
-export const combatSkillIds = { melee: 'close_quarters', ballistic: 'ballistics', tech: 'tech_warfare' } as const
 
 export function initialCombatState(): CombatState {
   return { health: 100, enemyId: null, enemyHealth: 0, enemyAttackProgressMs: 0,
@@ -94,6 +92,10 @@ export class CombatSimulation {
   }
 
   skillId(state: PlayerState): string { return combatSkillIds[this.style(state)] }
+
+  unlockSkillId(activity: CombatActivityDefinition, state: PlayerState): string {
+    return activity.isEncounter ? activity.unlockSkillId : this.skillId(state)
+  }
 
   weaponMatches(activity: CombatActivityDefinition, state: PlayerState): boolean {
     return Boolean(new WeaponLoadout(state).item) || activity.requiredLevel === 1

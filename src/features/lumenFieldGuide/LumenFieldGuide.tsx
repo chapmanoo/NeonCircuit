@@ -13,8 +13,8 @@ import { CombatActivityDefinition } from '../../domain/CombatActivity'
 import { enemyRegistry } from '../../content/combat'
 import { HealingItem } from '../../domain/HealingItem'
 import { PharmaceuticalItem } from '../../domain/PharmaceuticalItem'
-import { CombatSimulation, combatSkillIds } from '../../domain/CombatSimulation'
-import { CombatRules } from '../../domain/CombatRules'
+import { CombatSimulation } from '../../domain/CombatSimulation'
+import { CombatRules, combatSkillIds } from '../../domain/CombatRules'
 import { PixelIcon } from '../shared/PixelIcon'
 import { Inventory } from '../../domain/Inventory'
 import { InventoryExpansion } from '../../domain/InventoryExpansion'
@@ -61,7 +61,7 @@ interface LumenFieldGuideProps {
 
 const mechanicTopics = ['Idle Progression', 'Experience & Levels', 'Inventory', 'Muscle Memory', 'Offline Progress',
   'Pulsecoin & Crypto-mining', 'Crafting', 'Equipment', 'Combat', 'Progression Loop', 'Automation', 'Fixer Contracts', 'Pets']
-const indexedActivities = Object.values(activities).filter((activity) => !(activity instanceof CombatActivityDefinition) || activity.isEncounter)
+const allIndexedActivities = Object.values(activities).filter((activity) => !(activity instanceof CombatActivityDefinition) || activity.isEncounter)
 
 export function LumenFieldGuide({ playerState, playerSkills, inventory, activityMastery, balance = 0, equipment = {}, pets, factions, initialItemId = null, expandedGroups, onExpandedGroupsChange, onOpenActivity, onOpenSkill, onReplayTutorial }: LumenFieldGuideProps) {
   const [category, setCategory] = useState<LumenFieldGuideCategory>(initialItemId ? 'items' : 'activities')
@@ -79,20 +79,20 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
     : mechanicTopics
   const mechanicEntries = visibleMechanicTopics.filter((topic) => topic.toLowerCase().includes(search.toLowerCase()))
 
-  const activityEntries = useMemo(
-    () => indexedActivities.filter((activity) =>
-      `${activity.name} ${activity.description} ${activity.skillId}`.toLowerCase().includes(search.toLowerCase()),
-    ),
-    [search],
-  )
-  const activityGroups = useMemo(() => {
+  const skillUnlocks = playerState ? new SkillUnlocks(playerState) : null
+  const isSkillUnlocked = (skillId: string) => skillUnlocks?.isUnlocked(skillId) ?? true
+  const indexedActivities = allIndexedActivities.filter((activity) =>
+    !(activity instanceof CombatActivityDefinition) || isSkillUnlocked(activity.unlockSkillId))
+  const activityEntries = indexedActivities.filter((activity) =>
+    `${activity.name} ${activity.description} ${activity.skillId}`.toLowerCase().includes(search.toLowerCase()))
+  const activityGroups = (() => {
     const groups = new Map<string, typeof activityEntries>()
     for (const activity of activityEntries) {
       const group = activity instanceof CombatActivityDefinition ? 'Combat Encounters' : skills[activity.skillId]?.name ?? activity.skillId
       groups.set(group, [...(groups.get(group) ?? []), activity])
     }
     return [...groups].map(([name, entries]) => ({ name, entries })).sort((left, right) => left.name.localeCompare(right.name))
-  }, [activityEntries])
+  })()
   const itemEntries = useMemo(
     () => Object.values(items).filter((item) =>
       `${item.name} ${item.description} ${item.category} ${item.rarity}`.toLowerCase().includes(search.toLowerCase()),
@@ -140,16 +140,16 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
     `${note.version} ${note.title} ${note.changes.join(' ')}`.toLowerCase().includes(search.toLowerCase()))
   const selectedPatch = patchNotes.find((note) => note.version === selectedId)
 
-  const selectedActivity = selectedId ? activities[selectedId] : undefined
+  const selectedActivity = indexedActivities.find((activity) => activity.id === selectedId)
   const selectedItem = selectedId ? items[selectedId] : undefined
   const selectedSkill = selectedId ? skills[selectedId] : undefined
   const selectedPet = visiblePets.find((pet) => pet.id === selectedId)
   const selectedSecret = secretEntries.find((entry) => entry.id === selectedId)
   const weapon = items[equipment.weapon ?? '']
   const combatSkillId = combatSkillIds[weapon instanceof EquipmentItem ? weapon.weapon?.style ?? 'melee' : 'melee']
-  const activitySkillId = (activity: typeof indexedActivities[number]) => activity instanceof CombatActivityDefinition ? combatSkillId : activity.skillId
-  const skillUnlocks = playerState ? new SkillUnlocks(playerState) : null
-  const isSkillUnlocked = (skillId: string) => skillUnlocks?.isUnlocked(skillId) ?? true
+  const activitySkillId = (activity: typeof indexedActivities[number]) => activity instanceof CombatActivityDefinition
+    ? activity.isEncounter ? activity.unlockSkillId : combatSkillId
+    : activity.skillId
   const isUnlocked = (skillId: string, level: number) => isSkillUnlocked(skillId) && (playerSkills[skillId]?.level ?? 1) >= level
   const ownedQuantity = (id: string) => (inventory[id] ?? 0) + Object.values(equipment).filter((equipped) => equipped === id).length
 
@@ -253,7 +253,7 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
                       <PixelIcon kind="activity" id={activity.id} />
                       <span className="lumen-field-guide-entry-copy">
                         <strong>{activity.name}</strong>
-                        <small>{activity instanceof CombatActivityDefinition ? 'Encounter' : skills[activity.skillId]?.name} · Level {activity.requiredLevel}</small>
+                        <small>{activity instanceof CombatActivityDefinition ? `Encounter · ${skills[activitySkillId(activity)]?.name}` : skills[activity.skillId]?.name} · Level {activity.requiredLevel}</small>
                       </span>
                       <span className={isUnlocked(activitySkillId(activity), activity.requiredLevel) ? 'unlock open' : 'unlock'}>{isUnlocked(activitySkillId(activity), activity.requiredLevel) ? 'UNLOCKED' : 'LOCKED'}</span>
                     </button>
@@ -438,9 +438,10 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
               <PatchNotes notes={[selectedPatch]} />
             </>
           )}
+          {category === 'activities' && !selectedActivity && <p>Select an available activity from the index.</p>}
           {category === 'activities' && selectedActivity && (
             <>
-              <div className="lumen-field-guide-breadcrumb">Activities / {skills[selectedActivity.skillId]?.name ?? 'Unknown'} / {selectedActivity.name}</div>
+              <div className="lumen-field-guide-breadcrumb">Activities / {selectedActivity instanceof CombatActivityDefinition ? 'Combat Encounters' : skills[selectedActivity.skillId]?.name ?? 'Unknown'} / {selectedActivity.name}</div>
               <header className="lumen-field-guide-article-header">
                 <PixelIcon kind="activity" id={selectedActivity.id} size={48} />
                 <div><small>{skills[selectedActivity.skillId]?.category.toUpperCase() ?? 'ACTIVITY'}</small><h2>{selectedActivity.name}</h2></div>
@@ -455,7 +456,7 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
 
               <dl className="lumen-field-guide-infobox">
                 <div><dt>Skill</dt><dd>{selectedActivity instanceof CombatActivityDefinition ? 'Equipped weapon, Defence and Vitality' : skills[selectedActivity.skillId]?.name}</dd></div>
-                <div><dt>Required level</dt><dd>{selectedActivity.requiredLevel}</dd></div>
+                <div><dt>Required level</dt><dd>{selectedActivity instanceof CombatActivityDefinition && selectedActivity.isEncounter ? `${skills[selectedActivity.unlockSkillId].name} ${selectedActivity.requiredLevel}` : selectedActivity.requiredLevel}</dd></div>
                 <div><dt>{skills[selectedActivity.skillId].category === 'combat' ? 'Attack interval' : 'Base action time'}</dt><dd>{selectedActivity instanceof CombatActivityDefinition ? 'Determined by equipped weapon and muscle memory' : `${(selectedActivity.durationMs / 1000).toFixed(1)} seconds`}</dd></div>
                 <div><dt>Experience</dt><dd>{selectedActivity instanceof CombatActivityDefinition ? 'Based on actual damage and defensive outcomes' : `${selectedActivity.experience} XP`}</dd></div>
                 <div><dt>Muscle Memory XP</dt><dd>{selectedActivity.masteryExperience}</dd></div>
@@ -627,7 +628,7 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
                 <div><dt>{selectedSkill.category === 'combat' ? 'Encounters' : 'Activities'}</dt><dd>{indexedActivities.filter((activity) => selectedSkill.category === 'combat' ? activity instanceof CombatActivityDefinition : activity.skillId === selectedSkill.id).length}</dd></div>
               </dl>
               <h3>{selectedSkill.category === 'combat' ? 'Enemy encounters' : selectedSkill.category === 'passive' ? 'Installations' : 'Training activities'}</h3>
-              {selectedSkill.category === 'combat' && <p>XP follows actual equipped weapon damage or defensive outcomes, not the selected skill page. Encounter levels use your equipped weapon's combat skill.</p>}
+              {selectedSkill.category === 'combat' && <p>XP follows actual equipped weapon damage or defensive outcomes, not the selected skill page. Each encounter requires the skill that counters the target's style; any unlocked weapon skill can fight it.</p>}
               {selectedSkill.category === 'passive' && <>
                 <p>Passive skills train through installations rather than the primary activity slot. Build one into a free bay, pay its upkeep, and collect when the real-time cycle ends.</p>
                 <div className="lumen-field-guide-rewards">

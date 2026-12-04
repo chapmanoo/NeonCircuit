@@ -10,9 +10,10 @@ interface FactionOnboardingProps {
   onFinish: () => void
   activeTab: string
   navigationButton: RefObject<HTMLButtonElement | null>
+  mobileMenuClosed: boolean
 }
 
-export function FactionOnboarding({ factionName, started, onStart, onFinish, activeTab, navigationButton }: FactionOnboardingProps) {
+export function FactionOnboarding({ factionName, started, onStart, onFinish, activeTab, navigationButton, mobileMenuClosed }: FactionOnboardingProps) {
   const action = useRef<HTMLButtonElement>(null)
   const [spotlight, setSpotlight] = useState<{ top: number; left: number; width: number; height: number } | null>(null)
   const navigating = started && activeTab !== 'factions'
@@ -43,7 +44,8 @@ export function FactionOnboarding({ factionName, started, onStart, onFinish, act
   const title = lumen8.line(!started ? 'factionUnlockTitle' : navigating ? 'factionNavigationTitle' : 'factionGuideTitle')
   const instruction = !started
     ? lumen8.line('factionUnlock', { faction: factionName })
-    : lumen8.line(navigating ? 'factionNavigation' : 'factionGuide')
+    : navigating && mobileMenuClosed ? lumen8.line('factionMobileNavigation')
+      : lumen8.line(navigating ? 'factionNavigation' : 'factionGuide')
 
   return <>
     {!started && <div className="tutorial-shade" aria-hidden="true" />}

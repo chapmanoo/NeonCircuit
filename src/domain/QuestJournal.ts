@@ -5,6 +5,7 @@ import { EquipmentItem } from './EquipmentItem'
 import { CombatSimulation } from './CombatSimulation'
 import { CombatRules } from './CombatRules'
 import { ActivityRequirements } from './ActivityRequirements'
+import { SkillUnlocks } from './SkillUnlocks'
 import { Inventory } from './Inventory'
 import { HealingItem } from './HealingItem'
 import { PharmaceuticalItem } from './PharmaceuticalItem'
@@ -117,7 +118,8 @@ export class QuestJournal {
       { label: `Patched to full health: ${combat?.health ?? 0}/${maximum}`, done: !!combat && combat.health >= maximum },
       { label: `Free stash slots for loot: ${freeSpace}/2`, done: freeSpace >= 2 },
       { label: `Cleared to engage a starter target: ${encounter?.name ?? 'none in reach'}`,
-        done: !!encounter && new ActivityRequirements().check(encounter, state).reason === 'none' },
+        done: !!encounter && !new SkillUnlocks(state).lockedForActivity(encounter) &&
+          new ActivityRequirements().check(encounter, state).reason === 'none' },
     ]
   }
 

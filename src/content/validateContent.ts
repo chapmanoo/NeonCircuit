@@ -59,6 +59,10 @@ export function validateContent(): string[] {
     if (activity instanceof CombatActivityDefinition) {
       if (!enemyRegistry.has(activity.enemyId)) errors.push(`${activity.id}: unknown enemy ${activity.enemyId}`)
       if (skillRegistry.get(activity.skillId)?.category !== 'combat') errors.push(`${activity.id}: combat activity requires a combat skill`)
+      const unlockSkill = skillRegistry.get(activity.unlockSkillId)
+      if (unlockSkill?.category !== 'combat' || activity.requiredLevel > unlockSkill.maximumLevel) {
+        errors.push(`${activity.id}: invalid combat unlock skill or level`)
+      }
     } else if (!sceneRegistry.has(skillSceneId(activity.skillId))) {
       errors.push(`${activity.id}: missing action scene for ${activity.skillId}`)
     }

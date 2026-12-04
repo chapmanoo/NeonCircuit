@@ -4,7 +4,7 @@ import { EnemyDefinition } from '../domain/Enemy'
 import type { CombatStyle } from '../domain/Enemy'
 import { progressionLevels, progressionDistricts } from './progressionContent'
 import { skills } from './skills'
-import { CombatRules } from '../domain/CombatRules'
+import { CombatRules, combatSkillIds } from '../domain/CombatRules'
 
 const levels = progressionLevels
 const styles: CombatStyle[] = ['melee', 'ballistic', 'tech']
@@ -63,5 +63,5 @@ export const encounterActivities = enemyRegistry.all().map((enemy) => new Combat
   `battle_${enemy.id}`, enemy.name, enemy.description, 'close_quarters', enemy.profile.requiredLevel ?? 1,
   2500, 0, 3, [{ itemId: 'scrap_metal', quantity: 1 },
     { itemId: `intel_t${levels.findIndex((level) => level === (enemy.profile.requiredLevel ?? 1))}`, quantity: 1 }],
-  enemy.id, 'melee', {}, true,
+  enemy.id, 'melee', {}, true, combatSkillIds[CombatRules.counterStyle(enemy.style)],
 ))

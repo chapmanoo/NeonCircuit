@@ -9,6 +9,7 @@ import { CombatRules } from '../domain/CombatRules'
 import { progressionLevels } from '../content/progressionContent'
 import { SkillProgression } from '../domain/SkillProgression'
 import { FactionNetwork } from '../domain/FactionNetwork'
+import { ActivityRequirements } from '../domain/ActivityRequirements'
 
 const activity = (skill: string) => combatActivities.find((entry) => entry.skillId === skill && entry.requiredLevel === 1)!
 const start = (skill = 'close_quarters') => {
@@ -26,6 +27,32 @@ const seededRng = () => {
 }
 
 describe('combat', () => {
+  it.each([
+    ['enemy_melee_t1', 'tech_warfare'],
+    ['enemy_tech_t1', 'ballistics'],
+    ['enemy_ballistic_t1', 'close_quarters'],
+    ['enemy_bulwark_t1', 'close_quarters'],
+  ])('gates %s by its counter skill %s, independently of the weapon', (enemyId, skillId) => {
+    const state = createInitialState(0)
+    state.equipment = { weapon: 'weapon_melee_t0' }
+    state.skills[skillId].level = 10
+    const encounter = encounterActivities.find((entry) => entry.enemyId === enemyId)!
+    expect(encounter.unlockSkillId).toBe(skillId)
+    expect(new ActivityRequirements().check(encounter, state).reason).toBe('none')
+    state.skills[skillId].level = 9
+    expect(new ActivityRequirements().check(encounter, state).message).toContain(`level ${encounter.requiredLevel}`)
+  })
+
+  it('still awards XP to the equipped weapon skill when another skill unlocks the target', () => {
+    const state = createInitialState(0)
+    state.skills.ballistics.level = 10
+    state.equipment = { weapon: 'weapon_melee_t0' }
+    state.activeActivityId = 'battle_enemy_tech_t1'
+    const summary = processElapsed(state, 2000, () => 0, 2000)
+    expect(summary.skillExperienceGained?.close_quarters).toBeGreaterThan(0)
+    expect(summary.skillExperienceGained?.ballistics ?? 0).toBe(0)
+  })
+
   it.each([1, 10, 50, 98])('scales the combat boost conservatively at level %i', (level) => {
     const state = start()
     state.skills.defence.level = level

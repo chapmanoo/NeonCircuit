@@ -50,6 +50,8 @@ Each faction accepts at most eight turn-ins per fixed UTC-aligned cycle. `Factio
 
 Faction navigation and field-guide mechanics stay hidden until at least one registered faction unlocks. The first unlock queues a one-time LUMEN-8 dialog behind existing tutorial/replay guidance. LUMEN-8 directs the player to the real faction navigation button, then explains the reputation board; completing or skipping the guidance persists the existing onboarding flag without accepting a contract.
 
+On narrow screens the navigation is a top menu. Tutorial and faction guidance direct players to the menu control before highlighting a hidden navigation destination; selecting a destination closes the menu.
+
 ## Guided Contracts
 
 `QuestDefinition` extends `ContentEntity` with typed acquisition, activity, equipment, level and composite-preparation objectives, prerequisites, navigation leads and rewards. `questRegistry` defines the tutorial and district ladder. Validation checks references, targets, reward skills and prerequisite cycles.
@@ -88,8 +90,12 @@ New saves set `tutorial.autoOnboarding`; unmarked existing saves migrate to comp
 
 `CombatSimulation` advances to the next player attack, enemy attack or absolute pharmaceutical-expiry event, preserving clocks and enemy health across ticks. `GameSimulation` shares a single elapsed budget across combat, crafting and resource-depletion mining recovery. Damage-derived weapon/Vitality XP and defensive-outcome XP are recorded immediately; mastery and loot require victory. Canonical enemy entries replace skill-labelled training in the UI while legacy IDs remain loadable.
 
+Canonical encounters use a separate counter-style unlock skill: melee targets require Tech Warfare, ballistic targets require Close Quarters, and tech targets require Ballistics. Targets are hidden in the combat list and field guide until that skill is unlocked; the locked-activities filter only reveals targets above the unlocked skill's level. Both the unlock skill and equipped weapon skill must be available, but only the unlock skill supplies the encounter's level requirement. Weapon damage still trains its own skill. Existing active encounters that no longer meet these requirements stop on load or the next tick.
+
 `CombatRules` owns the type counter cycle, attack-rating versus type-defence accuracy, signed flat armour, penetration and critical power. Prediction and actual attacks use the same damage function; expected DPS averages all integer rolls and critical outcomes rather than approximating blocked damage from endpoints. Enemy profiles hold type defence/armour, and weapon profiles hold cadence, penetration and a reusable role description. `ActivityModifiers` resolves weapon cadence with existing mastery so engine clocks and UI progress agree. Fields are optional for compatibility; no balance branches depend on individual weapon/enemy IDs.
 
 The optional `combat` save field also holds configurable healing, selected/active pharmaceutical, absolute dose expiry, per-skill XP and recent outcomes. `PharmaceuticalItem` and `HealingItem` are typed reusable supplies. Buff expiry uses simulation time, including idle time and wall-clock time beyond the offline cap; renewal only occurs during combat.
+
+The combat threshold input keeps an unsaved draft while edited. Blur or Enter submits it through the store's existing 1–95 whole-percent validation; invalid entries display the store notice and revert to the last saved threshold.
 
 `WeaponLoadout` owns magazine reloads, per-attack spending and identical charged-copy replacement. `weaponState` stores the equipped copy's supplies; `itemCharges` tracks returned partial/depleted inventory copies, with unrecorded copies implicitly fully charged. `Inventory.remove` maintains copy metadata, including sales. Equipment transactions return loaded rounds atomically and preserve charges. Save upgrades initialize legacy fields, validate supplies/timers and reject invalid state visibly. Store activity transitions reset encounters, not health or active doses; predictions and rest use the same combat service.

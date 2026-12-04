@@ -17,6 +17,64 @@ function openIndexGroup(name: string) {
 }
 
 describe('LUMEN-8 knowledge', () => {
+  it('hides targets for locked skills across the index and item sources until the skill unlocks', () => {
+    const state = createInitialState(0)
+    state.questProgress!.completedIds.push('industrial_backbone')
+    const props = { playerState: state, playerSkills: state.skills, inventory: state.inventory,
+      activityMastery: {}, onOpenActivity: vi.fn() }
+    const { rerender } = render(<LumenFieldGuide {...props} />)
+    openIndexGroup('Combat Encounters')
+    expect(screen.getByRole('button', { name: /Scavenger Lookout/ })).toBeDefined()
+    expect(screen.queryByRole('button', { name: /Scrap Brawler/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Service Drone/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Skills/ }))
+    openIndexGroup('combat')
+    fireEvent.click(screen.getByRole('button', { name: /Close Quarters/ }))
+    expect(within(screen.getByRole('article')).getByRole('button', { name: /Scavenger Lookout/ })).toBeDefined()
+    expect(within(screen.getByRole('article')).queryByRole('button', { name: /Scrap Brawler/ })).toBeNull()
+    expect(within(screen.getByRole('article')).queryByRole('button', { name: /Service Drone/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Items/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: /Search LUMEN-8/ }), { target: { value: 'Scrap Metal' } })
+    openIndexGroup('material')
+    fireEvent.click(screen.getByRole('button', { name: /Scrap Metal.*OWNED/ }))
+    expect(within(screen.getByRole('article')).queryByRole('button', { name: /Scrap Brawler/ })).toBeNull()
+
+    state.questProgress!.completedIds.push('armour_up')
+    rerender(<LumenFieldGuide {...props} />)
+    expect(within(screen.getByRole('article')).getByRole('button', { name: /Scrap Brawler/ })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /^Activities/ }))
+    openIndexGroup('Combat Encounters')
+    expect(screen.getByRole('button', { name: /Scrap Brawler/ })).toBeDefined()
+    expect(screen.getByRole('button', { name: /Service Drone/ })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /Scrap Brawler/ }))
+    expect(within(screen.getByRole('article')).getByRole('heading', { name: 'Scrap Brawler' })).toBeDefined()
+    state.questProgress!.completedIds = ['industrial_backbone']
+    rerender(<LumenFieldGuide {...props} />)
+    expect(within(screen.getByRole('article')).queryByText(/Scrap Brawler/)).toBeNull()
+    expect(within(screen.getByRole('article')).getByText(/Select an available activity/)).toBeDefined()
+  })
+
+  it('shows target counter-skill level requirements independently of the equipped weapon', () => {
+    const state = createInitialState(0)
+    state.questProgress!.completedIds.push('armour_up')
+    state.skills.close_quarters.level = 99
+    state.skills.ballistics.level = 9
+    state.equipment = { weapon: 'weapon_melee_t0' }
+    const props = { playerState: state, playerSkills: state.skills, equipment: state.equipment,
+      inventory: state.inventory, activityMastery: {}, onOpenActivity: vi.fn() }
+    const { rerender } = render(<LumenFieldGuide {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Activities/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: /Search LUMEN-8/ }), { target: { value: 'Sentry Turret' } })
+    openIndexGroup('Combat Encounters')
+    fireEvent.click(screen.getByRole('button', { name: /Sentry Turret.*LOCKED/ }))
+    const article = screen.getByRole('article')
+    expect(within(article).getByText('Ballistics 10')).toBeDefined()
+    expect(within(article).getByText('LOCKED')).toBeDefined()
+    state.skills.ballistics.level = 10
+    rerender(<LumenFieldGuide {...props} />)
+    expect(within(article).getByText('UNLOCKED')).toBeDefined()
+  })
+
   it('shows locked skills and their contract requirements without opening their gigs', () => {
     const state = createInitialState(0)
     const onOpenActivity = vi.fn()

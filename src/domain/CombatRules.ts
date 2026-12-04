@@ -1,11 +1,16 @@
 import type { CombatStyle } from './Enemy'
 
 export type CombatMatchup = 'advantage' | 'neutral' | 'disadvantage'
+export const combatSkillIds = { melee: 'close_quarters', ballistic: 'ballistics', tech: 'tech_warfare' } as const
 
 export class CombatRules {
   static readonly beats = { melee: 'ballistic', ballistic: 'tech', tech: 'melee' } as const
   static readonly legend = 'Melee beats Ballistic. Ballistic beats Tech. Tech beats Melee.'
   static readonly criticalChance = 0.1
+
+  static counterStyle(target: CombatStyle): CombatStyle {
+    return this.beats[this.beats[target]]
+  }
 
   static matchup(attacker: CombatStyle, target: CombatStyle): CombatMatchup {
     return this.beats[attacker] === target ? 'advantage' : this.beats[target] === attacker ? 'disadvantage' : 'neutral'

@@ -27,6 +27,18 @@ function unlockFabrication(state: PlayerState) {
 }
 
 describe('production commands', () => {
+  it('starts encounters using the target counter skill without forcing a matching weapon', () => {
+    const state = useGameStore.getState().state
+    state.questProgress!.completedIds.push('armour_up')
+    state.skills.ballistics.level = 10
+    state.equipment = { weapon: 'weapon_melee_t0' }
+    useGameStore.getState().startActivity('battle_enemy_tech_t1')
+    expect(useGameStore.getState().state.activeActivityId).toBe('battle_enemy_tech_t1')
+    useGameStore.getState().startActivity('battle_enemy_ballistic_t1')
+    expect(useGameStore.getState().state.activeActivityId).toBe('battle_enemy_tech_t1')
+    expect(useGameStore.getState().notice?.message).toContain('requires Close Quarters level 10')
+  })
+
   it('validates, saves, switches and stops limited gigs without leaking the limit', () => {
     const state = useGameStore.getState().state
     state.activeActivityId = 'abandoned_alleyways'
