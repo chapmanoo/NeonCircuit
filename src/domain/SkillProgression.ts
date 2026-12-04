@@ -10,7 +10,8 @@ export class SkillProgression {
   }
 
   static experienceRequired(level: number): number {
-    return Math.floor(20 * level * (1 + level * 0.08))
+    const highLevelMultiplier = 1 + Math.max(0, level - 40) * 0.05
+    return Math.floor(20 * level * (1 + level * 0.08) * highLevelMultiplier)
   }
 
   experienceRequired(level: number): number {

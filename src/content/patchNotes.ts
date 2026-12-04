@@ -1,4 +1,4 @@
-export const currentVersion = '0.1.6'
+export const currentVersion = '0.1.7'
 export const legacyVersion = '0.0.1'
 
 export interface PatchNote {
@@ -9,6 +9,17 @@ export interface PatchNote {
 
 // Keep releases newest first and add an entry whenever currentVersion changes.
 export const patchNotes: PatchNote[] = [
+  {
+    version: '0.1.7',
+    title: 'A clearer circuit',
+    changes: [
+      'LUMEN-8 now shows individual mechanics topics and groups Skills, Activities and Items into collapsible indexes.',
+      'Inventory quantities and activity input and output stock are easier to read, while combat encounters show clearer matchup and threat information.',
+      'Procurement deliveries bring larger batches, with supplier prices adjusted to match.',
+      'Higher-level training and companion progression have been rebalanced for a steadier journey.',
+      'Combat stim choices describe their effects, and the discipline list uses more space on taller screens.',
+    ],
+  },
   {
     version: '0.1.6',
     title: 'Guidance on the circuit',

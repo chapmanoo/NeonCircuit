@@ -799,6 +799,14 @@ describe('progression interface', () => {
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
       pets: expect.objectContaining({ ownedIds: ['prismatic_slime'] }),
     }))
+    expect(within(screen.getByRole('complementary', { name: 'Prismatic Slime details' }))
+      .getByText(/Level 1\/99/)).toBeDefined()
+    expect(screen.queryByRole('option', { name: 'Golden' })).toBeNull()
+    act(() => {
+      const state = useGameStore.getState().state
+      state.pets!.progress.prismatic_slime = { level: 99, experience: 0 }
+      useGameStore.setState({ state: { ...state } })
+    })
     for (const palette of ['purple', 'golden']) {
       fireEvent.change(screen.getByRole('combobox', { name: 'Palette for Prismatic Slime' }), { target: { value: palette } })
       expect(document.querySelector('.pet-card-art svg')?.getAttribute('data-icon-id'))
@@ -1338,6 +1346,8 @@ describe('progression interface', () => {
     const activeId = useGameStore.getState().state.activeActivityId
     fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Search LUMEN-8' }), { target: { value: name } })
+    const group = destination === 'Combat' ? 'Combat Encounters' : destination
+    fireEvent.click(document.querySelector<HTMLElement>(`details[data-index-group="${group}"] > summary`)!)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }))
     fireEvent.click(within(screen.getByRole('article')).getByRole('button', { name: `Open in ${destination}` }))
     expect(screen.getByRole('combobox', { name: 'Choose a skill' })).toHaveProperty('value', skillId)
@@ -1352,6 +1362,21 @@ describe('progression interface', () => {
       fireEvent.click(deploy)
       expect(useGameStore.getState().state.activeActivityId).toBe(activityId)
     }
+  })
+
+  it('remembers the field guide index group while navigating away without changing player save data', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
+    const before = structuredClone(useGameStore.getState().state)
+    fireEvent.click(document.querySelector<HTMLElement>('details[data-index-group="Extraction"] > summary')!)
+    expect(useGameStore.getState().state).toEqual(before)
+    fireEvent.click(screen.getByRole('button', { name: 'overview' }))
+    fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
+    expect(document.querySelector<HTMLDetailsElement>('details[data-index-group="Extraction"]')?.open).toBe(true)
+    fireEvent.click(document.querySelector<HTMLElement>('details[data-index-group="Extraction"] > summary')!)
+    fireEvent.click(screen.getByRole('button', { name: 'overview' }))
+    fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
+    expect(document.querySelector<HTMLDetailsElement>('details[data-index-group="Extraction"]')?.open).toBe(false)
   })
 
   it('tracks a contract on-screen and updates its objective progress live', async () => {
@@ -1755,7 +1780,8 @@ describe('progression interface', () => {
     expect(screen.getByText(/Melee beats Ballistic. Ballistic beats Tech. Tech beats Melee./)).toBeDefined()
     fireEvent.click(screen.getByText('Weapon roles and damage rules'))
     expect(screen.getByText(/Precision blade: fast, accurate and supply-free/)).toBeDefined()
-    expect(screen.getByText(/Flat armour:.*ballistic -1/)).toBeDefined()
+    expect(screen.getAllByText('MATCHUP').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Target armour').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: /Make Ammunition/ }))
     expect(screen.getByRole('heading', { name: 'Fabrication Activities' })).toBeDefined()
     expect(screen.getByRole('textbox', { name: 'Search activities' }).getAttribute('value')).toContain('Make Ammunition')
@@ -1766,7 +1792,7 @@ describe('progression interface', () => {
 
   it('opens item source and usage articles directly from an activity output', async () => {
     await openApp()
-    fireEvent.click(screen.getByRole('button', { name: '2 Scrap Metal' }))
+    fireEvent.click(screen.getAllByRole('button', { name: /Scrap Metal/ })[0])
     expect(screen.getByRole('heading', { name: 'Scrap Metal' })).toBeDefined()
     expect(screen.getByRole('heading', { name: 'Acquired from' })).toBeDefined()
     expect(screen.getByRole('heading', { name: 'Used in' })).toBeDefined()

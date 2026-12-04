@@ -60,7 +60,7 @@ export function PetPage({ state, now, onSetActive, onPurchase, onSetFeedItem, on
   return <section className="pet-page">
     <div className="page-heading"><div><small>COMPANION NETWORK // MENAGERIE</small><h1>Menagerie</h1></div>
       <span className="level-chip">{owned.length} OWNED</span></div>
-    <p className="skill-description">Manage upkeep and the single active companion. Make a pet active here to display it in Equipment's Pet Module. Active pets are feed-free, double their own bonus, and gain half of each XP award. Paid inactive feed grants XP based on the item's fence value. Select a companion for details.</p>
+    <p className="skill-description">Manage upkeep and the single active companion. Make a pet active here to display it in Equipment's Pet Module. Active pets are feed-free, double their own bonus, and gain {PetProgression.activeExperiencePercent}% of each XP award. Paid inactive feed grants XP based on the item's fence value. Select a companion for details.</p>
 
     <div className={`pet-layout${selected ? ' selecting' : ''}`}>
       {selected && <aside className="sell-panel pet-detail" aria-label={`${selected.name} details`}>
@@ -83,9 +83,12 @@ export function PetPage({ state, now, onSetActive, onPurchase, onSetFeedItem, on
               : <p>MAX LEVEL</p>}
             <p>{selected.description}</p>
             <p>{selected.modifiers.map((modifier) => {
-              const percent = modifier.durationReductionPercent * (active ? 2 : 1)
+              const levelBonus = progress.level === PetProgression.maximumLevel ? PetProgression.maximumLevelBonusPercent : 0
+              const percent = (modifier.durationReductionPercent + levelBonus) * (active ? 2 : 1)
               return `${skills[modifier.skillId]?.name ?? modifier.skillId}: ${percent}% faster actions`
             }).join(' · ') || 'No configured modifier.'}</p>
+            {progress.level === PetProgression.maximumLevel &&
+              <p>MAX LEVEL BONUS: +{PetProgression.maximumLevelBonusPercent}% action speed per bonus (doubled while active).</p>}
             {selected.feedPolicy.kind === 'none' ? <p>No upkeep required. Bonus effects remain available while inactive.</p>
               : <p>Upkeep: {selected.feedQuantity} item every {formatDuration(selected.feedIntervalMs)}.
                 {active ? ' No feed is consumed while active.' : fed && state.pets?.fedUntil[selected.id]
@@ -137,7 +140,7 @@ export function PetPage({ state, now, onSetActive, onPurchase, onSetFeedItem, on
         </> : <>
           <div className="pet-detail-copy">
             <p>{selected.acquisitionDescription}</p>
-            <p>Creates a level-99 companion with no upkeep. All six colored slimes are consumed and cannot be reacquired.
+            <p>Creates a level-1 companion with no upkeep. All six colored slimes are consumed and cannot be reacquired.
               The active companion transfers to the merged pet if one of these slimes is active.</p>
           </div>
           <button className="train-button" type="button" onClick={() => onMerge(selected.id)}>MERGE SLIMES</button>

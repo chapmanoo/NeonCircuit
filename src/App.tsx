@@ -13,6 +13,7 @@ import { useGameStore } from './app/gameStore'
 import { experienceRequired, inventorySlotsUsed, upgradePlayerState } from './engine/progression'
 import { saveGame } from './engine/persistence'
 import { LumenFieldGuide } from './features/lumenFieldGuide/LumenFieldGuide'
+import type { FieldGuideExpandedGroups } from './features/lumenFieldGuide/LumenFieldGuide'
 import { ActivityModifiers } from './domain/ActivityModifiers'
 import { ActivityRequirements } from './domain/ActivityRequirements'
 import { ActivitySupplyEstimate } from './domain/ActivitySupplyEstimate'
@@ -139,6 +140,7 @@ function App() {
   const [inventorySearch, setInventorySearch] = useState('')
   const [inventoryFilter, setInventoryFilter] = useState('all')
   const [lumenFieldGuideItemId, setLumenFieldGuideItemId] = useState<string | null>(null)
+  const [fieldGuideExpandedGroups, setFieldGuideExpandedGroups] = useState<FieldGuideExpandedGroups>({})
   const [skillsMenuOpen, setSkillsMenuOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [factionGuidanceStarted, setFactionGuidanceStarted] = useState(false)
@@ -502,10 +504,6 @@ function App() {
                           <div className="reward-line">+{activity.experience} XP / {(duration / 1000).toFixed(2)}s
                             {activity.currencyReward > 0 && ` / +${activity.currencyReward} ${currency.symbol}`}</div>
                           <ActivityResources activity={activity} inventory={state.inventory} balance={state.credits} onItemClick={openItem} />
-                          {activity.guaranteedDrops.length > 0 && (
-                            <p>Yield: {activity.guaranteedDrops.map((drop) =>
-                              <button className="reference-link" key={drop.itemId} onClick={() => openItem(drop.itemId)}><PixelIcon kind="item" id={drop.itemId} />{drop.quantity} {items[drop.itemId].name}{' '}</button>)}</p>
-                          )}
                           {activity.currencyReward > 0 && (
                             <p>{Math.floor(3600000 / duration * activity.currencyReward)} {currency.symbol}/hour
                               {activity.skillId === 'crypto_mining' ? '. Zero overhead; the chain pays even when your stash is full.' : ' gross, before input costs.'}</p>
@@ -695,7 +693,7 @@ function App() {
             onPurchase={store.purchasePet} onSetFeedItem={store.setPetFeedItem} onSetPalette={store.setPetPalette} onMerge={store.mergePets} />}
 
           {store.activeTab === 'lumen-field-guide' && (
-            <LumenFieldGuide key={lumenFieldGuideItemId ?? 'home'} initialItemId={lumenFieldGuideItemId} playerState={state} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} factions={state.factionState} onOpenActivity={openActivity} onOpenSkill={(id) => { if (selectSkill(id)) store.setTab('overview') }}
+            <LumenFieldGuide key={lumenFieldGuideItemId ?? 'home'} initialItemId={lumenFieldGuideItemId} expandedGroups={fieldGuideExpandedGroups} onExpandedGroupsChange={setFieldGuideExpandedGroups} playerState={state} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} factions={state.factionState} onOpenActivity={openActivity} onOpenSkill={(id) => { if (selectSkill(id)) store.setTab('overview') }}
               onReplayTutorial={() => {
                 store.startTutorialReplay()
                 setLumenFieldGuideItemId(null)

@@ -7,7 +7,7 @@ import { createInitialState, processElapsed } from '../engine/progression'
 import { progressionActivities, progressionItems, progressionLevels } from './progressionContent'
 import { activityRegistry } from './activities'
 import { ActivityDefinition } from '../domain/Activity'
-import { ArbitrageAudit, SupplierPricing } from '../domain/Market'
+import { ArbitrageAudit } from '../domain/Market'
 
 const noncombat = [
   'scavenging', 'extraction', 'data_mining', 'biocultivation', 'procurement',
@@ -32,6 +32,17 @@ describe('tiered progression content', () => {
         expect(current.experience / current.durationMs).toBeGreaterThan(previous.experience / previous.durationMs)
       }
     }
+  })
+
+  it('reduces top-tier XP per hour while keeping each tier more rewarding than the last', () => {
+    const tierTwo = progressionActivities.find((activity) => activity.id === 'salvage_run_t2')!
+    const topTier = progressionActivities.find((activity) => activity.id === 'salvage_run_t7')!
+    const topTierExperiencePerHour = Math.floor(topTier.experience * 3_600_000 / topTier.durationMs)
+
+    expect(tierTwo.experience).toBe(83)
+    expect(topTier.experience).toBe(383)
+    expect(topTierExperiencePerHour).toBeLessThan(160_000)
+    expect(topTier.experience / topTier.durationMs).toBeGreaterThan(tierTwo.experience / tierTwo.durationMs)
   })
 
   it('has a guaranteed renewable, noncircular production path for every contract item at each tier', () => {
@@ -64,7 +75,8 @@ describe('tiered progression content', () => {
   it('prevents supplier resale arbitrage and preserves modest one-PLS mining', () => {
     for (const action of progressionActivities.filter((a) => a.skillId === 'procurement')) {
       const resale = action.guaranteedDrops.reduce((total, drop) => total + items.get(drop.itemId)!.baseValue * drop.quantity, 0)
-      expect(action.currencyCost).toBeGreaterThanOrEqual(resale * SupplierPricing.markup + SupplierPricing.handlingFee)
+      expect(action.currencyCost).toBeGreaterThanOrEqual(resale * 2 + 5)
+      expect(action.guaranteedDrops[0].quantity).toBe(6)
     }
     expect(new ArbitrageAudit(activityRegistry.all(), items).findings()).toEqual([])
     const cheapOre = new ActivityDefinition('cheap_ore', 'Cheap Ore', '', 'procurement', 1, 1000, 1, 1, [{ itemId: 'ore_t0', quantity: 3 }], [], 0, [], { currency: 20 })

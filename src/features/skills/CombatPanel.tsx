@@ -76,7 +76,7 @@ export function CombatPanel({ state, activity, onRest, onMedicine, onThreshold, 
             onChange={(event) => onPharmaceutical(event.target.value || null)}>
             <option value="">None</option>
             {Object.values(items).filter((item): item is PharmaceuticalItem => item instanceof PharmaceuticalItem)
-              .map((item) => <option key={item.id} value={item.id}>{item.name} · x{state.inventory[item.id] ?? 0} · {item.durationMs / 1000}s</option>)}
+              .map((item) => <option key={item.id} value={item.id}>{item.name} · x{state.inventory[item.id] ?? 0} · {item.effectDescriptions.join(', ')} · {item.durationMs / 1000}s</option>)}
           </select>
         </label>
         <button className="train-button" disabled={Boolean(state.activeActivityId) || restCooldown > 0 || health >= maximum} onClick={onRest}>

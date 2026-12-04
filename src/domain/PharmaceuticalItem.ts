@@ -20,7 +20,17 @@ export class PharmaceuticalItem extends Item {
   }
 
   get effectDescriptions(): string[] {
-    return Object.entries(this.effects).map(([effect, value]) => `${effect.replace('Percent', '')} +${value}${effect === 'accuracyPercent' || effect === 'evasionPercent' ? ' percentage points' : '%'}`)
+    const labels: Record<keyof PharmaceuticalEffects, string> = {
+      damagePercent: 'damage',
+      accuracyPercent: 'hit chance',
+      evasionPercent: 'evasion',
+      damageReductionPercent: 'damage reduction',
+    }
+    return (['damagePercent', 'accuracyPercent', 'evasionPercent', 'damageReductionPercent'] as const).flatMap((effect) => {
+      const value = this.effects[effect]
+      return value === undefined ? [] :
+        [`${labels[effect]} +${value}${effect === 'accuracyPercent' || effect === 'evasionPercent' ? ' percentage points' : '%'}`]
+    })
   }
 
   override validate(): string[] {

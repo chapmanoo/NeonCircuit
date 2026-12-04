@@ -4,6 +4,7 @@ import { createInitialState, upgradePlayerState } from '../engine/progression'
 import { loadGame, saveGame } from '../engine/persistence'
 import { currentVersion } from '../content/patchNotes'
 import { SkillProgression } from '../domain/SkillProgression'
+import { PetProgression } from '../domain/PetProgression'
 import { FactionNetwork } from '../domain/FactionNetwork'
 import { QuestJournal } from '../domain/QuestJournal'
 import type { PlayerState } from '../engine/types'
@@ -413,13 +414,13 @@ describe('production commands', () => {
       expect(state.skills.defence.experience).toBe(defence)
       expect(state.skills.vitality.experience).toBe(vitality)
       expect(state.combat!.experienceBySkill).toMatchObject({ defence, vitality })
-      expect(state.pets!.progress.green_slime).toEqual({ level: 2,
-        experience: Math.floor(defence / 2) + Math.floor(vitality / 2) - SkillProgression.experienceRequired(1) })
+      expect(state.pets!.progress.green_slime).toEqual({ level: 1,
+        experience: Math.floor(defence * PetProgression.activeExperiencePercent / 100) +
+          Math.floor(vitality * PetProgression.activeExperiencePercent / 100) })
       expect(state.boost!.activeUntil).toBe(0)
       expect(state.boost!.readyAt - now).toBeGreaterThanOrEqual(60000)
       expect(state.boost!.readyAt - now).toBeLessThanOrEqual(90000)
       expect(useGameStore.getState().notice?.message).toContain(`+${defence} Defence XP, +${vitality} Vitality XP`)
-      expect(useGameStore.getState().notice?.message).toContain('Green Slime reached level 2')
       expect(saveGame).toHaveBeenCalledTimes(1)
       expect(saveGame).toHaveBeenCalledWith(state)
       const restored = upgradePlayerState(structuredClone(state))

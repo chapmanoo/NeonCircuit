@@ -105,9 +105,12 @@ export class PetCollection {
       const pet = this.catalogue.get(id)
       if (!pet) continue
       const multiplier = id === this.activeId ? 2 : 1
+      const levelBonus = this.progress(id)?.level === PetProgression.maximumLevel
+        ? PetProgression.maximumLevelBonusPercent : 0
       for (const modifier of pet.modifiers) {
         if (modifier.skillId === skillId) {
-          sources.push({ petId: pet.id, name: pet.name, skillId, durationReductionPercent: modifier.durationReductionPercent * multiplier })
+          sources.push({ petId: pet.id, name: pet.name, skillId,
+            durationReductionPercent: (modifier.durationReductionPercent + levelBonus) * multiplier })
         }
       }
     }
@@ -260,7 +263,7 @@ export class PetCollection {
       delete collection.palettes[ingredient]
     }
     collection.ownedIds.push(id)
-    collection.progress[id] = { level: PetProgression.maximumLevel, experience: 0 }
+    collection.progress[id] = { level: 1, experience: 0 }
     if (id === 'prismatic_slime') this.recordSecretDiscovery(id)
     new PerformanceTracker(this.state).add('milestones', 'Companions merged', 1)
     if (wasActive) collection.activeId = id
@@ -317,9 +320,6 @@ export class PetCollection {
         throw new Error('Invalid saved pets')
       } else {
         progress[id] = { level: savedProgress.level, experience: savedProgress.experience }
-      }
-      if (catalogue.get(id)!.mergeFrom.length && progress[id].level !== PetProgression.maximumLevel) {
-        throw new Error('Invalid saved pets: merged companions must be level 99')
       }
     }
     const palettes: Record<string, PetPalette> = {}

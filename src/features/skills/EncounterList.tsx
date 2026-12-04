@@ -46,20 +46,38 @@ export function EncounterList({ state, showLocked, search, onStart, onSource }: 
         const prediction = combat.predict(activity, state)
         const check = new ActivityRequirements().check(activity, state)
         const active = state.activeActivityId === activity.id
+        const matchup = prediction.matchup === 'advantage' ? 'favored' :
+          prediction.matchup === 'disadvantage' ? 'unfavored' : 'even'
         return <article className={active ? 'activity-card selected' : 'activity-card'} key={activity.id}>
           <div className="activity-index"><PixelIcon kind="activity" id={activity.id} size={48} /></div>
-          <div><small>LEVEL {activity.requiredLevel}</small><h3>{enemy.name}</h3><p>{enemy.description}</p>
-            <p>{enemy.statistics.maximumHealth} HP · {enemy.style} attacks · {enemy.statistics.minimumDamage}-{enemy.statistics.maximumDamage} raw damage.</p>
-            <p>Resistances: {Object.entries(enemy.profile.resistances ?? {}).map(([style, resistance]) => `${style} ${Math.round(resistance * 100)}%`).join(', ') || 'None'}.
-              {' '}Armour piercing: {enemy.profile.armourPiercingPercent ?? 0}%.</p>
-            <p>Type defence: {Object.entries(enemy.profile.defenceRatings ?? {}).map(([type, rating]) => `${type} ${rating.toFixed(1)}`).join(', ') || 'None'}.
-              {' '}Flat armour: {Object.entries(enemy.profile.armour ?? {}).map(([type, armour]) => `${type} ${armour >= 0 ? '+' : ''}${armour}`).join(', ') || 'None'}.</p>
-            <p>Current matchup: {prediction.matchup}. Your hit chance: {Math.round(prediction.accuracy * 100)}%.
-              {' '}Effective {prediction.style} armour: {prediction.effectiveArmour >= 0 ? '+' : ''}{prediction.effectiveArmour}.
-              {' '}Expected DPS: {prediction.damagePerSecond.toFixed(1)}.</p>
-            <p>Current loadout: {prediction.minimumDamage}-{prediction.maximumDamage} damage,
-              {' '}{prediction.estimatedSeconds === null ? 'you cannot scratch this target' : `roughly ${Math.ceil(prediction.estimatedSeconds)}s per takedown`}.
-              {' '}Enemy hit chance: {Math.round(prediction.enemyAccuracy * 100)}%. Street intel, not a promise you walk away.</p>
+          <div><small>LEVEL {activity.requiredLevel}</small><h3>{enemy.name}</h3>
+            <div className="encounter-readout">
+              <section aria-label="Operator performance">
+                <h4>OPERATOR</h4>
+                <dl>
+                  <div><dt>Hit chance</dt><dd>{Math.round(prediction.accuracy * 100)}%</dd></div>
+                  <div><dt>Damage / hit</dt><dd>{prediction.minimumDamage}-{prediction.maximumDamage}</dd></div>
+                  <div><dt>Expected DPS</dt><dd>{prediction.damagePerSecond.toFixed(1)}</dd></div>
+                  <div><dt>Target armour</dt><dd>{prediction.effectiveArmour >= 0 ? '+' : ''}{prediction.effectiveArmour}</dd></div>
+                </dl>
+              </section>
+              <section aria-label="Combat matchup">
+                <h4>MATCHUP</h4>
+                <p className="encounter-matchup">{prediction.style} vs {enemy.style} · {matchup}</p>
+                <p>{enemy.statistics.maximumHealth} HP · {enemy.profile.armourPiercingPercent ?? 0}% armour piercing</p>
+                <p>Resistance: {Object.entries(enemy.profile.resistances ?? {})
+                  .map(([style, resistance]) => `${style} ${Math.round(resistance * 100)}%`).join(', ') || 'None'}</p>
+              </section>
+              <section aria-label="Enemy threat">
+                <h4>THREAT</h4>
+                <dl>
+                  <div><dt>Hit chance</dt><dd>{Math.round(prediction.enemyAccuracy * 100)}%</dd></div>
+                  <div><dt>Damage range</dt><dd>{enemy.statistics.minimumDamage}-{enemy.statistics.maximumDamage}</dd></div>
+                  <div><dt>Max after armour</dt><dd>{prediction.enemyMaximumDamage}</dd></div>
+                  <div><dt>Expected takedown</dt><dd>{prediction.estimatedSeconds === null ? 'No damage' : `~${Math.ceil(prediction.estimatedSeconds)}s`}</dd></div>
+                </dl>
+              </section>
+            </div>
             <p className="combat-danger">{prediction.risks.join(' ')}</p>
             {check.message && <p className="requirement-message">{check.message}</p>}
           </div>

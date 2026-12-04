@@ -30,6 +30,8 @@ import { lumen8 } from '../../content/npcs'
 import { SkillUnlocks } from '../../domain/SkillUnlocks'
 
 type LumenFieldGuideCategory = 'activities' | 'items' | 'skills' | 'pets' | 'discoveries' | 'mechanics' | 'patch-notes'
+type GroupedIndex = 'activities' | 'items' | 'skills'
+export type FieldGuideExpandedGroups = Partial<Record<GroupedIndex, string>>
 
 interface SecretDiscoveryEntry {
   id: SecretDiscoveryId
@@ -50,6 +52,8 @@ interface LumenFieldGuideProps {
   pets?: PetCollectionState
   factions?: FactionState
   initialItemId?: string | null
+  expandedGroups?: FieldGuideExpandedGroups
+  onExpandedGroupsChange?: (groups: FieldGuideExpandedGroups) => void
   onOpenActivity: (id: string) => void
   onOpenSkill?: (id: string) => void
   onReplayTutorial?: () => void
@@ -59,13 +63,21 @@ const mechanicTopics = ['Idle Progression', 'Experience & Levels', 'Inventory', 
   'Pulsecoin & Crypto-mining', 'Crafting', 'Equipment', 'Combat', 'Progression Loop', 'Automation', 'Fixer Contracts', 'Pets']
 const indexedActivities = Object.values(activities).filter((activity) => !(activity instanceof CombatActivityDefinition) || activity.isEncounter)
 
-export function LumenFieldGuide({ playerState, playerSkills, inventory, activityMastery, balance = 0, equipment = {}, pets, factions, initialItemId = null, onOpenActivity, onOpenSkill, onReplayTutorial }: LumenFieldGuideProps) {
+export function LumenFieldGuide({ playerState, playerSkills, inventory, activityMastery, balance = 0, equipment = {}, pets, factions, initialItemId = null, expandedGroups, onExpandedGroupsChange, onOpenActivity, onOpenSkill, onReplayTutorial }: LumenFieldGuideProps) {
   const [category, setCategory] = useState<LumenFieldGuideCategory>(initialItemId ? 'items' : 'activities')
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState<string>(initialItemId ?? 'abandoned_alleyways')
+  const [localExpandedGroups, setLocalExpandedGroups] = useState<FieldGuideExpandedGroups>({})
+  const openGroups = expandedGroups ?? localExpandedGroups
+  const toggleGroup = (index: GroupedIndex, name: string) => {
+    const next = { ...openGroups, [index]: openGroups[index] === name ? undefined : name }
+    if (onExpandedGroupsChange) onExpandedGroupsChange(next)
+    else setLocalExpandedGroups(next)
+  }
   const visibleMechanicTopics = factions?.unlockedFactionIds.length
     ? [...mechanicTopics, 'Factions & Reputation']
     : mechanicTopics
+  const mechanicEntries = visibleMechanicTopics.filter((topic) => topic.toLowerCase().includes(search.toLowerCase()))
 
   const activityEntries = useMemo(
     () => indexedActivities.filter((activity) =>
@@ -73,12 +85,29 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
     ),
     [search],
   )
+  const activityGroups = useMemo(() => {
+    const groups = new Map<string, typeof activityEntries>()
+    for (const activity of activityEntries) {
+      const group = activity instanceof CombatActivityDefinition ? 'Combat Encounters' : skills[activity.skillId]?.name ?? activity.skillId
+      groups.set(group, [...(groups.get(group) ?? []), activity])
+    }
+    return [...groups].map(([name, entries]) => ({ name, entries })).sort((left, right) => left.name.localeCompare(right.name))
+  }, [activityEntries])
   const itemEntries = useMemo(
     () => Object.values(items).filter((item) =>
       `${item.name} ${item.description} ${item.category} ${item.rarity}`.toLowerCase().includes(search.toLowerCase()),
     ),
     [search],
   )
+  const itemGroups = useMemo(() => {
+    const groups = new Map<string, typeof itemEntries>()
+    for (const item of itemEntries) {
+      const group = item.category
+      groups.set(group, [...(groups.get(group) ?? []), item])
+    }
+    return [...groups].map(([name, entries]) => ({ name, entries })).sort((left, right) => left.name.localeCompare(right.name))
+  }, [itemEntries])
+  const selectedMechanicTopic = visibleMechanicTopics.find((topic) => selectedId === `mechanic-${topic}`) ?? mechanicTopics[0]
   const skillEntries = useMemo(
     () => Object.values(skills).filter((skill) =>
       `${skill.name} ${skill.description} ${skill.category}`.toLowerCase().includes(search.toLowerCase()),
@@ -130,6 +159,7 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
     if (nextCategory === 'activities') setSelectedId('abandoned_alleyways')
     if (nextCategory === 'items') setSelectedId('scrap_metal')
     if (nextCategory === 'skills') setSelectedId('scavenging')
+    if (nextCategory === 'mechanics') setSelectedId(`mechanic-${mechanicTopics[0]}`)
     if (nextCategory === 'pets') setSelectedId(visiblePets[0]?.id ?? '')
     if (nextCategory === 'discoveries') setSelectedId(allSecretEntries.find((entry) => entry.discovered)?.id ?? '')
     if (nextCategory === 'patch-notes') setSelectedId(patchNotes[0]?.version ?? '')
@@ -210,19 +240,25 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
           {category === 'activities' && (
             <>
               <div className="lumen-field-guide-list-heading"><span>ACTIVITY INDEX</span><b>{activityEntries.length} RESULTS</b></div>
-              {activityEntries.map((activity) => (
-                <button
-                  className={selectedId === activity.id && category === 'activities' ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
-                  key={activity.id}
-                  onClick={() => setSelectedId(activity.id)}
-                >
-                  <PixelIcon kind="activity" id={activity.id} />
-                  <span className="lumen-field-guide-entry-copy">
-                    <strong>{activity.name}</strong>
-                    <small>{activity instanceof CombatActivityDefinition ? 'Encounter' : skills[activity.skillId]?.name} · Level {activity.requiredLevel}</small>
-                  </span>
-                  <span className={isUnlocked(activitySkillId(activity), activity.requiredLevel) ? 'unlock open' : 'unlock'}>{isUnlocked(activitySkillId(activity), activity.requiredLevel) ? 'UNLOCKED' : 'LOCKED'}</span>
-                </button>
+              {activityGroups.map(({ name, entries }) => (
+                <details className="lumen-field-guide-subcategory" data-index-group={name} key={name}
+                  open={openGroups.activities === name}>
+                  <summary onClick={(event) => { event.preventDefault(); toggleGroup('activities', name) }}><span>{name}</span><b>{entries.length}</b></summary>
+                  {entries.map((activity) => (
+                    <button
+                      className={selectedId === activity.id ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
+                      key={activity.id}
+                      onClick={() => setSelectedId(activity.id)}
+                    >
+                      <PixelIcon kind="activity" id={activity.id} />
+                      <span className="lumen-field-guide-entry-copy">
+                        <strong>{activity.name}</strong>
+                        <small>{activity instanceof CombatActivityDefinition ? 'Encounter' : skills[activity.skillId]?.name} · Level {activity.requiredLevel}</small>
+                      </span>
+                      <span className={isUnlocked(activitySkillId(activity), activity.requiredLevel) ? 'unlock open' : 'unlock'}>{isUnlocked(activitySkillId(activity), activity.requiredLevel) ? 'UNLOCKED' : 'LOCKED'}</span>
+                    </button>
+                  ))}
+                </details>
               ))}
             </>
           )}
@@ -230,19 +266,25 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
           {category === 'items' && (
             <>
               <div className="lumen-field-guide-list-heading"><span>ITEM INDEX</span><b>{itemEntries.length} RESULTS</b></div>
-              {itemEntries.map((item) => (
-                <button
-                  className={selectedId === item.id && category === 'items' ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
-                  key={item.id}
-                  onClick={() => setSelectedId(item.id)}
-                >
-                  <PixelIcon kind="item" id={item.id} />
-                  <span className="lumen-field-guide-entry-copy">
-                    <strong>{item.name}</strong>
-                    <small>{item.category} · {item.rarity}</small>
-                  </span>
-                  <span className="unlock open">{ownedQuantity(item.id)} OWNED</span>
-                </button>
+              {itemGroups.map(({ name, entries }) => (
+                <details className="lumen-field-guide-subcategory" data-index-group={name} key={name}
+                  open={openGroups.items === name}>
+                  <summary onClick={(event) => { event.preventDefault(); toggleGroup('items', name) }}><span>{name}</span><b>{entries.length}</b></summary>
+                  {entries.map((item) => (
+                    <button
+                      className={selectedId === item.id ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
+                      key={item.id}
+                      onClick={() => setSelectedId(item.id)}
+                    >
+                      <PixelIcon kind="item" id={item.id} />
+                      <span className="lumen-field-guide-entry-copy">
+                        <strong>{item.name}</strong>
+                        <small>{item.category} · {item.rarity}</small>
+                      </span>
+                      <span className="unlock open">{ownedQuantity(item.id)} OWNED</span>
+                    </button>
+                  ))}
+                </details>
               ))}
             </>
           )}
@@ -250,25 +292,29 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
           {category === 'skills' && (
             <>
               <div className="lumen-field-guide-list-heading"><span>SKILL INDEX</span><b>{skillEntries.length} RESULTS</b></div>
-              {skillCategories.map((skillCategory) => (
-                <section className="lumen-field-guide-skill-group" key={skillCategory} aria-label={`${skillCategory} skills`}>
-                  <h3>{skillCategory}</h3>
-                  {skillEntries.filter((skill) => skill.category === skillCategory).map((skill) => (
-                    <button
-                      className={selectedId === skill.id && category === 'skills' ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
-                      key={skill.id}
-                      onClick={() => setSelectedId(skill.id)}
-                    >
-                      <PixelIcon kind="skill" id={skill.id} />
-                      <span className="lumen-field-guide-entry-copy">
-                        <strong>{skill.name}</strong>
-                        <small>{skill.category} · Maximum level {skill.maximumLevel}</small>
-                      </span>
-                      <span className={isSkillUnlocked(skill.id) ? 'unlock open' : 'unlock'}>{isSkillUnlocked(skill.id) ? 'ACTIVE' : 'LOCKED'}</span>
-                    </button>
-                  ))}
-                </section>
-              ))}
+              {skillCategories.map((skillCategory) => {
+                const entries = skillEntries.filter((skill) => skill.category === skillCategory)
+                return (
+                  <details className="lumen-field-guide-subcategory" data-index-group={skillCategory} key={skillCategory}
+                    open={openGroups.skills === skillCategory}>
+                    <summary onClick={(event) => { event.preventDefault(); toggleGroup('skills', skillCategory) }}><span>{skillCategory}</span><b>{entries.length}</b></summary>
+                    {entries.map((skill) => (
+                      <button
+                        className={selectedId === skill.id && category === 'skills' ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'}
+                        key={skill.id}
+                        onClick={() => setSelectedId(skill.id)}
+                      >
+                        <PixelIcon kind="skill" id={skill.id} />
+                        <span className="lumen-field-guide-entry-copy">
+                          <strong>{skill.name}</strong>
+                          <small>{skill.category} · Maximum level {skill.maximumLevel}</small>
+                        </span>
+                        <span className={isSkillUnlocked(skill.id) ? 'unlock open' : 'unlock'}>{isSkillUnlocked(skill.id) ? 'ACTIVE' : 'LOCKED'}</span>
+                      </button>
+                    ))}
+                  </details>
+                )
+              })}
             </>
           )}
 
@@ -306,9 +352,9 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
 
           {category === 'mechanics' && (
             <>
-              <div className="lumen-field-guide-list-heading"><span>MECHANICS INDEX</span><b>{visibleMechanicTopics.length} TOPICS</b></div>
-              {visibleMechanicTopics.map((topic, index) => (
-                <button className="lumen-field-guide-entry" key={topic} onClick={() => setSelectedId(`mechanic-${index}`)}>
+              <div className="lumen-field-guide-list-heading"><span>MECHANICS INDEX</span><b>{mechanicEntries.length} TOPICS</b></div>
+              {mechanicEntries.map((topic) => (
+                <button className={selectedMechanicTopic === topic ? 'lumen-field-guide-entry selected' : 'lumen-field-guide-entry'} key={topic} onClick={() => setSelectedId(`mechanic-${topic}`)}>
                   <span className="lumen-field-guide-entry-mark">M</span>
                   <span className="lumen-field-guide-entry-copy"><strong>{topic}</strong><small>Core game mechanics</small></span>
                 </button>
@@ -363,7 +409,7 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
                   {' '}{selectedPet.procurementOffer.price.toLocaleString()} {currency.symbol} (one-time purchase).</li>}
                 {selectedPet.activityDropChance !== undefined && <li>Any completed activity or combat victory:
                   {' '}{selectedPet.activityDropChance * 100}% chance. Drops stop after acquisition.</li>}
-                {selectedPet.mergeFrom.length > 0 && <li>{selectedPet.acquisitionDescription} The merged companion starts at level 99.</li>}
+                {selectedPet.mergeFrom.length > 0 && <li>{selectedPet.acquisitionDescription} The merged companion starts at level 1, needs no upkeep, and has a +{PetProgression.maximumLevelBonusPercent}% action-speed bonus per effect at level 99.</li>}
               </ul>
               <h3>Experience & Levels</h3>
               <p>All pets level independently from 1 to {PetProgression.maximumLevel} using the skill XP curve.
@@ -606,32 +652,50 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
 
           {category === 'mechanics' && (
             <>
-              <div className="lumen-field-guide-breadcrumb">Mechanics / Core Systems</div>
-              <header className="lumen-field-guide-article-header"><div><small>REFERENCE</small><h2>Core Mechanics</h2></div></header>
+              <div className="lumen-field-guide-breadcrumb">Mechanics / {selectedMechanicTopic}</div>
+              <header className="lumen-field-guide-article-header"><div><small>REFERENCE</small><h2>{selectedMechanicTopic}</h2></div></header>
               <p className="lumen-field-guide-lead">A concise reference for the shared systems used by the Neon's in-game simulation.</p>
-              <h3>Idle Progression</h3>
-              <p>The player may run one primary activity at a time. Completed actions award XP and rewards automatically.</p>
-              <p>When available, BOOST doubles non-combat action speed for 15 seconds. Partial action progress is preserved when the boost starts or expires.</p>
-              <h3>Experience & Levels</h3>
-              <p>The XP required for each level is <code>20 × level × (1 + level × 0.08)</code>. The maximum skill level is 99.</p>
-              <h3>Inventory</h3>
-              <p>Inventory is measured in slots. Each different item takes one slot, and a slot holds a stack of up to {Inventory.stackLimit.toLocaleString()} units; gaining more of an item past that starts a new stack in another slot. You start with {InventoryExpansion.startingSlots} slots and can buy {InventoryExpansion.slotsPerPurchase} more at a time from Inventory with Pulsecoin, up to {InventoryExpansion.maximumSlots} slots. Each purchase costs more than the last. Gains of a new item stop when every slot is used, but existing stacks that are not full keep growing. Crypto-mining needs no inventory space. Search and category filters help you manage your materials. Select any stack to sell that item in bulk: use the 25%, 50%, 75%, All but 1 and All buttons, the slider or the amount box. A sale draws from all of the item's stacks and can never exceed what you own.</p>
-              <h3>Muscle Memory</h3>
-              <p>Completed actions award activity muscle memory XP (combat awards it on victories). Non-mining activities become 2% faster per 300 muscle memory XP, up to 10% at 1,500 XP. Blockchain bonuses apply to other non-combat skills, not Crypto-mining itself. All duration reductions add together but are capped at 50%. Existing skill-wide muscle memory is preserved, not redistributed.</p>
-              <h3>Offline Progress</h3>
-              <p>Elapsed wall-clock time is capped at 24 hours and processed through the same simulation used while the browser is active.</p>
-              <h3>Pulsecoin & Crypto-mining</h3>
-              <p>{currency.description} Selling salvage and validating blocks both pay {currency.name} ({currency.symbol}).</p>
-              <p>Crypto-mining is a recovery option, not the fastest income route: Relay Chain (level 1) pays 120 PLS/hour, Lattice Chain (level 10) about 133 PLS/hour, and Prism Chain (level 25) 150 PLS/hour. Each pays 1 PLS per block. No currency, equipment or materials are required, and a full inventory does not prevent mining.</p>
-              <h3>Crafting</h3>
-              <p>Scavenging supplies scrap. Refining makes alloy ingots and recovers copper wire. Electronics turns these into circuits, processors and control modules. Fabrication makes useful equipment from those components. Every production activity lists its inputs, outputs, skill level and currency cost. Partial actions consume nothing; completed actions exchange inputs for outputs atomically. Resource shortages automatically switch you to the highest Crypto-mining tier you can currently complete. Remaining offline time continues mining within the same 24-hour cap. Restock and manually restart the original recipe; manual stops, full storage and missing equipment leave you idle.</p>
-              <p>For a running non-combat activity with material or currency costs, the supply clock estimates how long current stock will last at the current action speed. It accounts for partial progress and guaranteed returns, but muscle memory changes, rare drops, contract rewards, full storage and expiring gear can change the result or interrupt the activity sooner. Combat consumption depends on the fight and cannot be reliably timed this way.</p>
-              <h3>Equipment</h3>
-              <p>Equip tools, weapons, armour, cyberdecks, drones and implants through Inventory or Equipment. On Equipment, select a slot to see alternatives in your locker. Each slot holds one item; swapping returns owned gear to storage and leased gear to the desk. Only equipped copies grant bonuses. Weapons improve attacks, armour mitigates damage, implants improve health or training, and decks and drones unlock digital work and businesses. Skills and recipe cards show supporting requirements.</p>
-              <h3>Gear rental</h3>
-              <p>The Gear catalogue on the Equipment page leases equipment you meet the skill requirements for but cannot craft yet (no owned copy and no unlocked recipe). The base hourly rate is {GearRental.feeMultiplierPerHour}x the item's value (minimum {GearRental.minimumFeePerHour} PLS). Procurement reduces that rate by 1% for every {GearRental.levelsPerDiscountPercent} levels after level 1, up to {GearRental.maximumDiscountPercent}% at level {1 + GearRental.levelsPerDiscountPercent * GearRental.maximumDiscountPercent}. Round the discounted hourly rate up to whole PLS, then multiply by the base term. In addition, Procurement increases the time granted by {GearRental.durationBonusPerMilestone}% at each of levels {GearRental.durationMilestones.join(', ')}, up to {GearRental.durationBonusPerMilestone * GearRental.durationMilestones.length}% at level 99. The current level applies to new leases and extensions; existing expiry times do not change when the skill levels up. Leases are paid up front at 1- or 4-hour base rates; the full bonus-adjusted extension must fit within the 24-hour remaining cap. Leased gear is equipped directly: it never enters inventory, cannot be sold, and does not count toward contract objectives. Loaded ammunition is yours and returns to inventory. Leased charge weapons are refreshed by the desk when drained. When a lease ends, including during offline progress, the item is removed at that moment and any activity that needs it stops. Returning early forfeits the remaining time.</p>
-              <h3>Combat</h3>
-              <p><strong>{CombatRules.legend}</strong> A counter adds 15% power and multiplies hit chance by 1.1;
+              {selectedMechanicTopic === 'Idle Progression' && <>
+                <h3>Idle Progression</h3>
+                <p>The player may run one primary activity at a time. Completed actions award XP and rewards automatically.</p>
+                <p>When available, BOOST doubles non-combat action speed for 15 seconds. Partial action progress is preserved when the boost starts or expires.</p>
+              </>}
+              {selectedMechanicTopic === 'Experience & Levels' && <>
+                <h3>Experience & Levels</h3>
+                <p>For a skill at level n, XP to advance is <code>floor(20 × n × (1 + n × 0.08) × (1 + max(0, n − 40) × 0.05))</code>. The original curve applies through level 40; the requirement then rises by 5% per level above 40. Level 99 is the cap, and further XP adds to total mastery.</p>
+                <p>Tiered non-combat activity XP follows a separate curve: gains per hour continue to rise by tier, but grow more gradually from tier 3 onward. A tier-7 base activity awards 383 XP every 8.8 seconds (about 156,682 XP/hour), before modifiers or activity-specific bonuses.</p>
+              </>}
+              {selectedMechanicTopic === 'Inventory' && <>
+                <h3>Inventory</h3>
+                <p>Inventory is measured in slots. Each different item takes one slot, and a slot holds a stack of up to {Inventory.stackLimit.toLocaleString()} units; gaining more of an item past that starts a new stack in another slot. You start with {InventoryExpansion.startingSlots} slots and can buy {InventoryExpansion.slotsPerPurchase} more at a time from Inventory with Pulsecoin, up to {InventoryExpansion.maximumSlots} slots. Each purchase costs more than the last. Gains of a new item stop when every slot is used, but existing stacks that are not full keep growing. Crypto-mining needs no inventory space. Search and category filters help you manage your materials. Select any stack to sell that item in bulk: use the 25%, 50%, 75%, All but 1 and All buttons, the slider or the amount box. A sale draws from all of the item's stacks and can never exceed what you own.</p>
+              </>}
+              {selectedMechanicTopic === 'Muscle Memory' && <>
+                <h3>Muscle Memory</h3>
+                <p>Completed actions award activity muscle memory XP (combat awards it on victories). Non-mining activities become 2% faster per 300 muscle memory XP, up to 10% at 1,500 XP. Blockchain bonuses apply to other non-combat skills, not Crypto-mining itself. All duration reductions add together but are capped at 50%. Existing skill-wide muscle memory is preserved, not redistributed.</p>
+              </>}
+              {selectedMechanicTopic === 'Offline Progress' && <>
+                <h3>Offline Progress</h3>
+                <p>Elapsed wall-clock time is capped at 24 hours and processed through the same simulation used while the browser is active.</p>
+              </>}
+              {selectedMechanicTopic === 'Pulsecoin & Crypto-mining' && <>
+                <h3>Pulsecoin & Crypto-mining</h3>
+                <p>{currency.description} Selling salvage and validating blocks both pay {currency.name} ({currency.symbol}).</p>
+                <p>Crypto-mining is a recovery option, not the fastest income route: Relay Chain (level 1) pays 120 PLS/hour, Lattice Chain (level 10) about 133 PLS/hour, and Prism Chain (level 25) 150 PLS/hour. Each pays 1 PLS per block. No currency, equipment or materials are required, and a full inventory does not prevent mining.</p>
+              </>}
+              {selectedMechanicTopic === 'Crafting' && <>
+                <h3>Crafting</h3>
+                <p>Scavenging supplies scrap. Refining makes alloy ingots and recovers copper wire. Electronics turns these into circuits, processors and control modules. Fabrication makes useful equipment from those components. Every production activity lists its inputs, outputs, skill level and currency cost. Partial actions consume nothing; completed actions exchange inputs for outputs atomically. Resource shortages automatically switch you to the highest Crypto-mining tier you can currently complete. Remaining offline time continues mining within the same 24-hour cap. Restock and manually restart the original recipe; manual stops, full storage and missing equipment leave you idle.</p>
+                <p>For a running non-combat activity with material or currency costs, the supply clock estimates how long current stock will last at the current action speed. It accounts for partial progress and guaranteed returns, but muscle memory changes, rare drops, contract rewards, full storage and expiring gear can change the result or interrupt the activity sooner. Combat consumption depends on the fight and cannot be reliably timed this way.</p>
+              </>}
+              {selectedMechanicTopic === 'Equipment' && <>
+                <h3>Equipment</h3>
+                <p>Equip tools, weapons, armour, cyberdecks, drones and implants through Inventory or Equipment. On Equipment, select a slot to see alternatives in your locker. Each slot holds one item; swapping returns owned gear to storage and leased gear to the desk. Only equipped copies grant bonuses. Weapons improve attacks, armour mitigates damage, implants improve health or training, and decks and drones unlock digital work and businesses. Skills and recipe cards show supporting requirements.</p>
+                <h3>Gear rental</h3>
+                <p>The Gear catalogue on the Equipment page leases equipment you meet the skill requirements for but cannot craft yet (no owned copy and no unlocked recipe). The base hourly rate is {GearRental.feeMultiplierPerHour}x the item's value (minimum {GearRental.minimumFeePerHour} PLS). Procurement reduces that rate by 1% for every {GearRental.levelsPerDiscountPercent} levels after level 1, up to {GearRental.maximumDiscountPercent}% at level {1 + GearRental.levelsPerDiscountPercent * GearRental.maximumDiscountPercent}. Round the discounted hourly rate up to whole PLS, then multiply by the base term. In addition, Procurement increases the time granted by {GearRental.durationBonusPerMilestone}% at each of levels {GearRental.durationMilestones.join(', ')}, up to {GearRental.durationBonusPerMilestone * GearRental.durationMilestones.length}% at level 99. The current level applies to new leases and extensions; existing expiry times do not change when the skill levels up. Leases are paid up front at 1- or 4-hour base rates; the full bonus-adjusted extension must fit within the 24-hour remaining cap. Leased gear is equipped directly: it never enters inventory, cannot be sold, and does not count toward contract objectives. Loaded ammunition is yours and returns to inventory. Leased charge weapons are refreshed by the desk when drained. When a lease ends, including during offline progress, the item is removed at that moment and any activity that needs it stops. Returning early forfeits the remaining time.</p>
+              </>}
+              {selectedMechanicTopic === 'Combat' && <>
+                <h3>Combat</h3>
+                <p><strong>{CombatRules.legend}</strong> A counter adds 15% power and multiplies hit chance by 1.1;
                 a disadvantaged style has 10% less power and a 0.9 hit multiplier. Same-tier weapon families have different roles:
                 precision blades are fast and sustainable, guns pressure weak ballistic defence, tech disrupts armour,
                 and charged heavy swords overcome the flat armour of ballistic bulwarks.</p>
@@ -653,15 +717,21 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
                 Magazines automatically reload identical inventory ammunition or energy; charged weapons use only usable identical replacement copies.
                 Healing depletion when needed or exhausted weapon supplies trigger Crypto-mining. Defeat, full storage and missing gear stop without mining.
                 Stop and rest for free to restore full health, at most once every {CombatSimulation.restCooldownMs / 60000} minutes of real time (resting is unavailable at full health, so it never wastes the cooldown). Between rests, medkits are the only way to heal. Predictions show risks, not a survival guarantee.</p>
-              <h3>Progression Loop</h3>
-              <p>All 22 active skills have activities through level 99. Gather salvage, ores, data and cultures; refine them into alloys, circuits, software and medicine; build equipment and implants; then tackle stronger enemies, networks and contracts. Procurement exchanges currency for supplies at a premium (double resale value plus a handling fee), so buying, crafting and selling never loops into profit. Streetwise monetises intelligence, and Operations uses drones to run businesses in the single primary activity slot. Level-99 activities remain useful for endgame gear and muscle memory.</p>
-              <h3>Automation</h3>
-              <p>Automation is a passive skill, like farming in other idle games. Build grow-vats, server racks and ore leach rigs into installation bays. You start with {InstallationBays.bayUnlockLevels.filter((level) => level === 1).length} bays and unlock more at Automation levels {InstallationBays.bayUnlockLevels.filter((level) => level > 1).join(', ')}.
+              </>}
+              {selectedMechanicTopic === 'Progression Loop' && <>
+                <h3>Progression Loop</h3>
+                <p>All 22 active skills have activities through level 99. Gather salvage, ores, data and cultures; refine them into alloys, circuits, software and medicine; build equipment and implants; then tackle stronger enemies, networks and contracts. Procurement exchanges currency for supplies at a premium (double resale value plus a handling fee), so buying, crafting and selling never loops into profit. Streetwise monetises intelligence, and Operations uses drones to run businesses in the single primary activity slot. Level-99 activities remain useful for endgame gear and muscle memory.</p>
+              </>}
+              {selectedMechanicTopic === 'Automation' && <>
+                <h3>Automation</h3>
+                <p>Automation is a passive skill, like farming in other idle games. Build grow-vats, server racks and ore leach rigs into installation bays. You start with {InstallationBays.bayUnlockLevels.filter((level) => level === 1).length} bays and unlock more at Automation levels {InstallationBays.bayUnlockLevels.filter((level) => level > 1).join(', ')}.
                 Building costs materials and {currency.symbol} once; every cycle then needs upkeep (feedstock plus {currency.symbol}) before it starts.
                 Cycles run in real time for hours, whether you are training something else or offline (with no 24-hour cap). Finished output waits in the bay until you collect it; collecting grants XP and restarts the cycle if you can pay the upkeep.
                 Output grows 2% per Automation level above the installation's requirement. Decommissioning frees the bay but refunds nothing, and the one-time commissioning XP bonus is only paid on an installation's first ever build.</p>
-              <h3>Fixer Contracts</h3>
-              <p>Open the Dispatch Board for a guided path from gathering and crafting to combat preparation and district clearance through level 99.
+              </>}
+              {selectedMechanicTopic === 'Fixer Contracts' && <>
+                <h3>Fixer Contracts</h3>
+                <p>Open the Dispatch Board for a guided path from gathering and crafting to combat preparation and district clearance through level 99.
                 Skills become available when their associated contracts open; Electronics also requires the copper-wire milestone.
                 The Skills index lists each unlock requirement. After First Breach, specialist contracts open the remaining disciplines.
                 Leads open the relevant activity or setup screen without starting or stopping a job. Skipping guidance does not bypass skill unlocks.
@@ -669,9 +739,11 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
                 Milestones retain credit after materials are spent, and the preflight checklist requires a simultaneously prepared loadout.
                 Completion automatically pays one-time PLS and related-skill XP, including offline; combat reward XP follows your equipped weapon.
                 Payouts grant no muscle memory and respect skill caps. Archived preparation is historical: always check current health, medicine and weapon supplies before fighting.</p>
+              </>}
               {factions?.unlockedFactionIds.length ? <>
-                <h3>Factions & Reputation</h3>
-                <p>Skill thresholds attract faction attention and unlock the Reputation page. The Faction Network keeps a small queue of timed offers.
+                {selectedMechanicTopic === 'Factions & Reputation' && <>
+                  <h3>Factions & Reputation</h3>
+                  <p>Skill thresholds attract faction attention and unlock the Reputation page. The Faction Network keeps a small queue of timed offers.
                   Offers expire after several hours if left untouched. Accepting an offer removes its deadline and keeps the contract accepted indefinitely.
                   Submit the exact requested goods to consume them once, receive PLS and reputation, and raise your tier when enough reputation is secured.
                   Each faction accepts up to eight completed contracts per UTC-aligned cycle, independently of other factions.
@@ -682,20 +754,23 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
                   limited to your current reputation. Falling below a tier withdraws unaccepted offers requiring that tier, but accepted contracts remain valid.
                   Track one accepted faction contract separately from your fixer contract to see current stash quantities; tracking ends when it is cancelled or completed.
                   If an unaccepted offer's goods are already in your stash, accept and complete it in one step, subject to the faction's turn-in limit.</p>
+                </>}
               </> : null}
-              <h3>Pets</h3>
-              <p>Manage companions in the Menagerie. Equipment's Pet Module shows your active companion:
+              {selectedMechanicTopic === 'Pets' && <>
+                <h3>Pets</h3>
+                <p>Manage companions in the Menagerie. Equipment's Pet Module shows your active companion:
                 Manage Pet opens the Menagerie, where you can make a pet active or dismiss it.
                 Each pet has its own bonus effects, feed items and appetite.
                 One pet can be active: it consumes no upkeep and doubles its bonus. Other fed pets keep their normal bonuses;
                 hungry pets stop granting bonuses but remain owned. Upkeep runs online, offline and while idle, within the shared 24-hour cap.
                 Pet duration reductions share the existing 50% cap with other bonuses.</p>
-              <p>Each pet levels from 1 to {PetProgression.maximumLevel} using the skill XP curve.
+                <p>Each pet levels from 1 to {PetProgression.maximumLevel} using the skill XP curve.
                 The active pet gains {PetProgression.activeExperiencePercent}% of each individual activity or combat XP award,
                 rounded down, without reducing player XP. Other fed pets gain {PetProgression.fedExperiencePercent}% of activity or combat XP,
                 retaining fractional XP. Contract and installation XP do not count.
                 Paid inactive upkeep grants {PetProgression.upkeepExperiencePercentPerHour}% of the consumed item's fence value per hour
                 of the feeding interval, retaining fractional XP. Browse the Pets index for each companion's effects, upkeep and acquisition sources.</p>
+              </>}
             </>
           )}
         </article>
