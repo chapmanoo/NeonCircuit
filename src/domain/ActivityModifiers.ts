@@ -18,6 +18,7 @@ export interface DurationModifierSource {
 }
 
 export class ActivityModifiers {
+  static readonly maximumReductionPercent = 50
   private readonly petCatalogue: PetCatalogue
 
   constructor(petCatalogue: PetCatalogue = petRegistry) {
@@ -52,7 +53,7 @@ export class ActivityModifiers {
     for (const modifier of new PetCollection(state, this.petCatalogue).modifiers(activity.skillId, now)) {
       sources.push({ petId: modifier.petId, name: modifier.name, percent: modifier.durationReductionPercent })
     }
-    const reductionPercent = Math.min(50, sources.reduce((total, source) => total + source.percent, 0))
+    const reductionPercent = Math.min(ActivityModifiers.maximumReductionPercent, sources.reduce((total, source) => total + source.percent, 0))
     const weapon = itemRegistry.get(state.equipment?.weapon ?? '')
     const baseDuration = activity instanceof CombatActivityDefinition && weapon instanceof EquipmentItem && weapon.slot === 'weapon'
       ? weapon.weapon?.attackIntervalMs ?? activity.durationMs : activity.durationMs

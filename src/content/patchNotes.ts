@@ -20,7 +20,7 @@ export const patchNotes: PatchNote[] = [
       'Combat targets appear as their counter-style skills unlock, with level requirements tied to those skills. Your equipped weapon still determines combat training.',
       'Street Intel offers target-specific advice on your loadout and readiness; clearance and supply blockers are shown separately.',
       'Active encounters that no longer meet their skill requirements stop when loading or on the next tick.',
-      'Procurement deliveries bring larger batches, with supplier prices adjusted to match.',
+      'Procurement delivers larger batches faster than gathering, with supplier prices above resale value.',
       'Higher-level training and companion progression have been rebalanced for a steadier journey.',
       'Combat stim choices describe their effects, and the discipline list uses more space on taller screens.',
     ],

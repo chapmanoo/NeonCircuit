@@ -39,7 +39,7 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 - Collapsed LUMEN-8's Skills, Activities and Items index groups by default; the last expanded group in each index is remembered while the app remains open, without changing save data.
 - Reserved a dedicated inventory badge row so stack quantities no longer cover tier artwork; activity rows show current input/output stock beside each action's costs and yields.
 - Reorganized combat encounter estimates into operator, matchup and threat panels, and removed the repeated generic "Street intel" disclaimer.
-- Expanded Procurement deliveries to six units, versus four from a matching gathering action, while retaining supplier pricing that prevents resale arbitrage.
+- Made six-unit Procurement deliveries faster than matching gathering actions, even at their speed-reduction cap, while retaining supplier pricing that prevents resale arbitrage.
 - Increased XP requirements linearly above level 40 and tapered XP/hour gains from tier 3 onward; reduced active-pet XP share to 25%, added a 1% action-speed bonus at pet level 99, and made newly merged Prismatic Slimes start at level 1. Existing merged saves retain their saved level.
 - Added exact hit-chance, damage, evasion and damage-reduction effects to combat-stim choices.
 - Let the sidebar discipline list use more available height on tall displays; the Skills page's ranked overview remains available.

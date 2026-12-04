@@ -103,7 +103,7 @@ The shared XP curve now preserves its original pacing through level 40, then add
 
 Active pets now receive 25% of each player XP award (down from 50%); fed inactive pets retain their 10% share. All owned pets gain an additional 1% action-speed bonus per effect at level 99, with the normal active-pet doubling applied afterward. A newly merged Prismatic Slime starts at level 1 and can be trained without upkeep; already merged saves keep their existing level.
 
-Procurement now supplies six items per action instead of three, while its supplier charge scales to the six-item delivery. A six-item delivery is larger than the four-item yield of a matching district gathering action, but retains the existing two-times resale-value markup and handling fee to prevent item-selling or crafting arbitrage.
+Procurement delivers six items per action in 45% of the matching gathering action's base time. Even at the 50% gathering speed-reduction cap, a delivery finishes sooner and yields more items per unit of active time under equal BOOST conditions; earning the required PLS is not included in that comparison. Delivery XP scales with its shorter duration to keep base XP/hour approximately unchanged. The price remains twice the delivery's resale value plus a handling fee, preventing direct resale and audited crafting arbitrage.
 
 ## Observations and Feedback
 ### V 0.1.1
