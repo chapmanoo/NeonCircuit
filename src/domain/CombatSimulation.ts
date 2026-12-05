@@ -59,6 +59,21 @@ export class CombatSimulation {
     return Boolean(id && itemRegistry.get(id) instanceof HealingItem && (state.inventory[id] ?? 0) > 0)
   }
 
+  healthAfterAutomaticHealing(state: PlayerState): number {
+    const combat = state.combat
+    const maximum = this.maximumHealth(state)
+    let health = Math.min(combat?.health ?? 100, maximum)
+    const item = combat?.healingItemId ? itemRegistry.get(combat.healingItemId) : undefined
+    if (!(item instanceof HealingItem)) return health
+    const threshold = maximum * (combat?.healingThresholdPercent ?? 50) / 100
+    let supplies = state.inventory[item.id] ?? 0
+    while (health > 0 && health <= threshold && supplies > 0) {
+      health = Math.min(maximum, health + item.healing)
+      supplies--
+    }
+    return health
+  }
+
   /** Real time before the operator can rest again; medkits are the intended way to recover between fights. */
   static readonly restCooldownMs = 15 * 60 * 1000
 

@@ -100,6 +100,15 @@ describe('EncounterList', () => {
     rerender(<EncounterList {...props} />)
     expect(screen.getByText(/One solid hit could flatline you/)).toBeDefined()
 
+    state.combat!.healingItemId = 'medicine_t0'
+    state.inventory.medicine_t0 = 5
+    rerender(<EncounterList {...props} />)
+    expect(screen.queryByText(/One solid hit could flatline you/)).toBeNull()
+    expect(state.combat!.health).toBe(4)
+    expect(state.inventory.medicine_t0).toBe(5)
+
+    state.combat!.healingItemId = null
+    state.inventory.medicine_t0 = 0
     state.combat!.health = 5
     rerender(<EncounterList {...props} />)
     expect(screen.getByText(/could wear you down.*patches/)).toBeDefined()

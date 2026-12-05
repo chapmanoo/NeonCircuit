@@ -119,7 +119,7 @@ export function combatIntel(activity: CombatActivityDefinition, state: PlayerSta
     return improvement ? withImprovement(warning) : `${warning} Bring something heavier.`
   }
 
-  const health = Math.min(state.combat?.health ?? 100, combat.maximumHealth(state))
+  const health = combat.healthAfterAutomaticHealing(state)
   if (prediction.enemyMaximumDamage >= health && prediction.enemyMaximumDamage > 0) {
     return withImprovement('One solid hit could flatline you. Patch up or improve your defences.')
   }
