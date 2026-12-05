@@ -16,7 +16,7 @@ export interface RequirementCheck {
 
 export class ActivityRequirements {
   check(activity: ActivityDefinition, state: PlayerState): RequirementCheck {
-    const trainingSkill = activity instanceof CombatActivityDefinition ? new CombatSimulation().skillId(state) : activity.skillId
+    const trainingSkill = activity instanceof CombatActivityDefinition ? new CombatSimulation().unlockSkillId(activity, state) : activity.skillId
     const level = state.skills[trainingSkill]?.level ?? 0
     if (level < activity.requiredLevel) {
       return { reason: 'activity-invalid', message: `Clearance denied: ${activity.name} requires ${skills[trainingSkill].name} level ${activity.requiredLevel}.` }

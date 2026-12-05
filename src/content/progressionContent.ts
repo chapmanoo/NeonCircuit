@@ -24,7 +24,10 @@ for (const [tier, level] of progressionLevels.entries()) {
   const suffix = `t${tier}`
   const id = (name: string) => `${name}_${suffix}`
   const value = 5 + tier * 5
-  const xp = 15 + tier * 18 + tier * tier * 8
+  const highTierOffset = tier - 2
+  const xp = tier <= 2
+    ? 15 + tier * 18 + tier * tier * 8
+    : 83 + 40 * highTierOffset + 4 * highTierOffset * highTierOffset
   const time = 6000 + tier * 400
   const rarity = tier < 2 ? 'common' : tier < 4 ? 'uncommon' : tier < 6 ? 'rare' : 'legendary'
 
@@ -92,9 +95,11 @@ for (const [tier, level] of progressionLevels.entries()) {
   action('harvest_data', 'Harvest Data', 'Skim raw network data and field intel for software and street work.', 'data_mining', [stack(id('data'), 4), stack(id('intel'))])
   action('grow_culture', 'Grow Culture', 'Tend biological cultures for medkits, stims and field supplies.', 'biocultivation', [stack(id('culture'), 4)])
   const supplied = (key: string, quantity: number) => SupplierPricing.cost(progressionItems.find((item) => item.id === id(key))!, quantity)
-  action('buy_ore', 'Procure Ore', 'Pay a supplier a premium for a no-questions ore delivery.', 'procurement', [stack(id('ore'), 3)], { currency: supplied('ore', 3) })
-  action('buy_data', 'Procure Data', 'Buy clean network packets off a broker instead of skimming them yourself.', 'procurement', [stack(id('data'), 3)], { currency: supplied('data', 3) })
-  action('buy_culture', 'Procure Cultures', 'Buy biological stock from a back-alley lab.', 'procurement', [stack(id('culture'), 3)], { currency: supplied('culture', 3) })
+  const deliveryTime = Math.round(time * 0.45)
+  const deliveryXp = Math.round(xp * 0.45)
+  action('buy_ore', 'Procure Ore', 'Buy a quick, no-questions ore delivery from a street supplier.', 'procurement', [stack(id('ore'), 6)], { currency: supplied('ore', 6) }, 0, deliveryTime, deliveryXp)
+  action('buy_data', 'Procure Data', 'Buy a quick delivery of clean network packets from a broker.', 'procurement', [stack(id('data'), 6)], { currency: supplied('data', 6) }, 0, deliveryTime, deliveryXp)
+  action('buy_culture', 'Procure Cultures', 'Buy a quick delivery of biological stock from a back-alley lab.', 'procurement', [stack(id('culture'), 6)], { currency: supplied('culture', 6) }, 0, deliveryTime, deliveryXp)
   action('refine_alloy', 'Refine Alloy', 'Melt ore and salvage down into industrial alloy.', 'refining', [stack(id('alloy'), 2)], { items: [stack(id('ore'), 2), stack(id('salvage'))] })
   action('assemble_tier_circuit', 'Assemble Circuits', 'Solder circuits from refined alloy and salvaged parts.', 'electronics', [stack(id('circuit'), 2)], { items: [stack(id('alloy')), stack(id('salvage'), 2)] })
   action('fabricate_melee', 'Forge Melee Weapon', 'Forge a close-quarters blade from alloy and circuits.', 'fabrication', [stack(id('weapon_melee'))], { items: [stack(id('alloy'), 2), stack(id('circuit'))] })

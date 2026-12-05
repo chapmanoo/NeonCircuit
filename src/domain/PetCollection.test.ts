@@ -71,8 +71,11 @@ describe('PetCollection', () => {
     expect(active.itemsConsumed).toEqual({})
     for (const skill of skills) expect(collection.modifiers(skill, 4 * interval)[0].durationReductionPercent).toBe(6)
     collection.awardPlayerExperience(9, active)
-    expect(active.petExperienceGained).toEqual({ [id]: 4 })
+    expect(active.petExperienceGained).toEqual({ [id]: 2 })
     state.pets!.progress[id] = { level: 99, experience: 0 }
+    for (const skill of skills) {
+      expect(collection.modifiers(skill, 4 * interval)[0].durationReductionPercent).toBe(8)
+    }
     const before = skills.map((skill) => collection.modifiers(skill, 4 * interval))
     expect(collection.setPalette(id, 'golden').success).toBe(true)
     expect(skills.map((skill) => collection.modifiers(skill, 4 * interval))).toEqual(before)
@@ -186,10 +189,13 @@ describe('PetCollection', () => {
     delete legacy.secretDiscoveries
     expect(upgradePlayerState(legacy).secretDiscoveries).toContain('prismatic_slime')
     expect(collection.activeId).toBe(prismatic.id)
-    expect(collection.progress(prismatic.id)).toEqual({ level: 99, experience: 0 })
+    expect(collection.progress(prismatic.id)).toEqual({ level: 1, experience: 0 })
     for (const effect of prismatic.modifiers) {
-      expect(collection.modifiers(effect.skillId, 0)[0].durationReductionPercent).toBeGreaterThanOrEqual(bonuses[effect.skillId])
+      expect(collection.modifiers(effect.skillId, 0)[0].durationReductionPercent).toBe(effect.durationReductionPercent * 2)
     }
+    expect(bonuses[prismatic.modifiers[0].skillId]).toBeGreaterThan(
+      collection.modifiers(prismatic.modifiers[0].skillId, 0)[0].durationReductionPercent,
+    )
     collection.activate(null, 0)
     const upkeep = summary()
     collection.processDue(100_000_000, upkeep)
@@ -200,10 +206,15 @@ describe('PetCollection', () => {
     for (const effect of prismatic.modifiers) {
       expect(collection.modifiers(effect.skillId, 100_000_000)[0].durationReductionPercent).toBe(effect.durationReductionPercent)
     }
-    for (const palette of prismatic.palettes) {
+    for (const palette of prismatic.palettes.filter((choice) => choice.id !== 'golden')) {
       expect(collection.setPalette(prismatic.id, palette.id).success).toBe(true)
       expect(upgradePlayerState(state).pets!.palettes[prismatic.id]).toBe(palette.id)
     }
+    expect(collection.setPalette(prismatic.id, 'golden').success).toBe(false)
+    state.pets!.progress[prismatic.id] = { level: 99, experience: 0 }
+    expect(collection.setPalette(prismatic.id, 'golden').success).toBe(true)
+    expect(collection.modifiers(prismatic.modifiers[0].skillId, 0)[0].durationReductionPercent)
+      .toBe(prismatic.modifiers[0].durationReductionPercent + PetProgression.maximumLevelBonusPercent)
     expect(state.secretDiscoveries).toEqual(['prismatic_slime'])
     const previouslyRecorded = structuredClone(state)
     previouslyRecorded.secretDiscoveries = ['prismatic_slime', 'golden_palette:prismatic_slime', 'golden_palette:green_slime']
@@ -313,8 +324,8 @@ describe('PetCollection', () => {
     expect(collection.progress(fixturePet.id)).toEqual({ level: 1, experience: 0 })
     collection.awardPlayerExperience(120, activeXp)
     collection.awardPlayerExperience(1, activeXp)
-    expect(collection.progress(fixturePet.id)).toEqual({ level: 2, experience: 39 })
-    expect(activeXp.petExperienceGained).toEqual({ fixture_pet: 60 })
+    expect(collection.progress(fixturePet.id)).toEqual({ level: 2, experience: 9 })
+    expect(activeXp.petExperienceGained).toEqual({ fixture_pet: 30 })
     expect(activeXp.petLevelsGained).toEqual({ fixture_pet: 2 })
 
     state.pets!.progress[fixturePet.id] = { level: 99, experience: 0 }

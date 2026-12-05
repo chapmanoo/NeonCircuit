@@ -32,6 +32,17 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 
 ## Player Feedback — Implemented
 
+- Combat targets appear only after unlocking the skill that counters their style and require that skill's level; an unlocked target can still be fought with another unlocked weapon skill.
+- Replaced repetitive combat warnings with concise, in-world Street Intel based on the target and loadout; weapon suggestions omit DPS and supply mechanics, while clearance and supply blockers remain visible separately.
+- Reflowed combat encounter cards to keep attack, matchup and enemy threat estimates readable across screen sizes, with clearer labels for damage and defeat time.
+- Replaced the cramped mobile bottom navigation with a top menu, including tutorial and faction guidance. Healing thresholds can be edited freely and are validated when the player leaves the field or presses Enter.
+- Collapsed LUMEN-8's Skills, Activities and Items index groups by default; the last expanded group in each index is remembered while the app remains open, without changing save data.
+- Reserved a dedicated inventory badge row so stack quantities no longer cover tier artwork; activity rows show current input/output stock beside each action's costs and yields.
+- Reorganized combat encounter estimates into operator, matchup and threat panels, and removed the repeated generic "Street intel" disclaimer.
+- Made six-unit Procurement deliveries faster than matching gathering actions, even at their speed-reduction cap, while retaining supplier pricing that prevents resale arbitrage.
+- Increased XP requirements linearly above level 40 and tapered XP/hour gains from tier 3 onward; reduced active-pet XP share to 25%, added a 1% action-speed bonus at pet level 99, and made newly merged Prismatic Slimes start at level 1. Existing merged saves retain their saved level.
+- Added exact hit-chance, damage, evasion and damage-reduction effects to combat-stim choices.
+- Let the sidebar discipline list use more available height on tall displays; the Skills page's ranked overview remains available.
 - Added a hidden LUMEN-8 Discoveries tab that unlocks after the first secret, shows undiscovered secrets as anonymous entries, tracks golden pet palettes (except Prismatic Slime's) and the Prismatic Slime, and backfills existing saves.
 - Added an optional Make X action count to material- and currency-consuming gigs, with persistent online and offline completion.
 - Revealed skills and navigation progressively through the opening contracts, with unlock requirements in LUMEN-8. Added post-First-Breach specialist contracts; existing saves follow the same unlocks and stop locked active gigs on load.
@@ -52,7 +63,10 @@ Later Phase 2 extensions: additional per-activity mastery milestones, permanent 
 - Added high-contrast and warm-dark colour schemes plus independently adjustable text and panel sizes in settings; display preferences are saved and restored between sessions.
 - Standardized player-facing references to muscle memory, including LUMEN-8's knowledge.
 - Added Defence and Vitality levels, progress bars and recorded combat XP to combat readiness and the expandable desktop combat tracker.
-- **Pet collection implemented:** Six colored slimes provide distinct bonuses with shared 1–99 XP and any-item/two-hour upkeep. Acquisition mixes existing contracts, a global rare drop and a level-50 Procurement purchase. A secret manual merge at six level-99 slimes creates an upkeep-free Prismatic companion with combined effects and selectable palettes. See the [pet implementation plan](./PETS_PLAN.md).
+- **Pet collection implemented:** Six colored slimes provide distinct bonuses with shared 1–99 XP and any-item/two-hour upkeep. Acquisition mixes existing contracts, a global rare drop and a level-50 Procurement purchase. A secret manual merge at six level-99 slimes creates an upkeep-free level-1 Prismatic companion with combined effects and selectable palettes. See the [pet implementation plan](./PETS_PLAN.md).
+
+## Player Feedback - TO-DO
+- Surface core LUMEN-8 mechanics guidance earlier for returning or experienced players who have already learned the systems before the full guide becomes available.
 
 ## Develop wants — Implemented
 

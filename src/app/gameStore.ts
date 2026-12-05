@@ -302,9 +302,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({ notice: { success: false, message: 'Choose a positive whole number of actions for a gig that consumes resources.' } })
       return
     }
-    const skillId = activity instanceof CombatActivityDefinition ? new CombatSimulation().skillId(state) : activity.skillId
     const unlocks = new SkillUnlocks(state)
-    if (!unlocks.isUnlocked(skillId)) {
+    const skillId = unlocks.lockedForActivity(activity)
+    if (skillId) {
       set({ notice: { success: false, message: `${unlocks.requirement(skillId)} ${activity.name} is not available yet.` } })
       return
     }

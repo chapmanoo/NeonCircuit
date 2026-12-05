@@ -1,4 +1,4 @@
-export const currentVersion = '0.1.6'
+export const currentVersion = '0.1.7'
 export const legacyVersion = '0.0.1'
 
 export interface PatchNote {
@@ -9,6 +9,22 @@ export interface PatchNote {
 
 // Keep releases newest first and add an entry whenever currentVersion changes.
 export const patchNotes: PatchNote[] = [
+  {
+    version: '0.1.7',
+    title: 'A clearer circuit',
+    changes: [
+      'LUMEN-8 now shows individual mechanics topics and groups Skills, Activities and Items into collapsible indexes.',
+      'Inventory quantities and activity input and output stock are easier to read, while combat encounters show clearer matchup and threat information.',
+      'Mobile navigation now opens from a top menu, with tutorial and faction guidance updated to match.',
+      'Healing thresholds can be edited freely and are checked when you finish the entry.',
+      'Combat targets appear as their counter-style skills unlock, with level requirements tied to those skills. Your equipped weapon still determines combat training.',
+      'Street Intel offers target-specific advice on your loadout and readiness; clearance and supply blockers are shown separately.',
+      'Active encounters that no longer meet their skill requirements stop when loading or on the next tick.',
+      'Procurement delivers larger batches faster than gathering, with supplier prices above resale value.',
+      'Higher-level training and companion progression have been rebalanced for a steadier journey.',
+      'Combat stim choices describe their effects, and the discipline list uses more space on taller screens.',
+    ],
+  },
   {
     version: '0.1.6',
     title: 'Guidance on the circuit',

@@ -9,8 +9,8 @@ Add a collectible menagerie whose fed pets grant passive bonuses. The operator m
 - Owned pets persist in the save and are managed from a dedicated Menagerie page.
 - Each pet independently configures its feed policy, quantity per serving, and feeding interval, creating a useful ongoing item sink. A policy can name a fixed item or let the player choose an eligible inventory item. Only inactive pets consume upkeep; their bonus is disabled while hungry, and pets are never lost for lack of feed.
 - One owned pet can be active at a time, selected from the Menagerie and displayed in Equipment's Pet Module. Manage Pet on that module navigates to the Menagerie without changing the active pet. This is not a second inventory equipment slot. The active pet is displayed beside the operator, does not consume feed, and contributes twice its configured bonus.
-- Each pet levels independently from 1 to 99 using the skill XP curve. While active, it gains half of each individual player XP award, rounded down, without reducing player XP. Other fed pets receive 10% of each activity or combat XP award, retaining fractional XP. Successfully paid inactive upkeep also grants XP at 10% of that item's fence value per hour, settled for the feed interval.
-- Reaching level 99 unlocks a golden palette swap for that pet. The option is completely hidden until unlocked and is cosmetic only.
+- Each pet levels independently from 1 to 99 using the skill XP curve. While active, it gains 25% of each individual player XP award, rounded down, without reducing player XP. Other fed pets receive 10% of each activity or combat XP award, retaining fractional XP. Successfully paid inactive upkeep also grants XP at 10% of that item's fence value per hour, settled for the feed interval.
+- Reaching level 99 adds 1% action speed to each of that pet's effects and unlocks its golden palette swap. The palette is cosmetic; the active pet doubles the full effect, including the level bonus.
 - Pets can be earned through existing contract/accomplishment rewards, found through configured rare activity drops, or bought once from Procurement-gated offers.
 - Start without a pet-maintenance skill. Revisit that progression only if feeding needs a deeper mechanic.
 
@@ -20,7 +20,7 @@ Feed policies, intervals, costs, bonus values, rare-drop chances, and Procuremen
 
 ### Procurement concept companions
 
-The concepts in `poc/pets` are implemented as one-time Menagerie purchases, using existing Procurement level and currency checks. Each listed effect is 3% shorter actions while fed and 6% while active.
+The concepts in `poc/pets` are implemented as one-time Menagerie purchases, using existing Procurement level and currency checks. Each listed effect starts at 3% shorter actions while fed and 6% while active; level 99 adds 1% per effect before the active multiplier.
 
 | Pet | Bonus skills | Procurement level | Price | Inactive upkeep |
 | --- | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ Larger frames add genuine artwork detail rather than stretching the compact spri
 
 ### Slime content and secret merge
 
-All six colored slimes eat any player-selected stash item, one per two inactive hours. Each has a unique palette and shared XP rules. All effects below reduce action duration by 2% when fed and 4% when active.
+All six colored slimes eat any player-selected stash item, one per two inactive hours. Each has a unique palette and shared XP rules. Each effect starts at 2% shorter actions when fed and 4% when active; level 99 adds 1% per effect before the active multiplier.
 
 | Slime | Bonus skills | Acquisition |
 | --- | --- | --- |
@@ -51,19 +51,19 @@ All six colored slimes eat any player-selected stash item, one per two inactive 
 
 The Prismatic Slime and merge option remain hidden from player-facing indexes and notes until all six colored slimes are owned at level 99. At that point the Menagerie reveals **Merge Slimes** with an explicit permanent-consumption warning. The player chooses when to merge; it is never automatic.
 
-Merging consumes all six slimes and their per-pet state, creating one level-99 Prismatic Slime. It needs no upkeep, retains every colored slime's base effect while inactive, and doubles all its effects while active within the existing cap. If a consumed slime was active, Prismatic becomes active; otherwise the active selection stays unchanged. Palettes are Prismatic (base), Green, Purple, Blue, Red, Black, White and Golden; these are cosmetic only.
+Merging consumes all six slimes and their per-pet state, creating one level-1 Prismatic Slime. It needs no upkeep, retains every colored slime's base effect while inactive, and doubles all its effects while active within the existing cap. Reaching level 99 again unlocks the extra 1% action speed and Golden palette. If a consumed slime was active, Prismatic becomes active; otherwise the active selection stays unchanged. Palettes are Prismatic (base), Green, Purple, Blue, Red, Black, White and Golden; these are cosmetic only.
 
-Consumed slimes cannot be re-granted by archived contract backfills, purchases or drops. Ownership of a merge-result definition records consumption via its `mergeFrom` ingredients without a duplicate save flag. Restoration rejects coexisting ingredients or a merged companion below level 99. Secret-aware indexes exclude consumed ingredients.
+Consumed slimes cannot be re-granted by archived contract backfills, purchases or drops. Ownership of a merge-result definition records consumption via its `mergeFrom` ingredients without a duplicate save flag. Restoration rejects coexisting ingredients. Secret-aware indexes exclude consumed ingredients.
 
 - Add a `PetDefinition` and `petRegistry` under `src/domain` and `src/content`, following the existing typed content and `ContentRegistry` patterns. Definitions hold stable IDs, display data, a feed policy, a pet-specific typed bonus, and acquisition metadata.
 - Keep the first release's bonus type narrow and compatible with the existing activity-duration modifier pipeline. Resolve pet bonuses alongside other sources in `ActivityModifiers`, including the existing 50% cap; double only the active pet's contribution. Add new effect types through a typed extension when a concrete pet needs them, not through arbitrary callbacks or pet-ID checks.
 - Add a `PetCollection` domain service for ownership validation, active-pet selection, purchases, and feed/upkeep queries. Reuse `Inventory`, `SkillProgression`, and normal currency transaction conventions rather than implementing a second inventory or skill model.
 - Add an optional `pets` field to `PlayerState`; initialize and validate it in `upgradePlayerState` so existing IndexedDB and JSON saves remain loadable without changing `schemaVersion`. Validate owned IDs, uniqueness, active ownership, feed timestamps, and registry references.
-- Store per-pet level and XP with collection state and keep progression rules in a pet progression domain service. Reuse the skill XP threshold curve; award each active pet floor(50% of each player XP award), award other fed pets 10% of each activity/combat XP award with fractional XP retained, and grant 10% of consumed-item value per hour after successful upkeep. Cap levels at 99.
+- Store per-pet level and XP with collection state and keep progression rules in a pet progression domain service. Reuse the skill XP threshold curve; award each active pet floor(25% of each player XP award), award other fed pets 10% of each activity/combat XP award with fractional XP retained, and grant 10% of consumed-item value per hour after successful upkeep. Cap levels at 99.
 - Process feeding and pet XP in the shared elapsed-time simulation, including while idle and during offline progress. Consume feed atomically, report consumption through the existing simulation summary, and leave a hungry pet owned but inactive-effect. Apply the same offline elapsed-time cap as the rest of `GameSimulation`.
 - Add store commands for selecting, acquiring, and purchasing pets. Persist successful changes using the existing store pattern; keep React components as readers of state and callers of store commands.
 - Add a Menagerie page and navigation entry. Show owned/available pets, bonus and active multiplier, feed status/cost, acquisition requirements, and clear hungry/locked states.
-- Keep the golden palette option absent from the UI until the pet reaches level 99, then reveal a cosmetic-only palette selection. Register base and golden artwork/palette variants through the existing pixel-art validation path.
+- Keep the golden palette option absent from the UI until the pet reaches level 99, then reveal the palette selection and apply its 1% per-effect speed bonus. Register base and golden artwork/palette variants through the existing pixel-art validation path.
 - Render the active pet as a crisp-pixel sprite grounded behind the operator in `ActivityScene`. Each artwork family has a suitable idle animation that respects reduced-motion settings. Select motion by artwork family, not pet-ID branches, and register artwork through the existing pixel-art validation path.
 - Extend content validation, save/persistence tests, and `docs/CONTENT_GUIDE.md` with the pet registration and balancing rules.
 
@@ -73,7 +73,7 @@ Consumed slimes cannot be re-granted by archived contract backfills, purchases o
 2. **Implement collection and save compatibility:** add the optional save field, migration/validation, and `PetCollection` operations for selection, acquisition, and level-gated purchases.
 3. **Integrate feeding and effects:** process due feed costs in `GameSimulation` even when idle; expose fed/hungry status; resolve normal and doubled active bonuses through `ActivityModifiers`.
 4. **Connect acquisition sources:** award pets through registered quest rewards and rare-drop definitions, and add Procurement-gated one-time offers. Keep all source definitions data-driven.
-5. **Add pet progression and palette unlocks:** implement shared 1-99 XP rules for active action XP and successfully paid upkeep; reveal a cosmetic golden palette only at level 99.
+5. **Add pet progression and palette unlocks:** implement shared 1-99 XP rules for active action XP and successfully paid upkeep; apply the level-99 action-speed bonus and reveal the golden palette.
 6. **Build the Menagerie and scene display:** add the page, store actions, accessible statuses, and the active-pet sprite beside the operator.
 7. **Document and verify:** update the content guide and roadmap; run focused domain, progression, persistence, content-validation, UI, and full build/test checks.
 
@@ -83,8 +83,8 @@ Consumed slimes cannot be re-granted by archived contract backfills, purchases o
 - A pet can be acquired by each supported path, purchases enforce Procurement level and price, and duplicate ownership or invalid active selection cannot grant extra pets or bonuses.
 - Loading or importing a save backfills missing pet rewards from already completed contracts without replaying currency or XP payouts or resetting owned pet state. Load-time grants are persisted immediately.
 - Inactive pets consume exactly their own configured feed item and quantity at each due interval during both online and offline progress, even while the operator is idle. Different pets can use different items and appetites. Active pets consume no upkeep. Insufficient feed disables the bonus without consuming other inventory or losing the pet.
-- Every owned pet has independent level/XP state, gains half of each player XP award while active (rounded down), and fed inactive pets gain 10% of activity/combat XP plus value-based XP when scheduled upkeep is successfully paid. Levels stop at 99.
-- The golden palette is not discoverable in the UI before level 99, appears at level 99, and changes no gameplay statistics.
+- Every owned pet has independent level/XP state, gains 25% of each player XP award while active (rounded down), and fed inactive pets gain 10% of activity/combat XP plus value-based XP when scheduled upkeep is successfully paid. Levels stop at 99.
+- Each pet gains the 1% per-effect speed bonus at level 99; the golden palette remains cosmetic and is not discoverable in the UI before level 99.
 - Selecting an owned pet makes it visible beside the operator, exempts it from feed consumption, and doubles only its bonus. Switching active pets preserves the one-active-pet invariant.
 - The Equipment Pet Module shows the active pet with a Manage Pet button, not a dropdown. Manage Pet opens the Menagerie without changing pet state; activation and dismissal are managed there.
 - Pet effects use the same modifier resolution and cap as the existing effects, with no pet-ID branches in the core simulation or modifier resolver.

@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { combatIntel } from './combatIntel'
 import { items } from '../../content/items'
 import { enemyRegistry } from '../../content/combat'
 import { CombatSimulation } from '../../domain/CombatSimulation'
@@ -41,6 +43,8 @@ export function CombatSkillProgress({ state, id, hidden }: { state: PlayerState;
 }
 
 export function CombatPanel({ state, activity, onRest, onMedicine, onThreshold, onPharmaceutical }: CombatPanelProps) {
+  const [thresholdDraft, setThresholdDraft] = useState<string | null>(null)
+  const threshold = state.combat?.healingThresholdPercent ?? 50
   const simulation = new CombatSimulation()
   const maximum = simulation.maximumHealth(state)
   const health = Math.min(state.combat?.health ?? 100, maximum)
@@ -68,15 +72,25 @@ export function CombatPanel({ state, activity, onRest, onMedicine, onThreshold, 
           </select>
         </label>
         <label>Patch up at health %
-          <input aria-label="Healing threshold percent" type="number" min="1" max="95" step="1"
-            value={state.combat?.healingThresholdPercent ?? 50} onChange={(event) => onThreshold(Number(event.target.value))} />
+          <input className="healing-threshold" aria-label="Healing threshold percent" aria-describedby="healing-threshold-help" type="number" min="1" max="95" step="1"
+            value={thresholdDraft ?? String(threshold)}
+            onFocus={() => setThresholdDraft(String(threshold))}
+            onChange={(event) => setThresholdDraft(event.target.value)}
+            onBlur={(event) => {
+              const value = event.currentTarget.value
+              const percent = value.trim() === '' ? NaN : Number(value)
+              setThresholdDraft(null)
+              onThreshold(percent)
+            }}
+            onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+          <small id="healing-threshold-help">Enter a whole number from 1 to 95; apply with Enter or by leaving the field.</small>
         </label>
         <label>Combat stim
           <select aria-label="Automatic pharmaceutical" value={state.combat?.pharmaceuticalId ?? ''}
             onChange={(event) => onPharmaceutical(event.target.value || null)}>
             <option value="">None</option>
             {Object.values(items).filter((item): item is PharmaceuticalItem => item instanceof PharmaceuticalItem)
-              .map((item) => <option key={item.id} value={item.id}>{item.name} · x{state.inventory[item.id] ?? 0} · {item.durationMs / 1000}s</option>)}
+              .map((item) => <option key={item.id} value={item.id}>{item.name} · x{state.inventory[item.id] ?? 0} · {item.effectDescriptions.join(', ')} · {item.durationMs / 1000}s</option>)}
           </select>
         </label>
         <button className="train-button" disabled={Boolean(state.activeActivityId) || restCooldown > 0 || health >= maximum} onClick={onRest}>
@@ -97,7 +111,7 @@ export function CombatPanel({ state, activity, onRest, onMedicine, onThreshold, 
         {' '}{buffItem.effectDescriptions.join(', ')}</p>}
       {state.combat?.pharmaceuticalId && !activeBuff && !(state.inventory[state.combat.pharmaceuticalId] ?? 0) &&
         <p className="combat-danger">Selected pharmaceutical is out of stock. You'll keep fighting, just without the edge.</p>}
-      {prediction && <>
+      {prediction && activity && <>
         <p>Power: {prediction.rawMinimumDamage}-{prediction.rawMaximumDamage}.
           {' '}Attack damage: {prediction.minimumDamage}-{prediction.maximumDamage}; critical damage: {prediction.criticalMinimumDamage}-{prediction.criticalMaximumDamage}.
           {' '}Accuracy: {Math.round(prediction.accuracy * 100)}%.
@@ -107,7 +121,7 @@ export function CombatPanel({ state, activity, onRest, onMedicine, onThreshold, 
           {' '}Effective flat armour: {prediction.effectiveArmour >= 0 ? '+' : ''}{prediction.effectiveArmour}.
           {' '}Attack every {(prediction.attackIntervalMs / 1000).toFixed(2)}s; expected DPS {prediction.damagePerSecond.toFixed(1)}.
           {' '}Critical hits double power before armour, not final damage.</p>
-        <p className="combat-danger">{prediction.risks.join(' ') || 'Their plating shrugs off everything you have. Rethink your loadout before jacking in.'}</p>
+        <p className="street-intel"><strong>Street Intel:</strong> {combatIntel(activity, state, prediction)}</p>
       </>}
       <p>Battle XP: {Object.entries(state.combat?.experienceBySkill ?? {}).map(([id, amount]) => `${skills[id].name} ${amount}`).join(' · ') || 'No blood on your record yet.'}</p>
       <ul className="combat-log" aria-label="Recent combat events">{state.combat?.events?.map((event, index) => <li key={index}>{event}</li>)}</ul>

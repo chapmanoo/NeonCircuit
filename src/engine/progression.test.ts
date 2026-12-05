@@ -14,6 +14,7 @@ import { SkillDefinition } from '../domain/Skill'
 import { itemRegistry } from '../content/items'
 import { EquipmentItem } from '../domain/EquipmentItem'
 import { compareVersions, currentVersion, notesSince } from '../content/patchNotes'
+import { SkillProgression } from '../domain/SkillProgression'
 
 describe('progression engine', () => {
   it('creates a playable initial state', () => {
@@ -98,9 +99,10 @@ describe('progression engine', () => {
     expect(restored.lastSeenVersion).toBe('0.0.1')
     expect(state.lastSeenVersion).toBeUndefined()
     expect(upgradePlayerState(restored).lastSeenVersion).toBe('0.0.1')
-    expect(notesSince(restored.lastSeenVersion!).map((note) => note.version)).toEqual(['0.1.6', '0.1.5', '0.1.4', '0.1.3', '0.1.2', '0.1.1', '0.1.0', '0.0.2'])
-    expect(notesSince('0.0.2').map((note) => note.version)).toEqual(['0.1.6', '0.1.5', '0.1.4', '0.1.3', '0.1.2', '0.1.1', '0.1.0'])
-    expect(notesSince('0.1.2').map((note) => note.version)).toEqual(['0.1.6', '0.1.5', '0.1.4', '0.1.3'])
+    expect(notesSince(restored.lastSeenVersion!).map((note) => note.version)).toEqual(['0.1.7', '0.1.6', '0.1.5', '0.1.4', '0.1.3', '0.1.2', '0.1.1', '0.1.0', '0.0.2'])
+    expect(notesSince('0.0.2').map((note) => note.version)).toEqual(['0.1.7', '0.1.6', '0.1.5', '0.1.4', '0.1.3', '0.1.2', '0.1.1', '0.1.0'])
+    expect(notesSince('0.1.2').map((note) => note.version)).toEqual(['0.1.7', '0.1.6', '0.1.5', '0.1.4', '0.1.3'])
+    expect(notesSince('0.1.6').map((note) => note.version)).toEqual(['0.1.7'])
     expect(upgradePlayerState({ ...state, lastSeenVersion: '0.0.2' }).lastSeenVersion).toBe('0.0.2')
     expect(notesSince(currentVersion)).toEqual([])
     expect(compareVersions('0.0.10', '0.0.2')).toBeGreaterThan(0)
@@ -268,6 +270,11 @@ describe('progression engine', () => {
     const state = createInitialState(1000)
     const levels = addExperience(state, 'scavenging', 100)
     expect(levels).toBeGreaterThanOrEqual(1)
+  })
+
+  it('raises XP requirements progressively above level 40 without changing early thresholds', () => {
+    expect(SkillProgression.experienceRequired(40)).toBe(Math.floor(20 * 40 * (1 + 40 * 0.08)))
+    expect(SkillProgression.experienceRequired(99)).toBeGreaterThan(SkillProgression.experienceRequired(40) * 10)
   })
 
   it('converts experience beyond the registered maximum level into skill mastery', () => {

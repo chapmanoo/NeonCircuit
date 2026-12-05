@@ -13,7 +13,7 @@ interface ActivityResourcesProps {
 
 export function ActivityResources({ activity, inventory, balance, onItemClick }: ActivityResourcesProps) {
   return (
-    <div className="recipe-costs" aria-label={`${activity.name} inputs`}>
+    <div className="recipe-costs" aria-label={`${activity.name} resources`}>
       {activity.inputs.length > 0 && <strong>Inputs per action</strong>}
       {activity.inputs.map((input) => (
         <span key={input.itemId} className={(inventory[input.itemId] ?? 0) >= input.quantity ? 'cost-met' : 'cost-missing'}>
@@ -22,6 +22,18 @@ export function ActivityResources({ activity, inventory, balance, onItemClick }:
           {' '}{inventory[input.itemId] ?? 0}/{input.quantity}
         </span>
       ))}
+      {activity.guaranteedDrops.length > 0 && <>
+        <strong>Outputs per action</strong>
+        {activity.guaranteedDrops.map((drop) => (
+          <span key={drop.itemId}>
+            <PixelIcon kind="item" id={drop.itemId} />
+            {onItemClick ? <button className="reference-link"
+              aria-label={`${items[drop.itemId].name} · +${drop.quantity} per action · stash ${inventory[drop.itemId] ?? 0}`}
+              onClick={() => onItemClick(drop.itemId)}>{items[drop.itemId].name}</button> : items[drop.itemId].name}
+            {' '}+{drop.quantity} · stash: {inventory[drop.itemId] ?? 0}
+          </span>
+        ))}
+      </>}
       {activity.currencyCost > 0 && (
         <span className={balance >= activity.currencyCost ? 'cost-met' : 'cost-missing'}>{activity.currencyCost} {currency.symbol} per action (wallet: {balance})</span>
       )}

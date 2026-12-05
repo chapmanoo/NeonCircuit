@@ -13,6 +13,7 @@ import { useGameStore } from './app/gameStore'
 import { experienceRequired, inventorySlotsUsed, upgradePlayerState } from './engine/progression'
 import { saveGame } from './engine/persistence'
 import { LumenFieldGuide } from './features/lumenFieldGuide/LumenFieldGuide'
+import type { FieldGuideExpandedGroups } from './features/lumenFieldGuide/LumenFieldGuide'
 import { ActivityModifiers } from './domain/ActivityModifiers'
 import { ActivityRequirements } from './domain/ActivityRequirements'
 import { ActivitySupplyEstimate } from './domain/ActivitySupplyEstimate'
@@ -139,12 +140,16 @@ function App() {
   const [inventorySearch, setInventorySearch] = useState('')
   const [inventoryFilter, setInventoryFilter] = useState('all')
   const [lumenFieldGuideItemId, setLumenFieldGuideItemId] = useState<string | null>(null)
+  const [fieldGuideExpandedGroups, setFieldGuideExpandedGroups] = useState<FieldGuideExpandedGroups>({})
   const [skillsMenuOpen, setSkillsMenuOpen] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [mobileLayout, setMobileLayout] = useState(() => window.innerWidth <= 620)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [factionGuidanceStarted, setFactionGuidanceStarted] = useState(false)
   const [boostGuidancePrompt, setBoostGuidancePrompt] = useState<'activity' | 'combat' | null>(null)
   const skillsButton = useRef<HTMLButtonElement>(null)
   const factionButton = useRef<HTMLButtonElement>(null)
+  const mobileMenuButton = useRef<HTMLButtonElement>(null)
   const patchDialog = useRef<HTMLElement>(null)
   const topbar = useRef<HTMLElement>(null)
   const showPatchNotes = store.hydrated && !store.offlineSummary && lastSeenVersion !== currentVersion
@@ -161,15 +166,35 @@ function App() {
   const guidedOpening = tutorialStage < 4 && !state.tutorial?.replay
   const equipmentIntroduced = (state.questProgress?.objectives.field_upgrade?.tool ?? 0) >= 1 ||
     (state.questProgress?.completedIds.includes('field_upgrade') ?? false)
+  const combatNavigationSkill = [combatSimulation.skillId(state), 'close_quarters', 'ballistics', 'tech_warfare']
+    .find((id) => skillUnlocks.isUnlocked(id))
   const canNavigate = (tab: typeof store.activeTab) => {
     if (tab === 'skills') return !guidedOpening || tutorialStage >= 2
     if (tab === 'equipment') return !guidedOpening || equipmentIntroduced
-    if (tab === 'combat') return skillUnlocks.isUnlocked('close_quarters')
+    if (tab === 'combat') return Boolean(combatNavigationSkill)
     if (tab === 'performance-log') return !guidedOpening || tutorialStage >= 2
     if (tab === 'inventory') return !guidedOpening || tutorialStage >= 2
     if (tab === 'pets' || tab === 'factions') return !guidedOpening
     return true
   }
+
+  useEffect(() => {
+    const update = () => setMobileLayout(window.innerWidth <= 620)
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+
+  useEffect(() => {
+    if (!mobileLayout || !mobileMenuOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setMobileMenuOpen(false)
+      setSkillsMenuOpen(false)
+      mobileMenuButton.current?.focus()
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [mobileLayout, mobileMenuOpen])
 
   useLayoutEffect(() => {
     const header = topbar.current
@@ -257,7 +282,8 @@ function App() {
   const openActivity = (id: string) => {
     const activity = activities[id]
     const combat = activity instanceof CombatActivityDefinition
-    if (!selectSkill(combat ? combatSimulation.skillId(state) : activity.skillId)) return
+    const skillId = combat ? combatNavigationSkill : activity.skillId
+    if (!skillId || !selectSkill(skillId)) return
     setActivitySearch(activity.name)
     setShowLocked(true)
     store.setTab(combat ? 'combat' : 'overview')
@@ -271,7 +297,7 @@ function App() {
         useGameStore.setState({ notice: { success: false, message: 'Continue the opening contracts to access this section.' } })
         return
       }
-      if (lead.tab === 'combat' && !selectSkill('close_quarters')) return
+      if (lead.tab === 'combat' && (!combatNavigationSkill || !selectSkill(combatNavigationSkill))) return
       store.setTab(lead.tab)
     }
   }
@@ -329,10 +355,29 @@ function App() {
       <CityBackdrop />
       <aside className="sidebar" inert={tutorialIntro || factionIntro}>
         <div className="brand"><img src={brandMark} alt="" width="38" height="38" /><strong>NEON//CIRCUIT</strong></div>
-        <nav onKeyDown={(event) => {
-          if (event.key === 'Escape' && skillsMenuOpen) {
+        <button ref={mobileMenuButton} className="mobile-menu-toggle" type="button" aria-label="Navigation menu"
+          aria-expanded={mobileMenuOpen} aria-controls="main-navigation" data-tutorial-target="navigation:menu"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && mobileMenuOpen) {
+              event.stopPropagation()
+              setMobileMenuOpen(false)
+              setSkillsMenuOpen(false)
+            }
+          }}
+          onClick={() => {
+            if (mobileMenuOpen) setSkillsMenuOpen(false)
+            setMobileMenuOpen((open) => !open)
+          }}><span aria-hidden="true">{mobileMenuOpen ? '×' : '☰'}</span></button>
+        <nav id="main-navigation" data-mobile-open={mobileMenuOpen} onKeyDown={(event) => {
+          if (event.key !== 'Escape') return
+          if (skillsMenuOpen) {
+            event.stopPropagation()
             setSkillsMenuOpen(false)
             skillsButton.current?.focus()
+          } else if (mobileLayout && mobileMenuOpen) {
+            event.stopPropagation()
+            setMobileMenuOpen(false)
+            mobileMenuButton.current?.focus()
           }
         }}>
           {(['overview', 'skills', 'quests',
@@ -346,8 +391,14 @@ function App() {
                 aria-expanded={tab === 'skills' ? skillsMenuOpen : undefined} aria-controls={tab === 'skills' ? 'sidebar-skill-shortcuts' : undefined}
                 onClick={() => {
                   if (tab === 'skills') setSkillsMenuOpen((open) => !open)
-                  else setSkillsMenuOpen(false)
-                  if (tab === 'combat') selectSkill('close_quarters')
+                  else {
+                    setSkillsMenuOpen(false)
+                    if (mobileLayout) {
+                      setMobileMenuOpen(false)
+                      mobileMenuButton.current?.focus()
+                    }
+                  }
+                  if (tab === 'combat' && combatNavigationSkill) selectSkill(combatNavigationSkill)
                   store.setTab(tab)
                 }}>
                 {tab === 'lumen-field-guide' ? lumen8.name : tab === 'quests' ? 'dispatch board' : tab === 'performance-log' ? 'performance log' : tab}
@@ -363,7 +414,10 @@ function App() {
                           store.setTab('overview')
                           if (tutorialVisible || window.innerWidth <= 620) {
                             setSkillsMenuOpen(false)
-                            if (window.innerWidth <= 620) skillsButton.current?.focus()
+                            if (window.innerWidth <= 620) {
+                              setMobileMenuOpen(false)
+                              mobileMenuButton.current?.focus()
+                            }
                           }
                         }}>{definition.name}</button>)}
                 </section>)}
@@ -452,7 +506,7 @@ function App() {
                 </section>
               )}
 
-                {skillUnlocks.isUnlocked('close_quarters') && <CombatPanel state={state} activity={combatPreview} onRest={store.rest} onMedicine={store.selectMedicine}
+                {combatNavigationSkill && <CombatPanel state={state} activity={combatPreview} onRest={store.rest} onMedicine={store.selectMedicine}
                   onThreshold={store.setHealingThreshold} onPharmaceutical={store.selectPharmaceutical} />}
               </aside>
 
@@ -502,10 +556,6 @@ function App() {
                           <div className="reward-line">+{activity.experience} XP / {(duration / 1000).toFixed(2)}s
                             {activity.currencyReward > 0 && ` / +${activity.currencyReward} ${currency.symbol}`}</div>
                           <ActivityResources activity={activity} inventory={state.inventory} balance={state.credits} onItemClick={openItem} />
-                          {activity.guaranteedDrops.length > 0 && (
-                            <p>Yield: {activity.guaranteedDrops.map((drop) =>
-                              <button className="reference-link" key={drop.itemId} onClick={() => openItem(drop.itemId)}><PixelIcon kind="item" id={drop.itemId} />{drop.quantity} {items[drop.itemId].name}{' '}</button>)}</p>
-                          )}
                           {activity.currencyReward > 0 && (
                             <p>{Math.floor(3600000 / duration * activity.currencyReward)} {currency.symbol}/hour
                               {activity.skillId === 'crypto_mining' ? '. Zero overhead; the chain pays even when your stash is full.' : ' gross, before input costs.'}</p>
@@ -695,7 +745,7 @@ function App() {
             onPurchase={store.purchasePet} onSetFeedItem={store.setPetFeedItem} onSetPalette={store.setPetPalette} onMerge={store.mergePets} />}
 
           {store.activeTab === 'lumen-field-guide' && (
-            <LumenFieldGuide key={lumenFieldGuideItemId ?? 'home'} initialItemId={lumenFieldGuideItemId} playerState={state} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} factions={state.factionState} onOpenActivity={openActivity} onOpenSkill={(id) => { if (selectSkill(id)) store.setTab('overview') }}
+            <LumenFieldGuide key={lumenFieldGuideItemId ?? 'home'} initialItemId={lumenFieldGuideItemId} expandedGroups={fieldGuideExpandedGroups} onExpandedGroupsChange={setFieldGuideExpandedGroups} playerState={state} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} factions={state.factionState} onOpenActivity={openActivity} onOpenSkill={(id) => { if (selectSkill(id)) store.setTab('overview') }}
               onReplayTutorial={() => {
                 store.startTutorialReplay()
                 setLumenFieldGuideItemId(null)
@@ -808,7 +858,7 @@ function App() {
         </div>
       )}
       {tutorialVisible && <TutorialDrone state={state} activeTab={store.activeTab} onAdvance={store.setTutorialStage} onReplayAdvance={store.advanceTutorialReplay}
-        selectedSkillId={selectedSkillId} skillsMenuOpen={skillsMenuOpen} />}
+        selectedSkillId={selectedSkillId} skillsMenuOpen={skillsMenuOpen} mobileMenuClosed={mobileLayout && !mobileMenuOpen} />}
       {boostGuidancePrompt && <aside className="boost-guidance-toast" role="status" aria-label="LUMEN-8 BOOST explanation">
         <NpcDialogue npc={lumen8} pose="pointing"
           title={lumen8.line(boostGuidancePrompt === 'combat' ? 'combatBoostTitle' : 'activityBoostTitle')}
@@ -819,7 +869,8 @@ function App() {
         <FactionOnboarding factionName={factionRegistry.get(pendingFactionId)?.name ?? pendingFactionId}
           started={factionGuidanceStarted} onStart={() => setFactionGuidanceStarted(true)}
           onFinish={() => { store.dismissFactionOnboarding(); setFactionGuidanceStarted(false) }}
-          activeTab={store.activeTab} navigationButton={factionButton} />
+          activeTab={store.activeTab} navigationButton={mobileLayout && !mobileMenuOpen ? mobileMenuButton : factionButton}
+          mobileMenuClosed={mobileLayout && !mobileMenuOpen} />
       )}
       {showPatchNotes && (
         <div className="offline-modal patch-modal">

@@ -1,6 +1,6 @@
 # Balancing
 
-Balance data is currently content-defined in `src/content/activities.ts`. Experience thresholds use `20 * level * (1 + level * 0.08)`. At the level cap, new XP adds to total skill mastery instead of being banked. Item values are defined in `src/content/items.ts`.
+Balance data is currently content-defined in `src/content/activities.ts` and `src/content/progressionContent.ts`. Experience thresholds use `floor(20 * level * (1 + level * 0.08) * (1 + max(0, level - 40) * 0.05))`. Levels 1–40 retain the original curve; requirements then rise by 5% per level above 40. At the level cap, new XP adds to total skill mastery instead of being banked. Item values are defined in `src/content/items.ts`.
 
 Offline simulation is capped at 24 hours.
 
@@ -96,6 +96,14 @@ Payback uses base item values, includes one-time setup and per-cycle upkeep, and
 Contact-contract and drone-business PLS rewards are 1.25× their original tier values, rounded up. With all input materials supplied, one-hour activity simulations yielded contact-contract PLS of 7,018 → 8,886 at tier 0 and 28,998 → 36,500 at tier 7; drone-business PLS of 2,123 → 2,967 at tier 0 and 8,957 → 11,365 at tier 7. Quest rewards are included in these totals.
 
 For a tier-0 scavenging run, an active Green Slime gained 3,208 XP/hour. A fed inactive Green Slime gained 627 XP in the same hour of player training, versus only 9.6 XP from 24 hours of feeding upkeep alone under the prior rule. Fed inactive pets now also earn 10% of each player activity/combat XP award; fractional XP is retained.
+
+## Player Feedback Rebalance
+
+The shared XP curve now preserves its original pacing through level 40, then adds a 5% multiplier per level above 40. Activity XP retains the original tier formula through tier 2 (`15 + 18t + 8t²`); from tier 3 onward it uses `83 + 40(t−2) + 4(t−2)²`. This keeps XP/hour increasing with tier, but reduces tier-7 base XP/hour from about 217,772 to 156,681 (28%). Under the same idealized tier-matched activity-rate model used above, estimated time by band is: 1–9, 9.0 min; 10–24, 32.5 min; 25–39, 47.3 min; 40–54, 88.4 min; 55–69, 167.6 min; 70–84, 265.8 min; 85–98, 349.7 min. These are continuous-training estimates without supply interruptions or modifiers; the late-game bands are intentionally longer to reduce overnight tier skipping.
+
+Active pets now receive 25% of each player XP award (down from 50%); fed inactive pets retain their 10% share. All owned pets gain an additional 1% action-speed bonus per effect at level 99, with the normal active-pet doubling applied afterward. A newly merged Prismatic Slime starts at level 1 and can be trained without upkeep; already merged saves keep their existing level.
+
+Procurement delivers six items per action in 45% of the matching gathering action's base time. Even at the 50% gathering speed-reduction cap, a delivery finishes sooner and yields more items per unit of active time under equal BOOST conditions; earning the required PLS is not included in that comparison. Delivery XP scales with its shorter duration to keep base XP/hour approximately unchanged. The price remains twice the delivery's resale value plus a handling fee, preventing direct resale and audited crafting arbitrage.
 
 ## Observations and Feedback
 ### V 0.1.1

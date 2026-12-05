@@ -3,6 +3,7 @@ import { skillRegistry } from '../content/skills'
 import { activities } from '../content/activities'
 import { CombatActivityDefinition } from './CombatActivity'
 import { CombatSimulation } from './CombatSimulation'
+import type { ActivityDefinition } from './Activity'
 import type { PlayerState } from '../engine/types'
 
 interface UnlockRule {
@@ -70,6 +71,14 @@ export class SkillUnlocks {
     return objective ? `Complete "${objective.label}" in ${quest.name}.` : `Reach ${quest.name} on the contract board.`
   }
 
+  lockedForActivity(activity: ActivityDefinition): string | null {
+    const combat = new CombatSimulation()
+    const skillIds = activity instanceof CombatActivityDefinition
+      ? [combat.unlockSkillId(activity, this.state), combat.skillId(this.state)]
+      : [activity.skillId]
+    return skillIds.find((skillId) => !this.isUnlocked(skillId)) ?? null
+  }
+
   static validate(): string[] {
     return [
       ...skillRegistry.all().filter((skill) => !Object.hasOwn(rules, skill.id)).map((skill) => `Missing skill unlock rule: ${skill.id}`),
@@ -90,14 +99,13 @@ export class SkillUnlocks {
 export function stopLockedActivity(state: PlayerState): string | null {
   const activity = state.activeActivityId ? activities[state.activeActivityId] : undefined
   if (!activity) return null
-  const combat = new CombatSimulation()
-  const skillId = activity instanceof CombatActivityDefinition ? combat.skillId(state) : activity.skillId
   const unlocks = new SkillUnlocks(state)
-  if (unlocks.isUnlocked(skillId)) return null
+  const skillId = unlocks.lockedForActivity(activity)
+  if (!skillId) return null
   state.activeActivityId = null
   state.activityStopReason = 'interrupted'
   delete state.activityActionsRemaining
   state.activityProgressMs = 0
-  combat.resetEncounter(state)
+  new CombatSimulation().resetEncounter(state)
   return `${activity.name} stopped: ${skillRegistry.get(skillId)!.name} is not unlocked. ${unlocks.requirement(skillId)}`
 }

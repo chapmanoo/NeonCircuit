@@ -799,6 +799,14 @@ describe('progression interface', () => {
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({
       pets: expect.objectContaining({ ownedIds: ['prismatic_slime'] }),
     }))
+    expect(within(screen.getByRole('complementary', { name: 'Prismatic Slime details' }))
+      .getByText(/Level 1\/99/)).toBeDefined()
+    expect(screen.queryByRole('option', { name: 'Golden' })).toBeNull()
+    act(() => {
+      const state = useGameStore.getState().state
+      state.pets!.progress.prismatic_slime = { level: 99, experience: 0 }
+      useGameStore.setState({ state: { ...state } })
+    })
     for (const palette of ['purple', 'golden']) {
       fireEvent.change(screen.getByRole('combobox', { name: 'Palette for Prismatic Slime' }), { target: { value: palette } })
       expect(document.querySelector('.pet-card-art svg')?.getAttribute('data-icon-id'))
@@ -1311,13 +1319,73 @@ describe('progression interface', () => {
     const width = Object.getOwnPropertyDescriptor(window, 'innerWidth')
     try {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })
+      fireEvent(window, new Event('resize'))
+      const menu = screen.getByRole('button', { name: 'Navigation menu' })
+      fireEvent.click(menu)
       const navigation = within(screen.getByRole('navigation'))
       const toggle = navigation.getByRole('button', { name: /^skills$/ })
       fireEvent.click(toggle)
       fireEvent.click(within(navigation.getByLabelText('Skill shortcuts')).getByRole('button', { name: 'Ballistics' }))
       expect(screen.getByRole('combobox', { name: 'Choose a skill' })).toHaveProperty('value', 'ballistics')
       expect(toggle.getAttribute('aria-expanded')).toBe('false')
+      expect(menu.getAttribute('aria-expanded')).toBe('false')
+      expect(document.activeElement).toBe(menu)
+      fireEvent.click(menu)
+      fireEvent.keyDown(screen.getByRole('combobox', { name: 'Choose a skill' }), { key: 'Escape' })
+      expect(menu.getAttribute('aria-expanded')).toBe('false')
+      expect(document.activeElement).toBe(menu)
     } finally {
+      if (width) Object.defineProperty(window, 'innerWidth', width)
+      fireEvent(window, new Event('resize'))
+    }
+  })
+
+  it('guides mobile tutorial navigation through the menu without navigating automatically', async () => {
+    const width = Object.getOwnPropertyDescriptor(window, 'innerWidth')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    try {
+      await openApp(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Begin first shift' }))
+      const menu = screen.getByRole('button', { name: 'Navigation menu' })
+      expect(menu.getAttribute('aria-expanded')).toBe('false')
+      expect(screen.getByText(/Open the navigation menu to continue/)).toBeDefined()
+      fireEvent.click(screen.getByRole('button', { name: 'Guide Me' }))
+      expect(document.activeElement).toBe(menu)
+      expect(useGameStore.getState().activeTab).toBe('overview')
+      fireEvent.click(menu)
+      expect(menu.getAttribute('aria-expanded')).toBe('true')
+      fireEvent.click(screen.getByRole('button', { name: 'Guide Me' }))
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'dispatch board' }))
+      fireEvent.click(screen.getByRole('button', { name: 'dispatch board' }))
+      expect(useGameStore.getState().activeTab).toBe('quests')
+      expect(menu.getAttribute('aria-expanded')).toBe('false')
+    } finally {
+      cleanup()
+      if (width) Object.defineProperty(window, 'innerWidth', width)
+    }
+  })
+
+  it('guides the first faction visit through the mobile navigation menu', async () => {
+    const width = Object.getOwnPropertyDescriptor(window, 'innerWidth')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    try {
+      const state = createInitialState()
+      state.tutorial = { stage: 5, fieldGuideUnlocked: true }
+      state.skills.scavenging.level = 10
+      new FactionNetwork(state).refresh(Date.now())
+      vi.mocked(loadGame).mockResolvedValueOnce(state)
+      await openApp()
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Faction attention detected' })).getByRole('button', { name: 'Show me' }))
+      const menu = screen.getByRole('button', { name: 'Navigation menu' })
+      expect(document.activeElement).toBe(menu)
+      expect(screen.getByRole('region', { name: 'Faction guidance' }).textContent).toContain('Open the navigation menu')
+      fireEvent.click(menu)
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'factions' }))
+      fireEvent.click(screen.getByRole('button', { name: 'factions' }))
+      expect(screen.getByRole('heading', { name: 'Reputation' })).toBeDefined()
+      expect(menu.getAttribute('aria-expanded')).toBe('false')
+    } finally {
+      cleanup()
       if (width) Object.defineProperty(window, 'innerWidth', width)
     }
   })
@@ -1338,6 +1406,8 @@ describe('progression interface', () => {
     const activeId = useGameStore.getState().state.activeActivityId
     fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Search LUMEN-8' }), { target: { value: name } })
+    const group = destination === 'Combat' ? 'Combat Encounters' : destination
+    fireEvent.click(document.querySelector<HTMLElement>(`details[data-index-group="${group}"] > summary`)!)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }))
     fireEvent.click(within(screen.getByRole('article')).getByRole('button', { name: `Open in ${destination}` }))
     expect(screen.getByRole('combobox', { name: 'Choose a skill' })).toHaveProperty('value', skillId)
@@ -1352,6 +1422,21 @@ describe('progression interface', () => {
       fireEvent.click(deploy)
       expect(useGameStore.getState().state.activeActivityId).toBe(activityId)
     }
+  })
+
+  it('remembers the field guide index group while navigating away without changing player save data', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
+    const before = structuredClone(useGameStore.getState().state)
+    fireEvent.click(document.querySelector<HTMLElement>('details[data-index-group="Extraction"] > summary')!)
+    expect(useGameStore.getState().state).toEqual(before)
+    fireEvent.click(screen.getByRole('button', { name: 'overview' }))
+    fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
+    expect(document.querySelector<HTMLDetailsElement>('details[data-index-group="Extraction"]')?.open).toBe(true)
+    fireEvent.click(document.querySelector<HTMLElement>('details[data-index-group="Extraction"] > summary')!)
+    fireEvent.click(screen.getByRole('button', { name: 'overview' }))
+    fireEvent.click(screen.getByRole('button', { name: 'LUMEN-8' }))
+    expect(document.querySelector<HTMLDetailsElement>('details[data-index-group="Extraction"]')?.open).toBe(false)
   })
 
   it('tracks a contract on-screen and updates its objective progress live', async () => {
@@ -1572,7 +1657,7 @@ describe('progression interface', () => {
     act(() => {
       const state = useGameStore.getState().state
       if (!state.combat) throw new Error('Combat state must be initialized')
-      state.questProgress!.completedIds.push('industrial_backbone')
+      state.questProgress!.completedIds.push('industrial_backbone', 'armour_up')
       useGameStore.setState({ state: { ...state, activeActivityId: 'battle_enemy_tech_t0', activityProgressMs: 0,
         equipment: { weapon: 'weapon_melee_t0' }, inventory: { medicine_t0: 1, medicine_t1: 5 },
         combat: { ...state.combat, health: 40, healingItemId: 'medicine_t0', healingThresholdPercent: 50 } } })
@@ -1755,7 +1840,8 @@ describe('progression interface', () => {
     expect(screen.getByText(/Melee beats Ballistic. Ballistic beats Tech. Tech beats Melee./)).toBeDefined()
     fireEvent.click(screen.getByText('Weapon roles and damage rules'))
     expect(screen.getByText(/Precision blade: fast, accurate and supply-free/)).toBeDefined()
-    expect(screen.getByText(/Flat armour:.*ballistic -1/)).toBeDefined()
+    expect(screen.getAllByText('MATCHUP').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Target armour after penetration:/).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: /Make Ammunition/ }))
     expect(screen.getByRole('heading', { name: 'Fabrication Activities' })).toBeDefined()
     expect(screen.getByRole('textbox', { name: 'Search activities' }).getAttribute('value')).toContain('Make Ammunition')
@@ -1766,7 +1852,7 @@ describe('progression interface', () => {
 
   it('opens item source and usage articles directly from an activity output', async () => {
     await openApp()
-    fireEvent.click(screen.getByRole('button', { name: '2 Scrap Metal' }))
+    fireEvent.click(screen.getAllByRole('button', { name: /Scrap Metal/ })[0])
     expect(screen.getByRole('heading', { name: 'Scrap Metal' })).toBeDefined()
     expect(screen.getByRole('heading', { name: 'Acquired from' })).toBeDefined()
     expect(screen.getByRole('heading', { name: 'Used in' })).toBeDefined()
@@ -1796,10 +1882,49 @@ describe('progression interface', () => {
     fireEvent.click(screen.getByRole('button', { name: 'combat' }))
     expect(screen.getByRole('heading', { name: 'Combat Operations' })).toBeDefined()
     expect(screen.getByRole('heading', { name: 'Combat Encounters' })).toBeDefined()
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Healing threshold percent' }), { target: { value: '80' } })
+    const threshold = screen.getByRole('spinbutton', { name: 'Healing threshold percent' })
+    fireEvent.change(threshold, { target: { value: '80' } })
+    fireEvent.blur(threshold)
     fireEvent.change(screen.getByRole('combobox', { name: 'Automatic pharmaceutical' }), { target: { value: 'aegis_t0' } })
     expect(useGameStore.getState().state.combat!.healingThresholdPercent).toBe(80)
     expect(useGameStore.getState().state.combat!.pharmaceuticalId).toBe('aegis_t0')
     expect(screen.getByText(/Selected pharmaceutical is out of stock/)).toBeDefined()
+    act(() => {
+      const state = useGameStore.getState().state
+      useGameStore.setState({ state: { ...state, activeActivityId: 'battle_enemy_ballistic_t0',
+        combat: { ...state.combat!, health: 4 } } })
+    })
+    expect(within(screen.getByRole('region', { name: 'Combat preparation' })).getByText(/One solid hit could flatline you/)).toBeDefined()
+  })
+
+  it('allows editing the healing threshold before committing and restores invalid entries', async () => {
+    await openApp()
+    unlockAllSkillsForInterface()
+    const threshold = screen.getByRole('spinbutton', { name: 'Healing threshold percent' }) as HTMLInputElement
+    fireEvent.focus(threshold)
+    fireEvent.change(threshold, { target: { value: '' } })
+    expect(threshold.value).toBe('')
+    expect(useGameStore.getState().state.combat!.healingThresholdPercent).toBe(50)
+    expect(useGameStore.getState().notice).toBeNull()
+    fireEvent.change(threshold, { target: { value: '5' } })
+    fireEvent.change(threshold, { target: { value: '80' } })
+    expect(useGameStore.getState().state.combat!.healingThresholdPercent).toBe(50)
+    fireEvent.blur(threshold)
+    expect(useGameStore.getState().state.combat!.healingThresholdPercent).toBe(80)
+
+    for (const invalid of ['', '0', '96', '12.5']) {
+      fireEvent.focus(threshold)
+      fireEvent.change(threshold, { target: { value: invalid } })
+      fireEvent.blur(threshold)
+      expect(threshold.value).toBe('80')
+      expect(useGameStore.getState().state.combat!.healingThresholdPercent).toBe(80)
+      expect(useGameStore.getState().notice?.message).toContain('whole percentage from 1 to 95')
+    }
+
+    act(() => threshold.focus())
+    fireEvent.change(threshold, { target: { value: '95' } })
+    fireEvent.keyDown(threshold, { key: 'Enter' })
+    expect(useGameStore.getState().state.combat!.healingThresholdPercent).toBe(95)
+    expect(useGameStore.getState().notice).toBeNull()
   })
 })

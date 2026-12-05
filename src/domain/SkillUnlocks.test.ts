@@ -62,4 +62,22 @@ describe('contract skill unlocks', () => {
     expect(state.combat).toMatchObject({ health: 43, enemyId: null, enemyHealth: 0, enemyAttackProgressMs: 0, activityId: null })
     expect(state.equipment!.weapon).toBe('weapon_ballistic_t0')
   })
+
+  it('checks both target and equipped-weapon skill unlocks for saved encounters', () => {
+    const state = createInitialState(0)
+    state.questProgress!.completedIds.push('armour_up')
+    state.equipment!.weapon = 'weapon_melee_t0'
+    state.activeActivityId = 'battle_enemy_tech_t0'
+    expect(stopLockedActivity(state)).toBeNull()
+
+    state.questProgress!.completedIds = ['combat_ready']
+    state.activeActivityId = 'battle_enemy_tech_t0'
+    expect(stopLockedActivity(state)).toContain('Ballistics')
+    expect(state.activeActivityId).toBeNull()
+
+    state.questProgress!.completedIds = ['ballistic_blueprint']
+    state.activeActivityId = 'battle_enemy_tech_t0'
+    expect(stopLockedActivity(state)).toContain('Close Quarters')
+    expect(state.activeActivityId).toBeNull()
+  })
 })

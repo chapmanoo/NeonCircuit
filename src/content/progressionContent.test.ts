@@ -7,7 +7,9 @@ import { createInitialState, processElapsed } from '../engine/progression'
 import { progressionActivities, progressionItems, progressionLevels } from './progressionContent'
 import { activityRegistry } from './activities'
 import { ActivityDefinition } from '../domain/Activity'
-import { ArbitrageAudit, SupplierPricing } from '../domain/Market'
+import { ActivityModifiers } from '../domain/ActivityModifiers'
+import { ItemSale } from '../domain/ItemSale'
+import { ArbitrageAudit } from '../domain/Market'
 
 const noncombat = [
   'scavenging', 'extraction', 'data_mining', 'biocultivation', 'procurement',
@@ -32,6 +34,17 @@ describe('tiered progression content', () => {
         expect(current.experience / current.durationMs).toBeGreaterThan(previous.experience / previous.durationMs)
       }
     }
+  })
+
+  it('reduces top-tier XP per hour while keeping each tier more rewarding than the last', () => {
+    const tierTwo = progressionActivities.find((activity) => activity.id === 'salvage_run_t2')!
+    const topTier = progressionActivities.find((activity) => activity.id === 'salvage_run_t7')!
+    const topTierExperiencePerHour = Math.floor(topTier.experience * 3_600_000 / topTier.durationMs)
+
+    expect(tierTwo.experience).toBe(83)
+    expect(topTier.experience).toBe(383)
+    expect(topTierExperiencePerHour).toBeLessThan(160_000)
+    expect(topTier.experience / topTier.durationMs).toBeGreaterThan(tierTwo.experience / tierTwo.durationMs)
   })
 
   it('has a guaranteed renewable, noncircular production path for every contract item at each tier', () => {
@@ -61,10 +74,44 @@ describe('tiered progression content', () => {
     }
   })
 
+  it('delivers each purchased resource faster than its matching gathering activity at the speed cap', () => {
+    for (const tier of progressionLevels.keys()) {
+      for (const [buy, gather, item] of [
+        ['buy_ore', 'extract_ore', 'ore'],
+        ['buy_data', 'harvest_data', 'data'],
+        ['buy_culture', 'grow_culture', 'culture'],
+      ] as const) {
+        const delivery = progressionActivities.find((activity) => activity.id === `${buy}_t${tier}`)!
+        const gathering = progressionActivities.find((activity) => activity.id === `${gather}_t${tier}`)!
+        const delivered = delivery.guaranteedDrops.find((drop) => drop.itemId === `${item}_t${tier}`)!
+        const gathered = gathering.guaranteedDrops.find((drop) => drop.itemId === delivered.itemId)!
+        const fastestGathering = Math.max(1, Math.round(gathering.durationMs * (1 - ActivityModifiers.maximumReductionPercent / 100)))
+
+        expect(delivery.durationMs, delivery.id).toBeLessThan(fastestGathering)
+        expect(delivered.quantity / delivery.durationMs, delivery.id).toBeGreaterThan(gathered.quantity / fastestGathering)
+        expect(Math.abs(delivery.experience / delivery.durationMs / (gathering.experience / gathering.durationMs) - 1), delivery.id).toBeLessThan(0.05)
+
+        const state = createInitialState(0)
+        state.questProgress!.completedIds.push('specialist_procurement')
+        state.skills.procurement.level = delivery.requiredLevel
+        state.activeActivityId = delivery.id
+        state.credits = delivery.currencyCost
+        const result = processElapsed(state, delivery.durationMs, () => 1, delivery.durationMs)
+        expect(result.actionsCompleted, delivery.id).toBe(1)
+        expect(result.currencySpent, delivery.id).toBe(delivery.currencyCost)
+        expect(state.inventory[delivered.itemId], delivery.id).toBe(delivered.quantity)
+        const beforeSale = state.credits
+        expect(new ItemSale(state, items.get(delivered.itemId)!).sell(delivered.quantity)).toBe(delivered.quantity)
+        expect(state.credits - beforeSale, delivery.id).toBeLessThan(delivery.currencyCost)
+      }
+    }
+  })
+
   it('prevents supplier resale arbitrage and preserves modest one-PLS mining', () => {
     for (const action of progressionActivities.filter((a) => a.skillId === 'procurement')) {
       const resale = action.guaranteedDrops.reduce((total, drop) => total + items.get(drop.itemId)!.baseValue * drop.quantity, 0)
-      expect(action.currencyCost).toBeGreaterThanOrEqual(resale * SupplierPricing.markup + SupplierPricing.handlingFee)
+      expect(action.currencyCost).toBeGreaterThanOrEqual(resale * 2 + 5)
+      expect(action.guaranteedDrops[0].quantity).toBe(6)
     }
     expect(new ArbitrageAudit(activityRegistry.all(), items).findings()).toEqual([])
     const cheapOre = new ActivityDefinition('cheap_ore', 'Cheap Ore', '', 'procurement', 1, 1000, 1, 1, [{ itemId: 'ore_t0', quantity: 3 }], [], 0, [], { currency: 20 })
