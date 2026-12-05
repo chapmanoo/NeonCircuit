@@ -148,6 +148,40 @@ describe('EncounterList', () => {
     }
   })
 
+  it('reuses candidate predictions as ammunition changes but updates equipment ranking', () => {
+    const state = createInitialState(0)
+    state.questProgress!.completedIds = questRegistry.all().map((quest) => quest.id)
+    state.skills.close_quarters.level = 10
+    state.equipment = { weapon: 'weapon_ballistic_t0' }
+    state.weaponState = { itemId: 'weapon_ballistic_t0', ammunition: 2, charges: 0 }
+    state.inventory = { weapon_energy_sword_t1: 1, weapon_tech_t0: 2 }
+    state.inventoryCapacity = 2
+    const activity = encounterActivities.find((entry) => entry.enemyId === 'enemy_melee_t0')!
+    const combat = new CombatSimulation()
+    const predict = vi.spyOn(CombatSimulation.prototype, 'predict')
+    try {
+      const prediction = combat.predict(activity, state)
+      const initialIntel = combatIntel(activity, state, prediction)
+      const callsAfterFirst = predict.mock.calls.length
+      expect(callsAfterFirst).toBeGreaterThan(1)
+      expect(initialIntel).toContain('armour disruptor')
+
+      state.weaponState.ammunition = 1
+      expect(combatIntel(activity, state, prediction)).toBe(initialIntel)
+      expect(predict).toHaveBeenCalledTimes(callsAfterFirst)
+
+      state.weaponState.ammunition = 0
+      expect(combatIntel(activity, state, prediction)).toContain('heavy breaker')
+      expect(predict).toHaveBeenCalledTimes(callsAfterFirst)
+
+      state.skills.tech_warfare.level = 10
+      combatIntel(activity, state, combat.predict(activity, state))
+      expect(predict.mock.calls.length).toBeGreaterThan(callsAfterFirst + 1)
+    } finally {
+      predict.mockRestore()
+    }
+  })
+
   it('calls out resistant targets and preserves blocking requirements', () => {
     const state = combatState()
     state.skills.close_quarters.level = 99

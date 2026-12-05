@@ -14,30 +14,21 @@ import type { PlayerState } from '../../engine/types'
 const weapons = Object.values(items).filter((item): item is EquipmentItem =>
   item instanceof EquipmentItem && item.slot === 'weapon' && item.weapon !== undefined)
 
-const recommendationCache = new Map<string, string | null>()
+const predictionCache = new Map<string, Map<string, number>>()
 
-function recommendationCacheKey(activity: CombatActivityDefinition, state: PlayerState,
-  prediction: ReturnType<CombatSimulation['predict']>): string {
+function predictionCacheKey(activity: CombatActivityDefinition, state: PlayerState): string {
   const now = state.lastUpdatedAt
   const petModifiers = (state.pets?.ownedIds ?? []).map((id) => {
     const pet = petRegistry.get(id)
     const fed = pet?.feedPolicy.kind === 'none' || state.pets?.activeId === id ||
       (state.pets?.fedUntil[id] ?? 0) > now
-    return [id, fed, state.pets?.progress[id]?.level === PetProgression.maximumLevel]
+    return [id, fed, id === state.pets?.activeId, state.pets?.progress[id]?.level === PetProgression.maximumLevel]
   })
   const activePharmaceutical = state.combat?.activePharmaceutical
   return JSON.stringify([
     activity.id,
-    prediction.damagePerSecond,
     Object.entries(state.skills).map(([id, skill]) => [id, skill.level]),
-    state.questProgress?.completedIds,
-    state.questProgress?.objectives,
     state.equipment,
-    state.inventory,
-    state.inventoryCapacity,
-    state.weaponState,
-    state.itemCharges,
-    state.gearLeases,
     state.activityMastery,
     petModifiers,
     activePharmaceutical && activePharmaceutical.expiresAt > now ? activePharmaceutical.itemId : null,
@@ -46,6 +37,16 @@ function recommendationCacheKey(activity: CombatActivityDefinition, state: Playe
 
 function weaponImprovement(activity: CombatActivityDefinition, state: PlayerState,
   prediction: ReturnType<CombatSimulation['predict']>, combat: CombatSimulation): string | null {
+  const cacheKey = predictionCacheKey(activity, state)
+  let estimates = predictionCache.get(cacheKey)
+  if (!estimates) {
+    if (predictionCache.size >= 256) {
+      const oldest = predictionCache.keys().next().value
+      if (oldest !== undefined) predictionCache.delete(oldest)
+    }
+    estimates = new Map<string, number>()
+    predictionCache.set(cacheKey, estimates)
+  }
   const candidates = new Map<string, EquipmentItem>()
   for (const weapon of weapons) {
     if (!weapon.weapon || weapon.id === state.equipment?.weapon ||
@@ -67,17 +68,21 @@ function weaponImprovement(activity: CombatActivityDefinition, state: PlayerStat
   const equipment = new Equipment(state)
   const options = [...new Set(candidates.values())].flatMap((weapon) => {
     if (!weapon.weapon) return []
-    const preview: PlayerState = { ...state, equipment: { ...state.equipment, weapon: weapon.id }, weaponState: null }
-    const estimate = combat.predict(activity, preview)
-    if (estimate.damagePerSecond < prediction.damagePerSecond * 1.2 ||
-        estimate.damagePerSecond - prediction.damagePerSecond < 0.1) return []
+    let damagePerSecond = estimates.get(weapon.id)
+    if (damagePerSecond === undefined) {
+      const preview: PlayerState = { ...state, equipment: { ...state.equipment, weapon: weapon.id }, weaponState: null }
+      damagePerSecond = combat.predict(activity, preview).damagePerSecond
+      estimates.set(weapon.id, damagePerSecond)
+    }
+    if (damagePerSecond < prediction.damagePerSecond * 1.2 ||
+        damagePerSecond - prediction.damagePerSecond < 0.1) return []
     const skillId = combatSkillIds[weapon.weapon.style]
     const unlocked = unlocks.isUnlocked(skillId)
     const equipCheck = equipment.checkEquip(weapon.id)
     const canEquip = unlocked && equipCheck.success
-    return [{ weapon, estimate, unlocked, canEquip }]
+    return [{ weapon, damagePerSecond, unlocked, canEquip }]
   }).sort((a, b) => Number(b.canEquip) - Number(a.canEquip) ||
-    Number(b.unlocked) - Number(a.unlocked) || b.estimate.damagePerSecond - a.estimate.damagePerSecond)
+    Number(b.unlocked) - Number(a.unlocked) || b.damagePerSecond - a.damagePerSecond)
 
   const option = options[0]
   if (!option?.weapon.weapon) return null
@@ -92,25 +97,12 @@ function weaponImprovement(activity: CombatActivityDefinition, state: PlayerStat
   return `${article} ${stronger}${type} weapon would give you an edge here.`
 }
 
-function cachedWeaponImprovement(activity: CombatActivityDefinition, state: PlayerState,
-  prediction: ReturnType<CombatSimulation['predict']>, combat: CombatSimulation): string | null {
-  const key = recommendationCacheKey(activity, state, prediction)
-  if (recommendationCache.has(key)) return recommendationCache.get(key) ?? null
-  const recommendation = weaponImprovement(activity, state, prediction, combat)
-  if (recommendationCache.size >= 256) {
-    const oldest = recommendationCache.keys().next().value
-    if (oldest !== undefined) recommendationCache.delete(oldest)
-  }
-  recommendationCache.set(key, recommendation)
-  return recommendation
-}
-
 export function combatIntel(activity: CombatActivityDefinition, state: PlayerState,
   prediction: ReturnType<CombatSimulation['predict']>): string {
   const enemy = enemyRegistry.get(activity.enemyId)
   if (!enemy) return 'That target has gone dark.'
   const combat = new CombatSimulation()
-  const improvement = cachedWeaponImprovement(activity, state, prediction, combat)
+  const improvement = weaponImprovement(activity, state, prediction, combat)
   const withImprovement = (message: string) => improvement ? `${message} ${improvement}` : message
   if (prediction.maximumDamage === 0) {
     const warning = prediction.criticalMaximumDamage > 0
