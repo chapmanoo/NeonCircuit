@@ -7,10 +7,42 @@ import { Equipment } from '../../domain/Equipment'
 import { EquipmentItem } from '../../domain/EquipmentItem'
 import { SkillUnlocks } from '../../domain/SkillUnlocks'
 import { WeaponLoadout } from '../../domain/WeaponLoadout'
+import { petRegistry } from '../../content/pets'
+import { PetProgression } from '../../domain/PetProgression'
 import type { PlayerState } from '../../engine/types'
 
 const weapons = Object.values(items).filter((item): item is EquipmentItem =>
   item instanceof EquipmentItem && item.slot === 'weapon' && item.weapon !== undefined)
+
+const recommendationCache = new Map<string, string | null>()
+
+function recommendationCacheKey(activity: CombatActivityDefinition, state: PlayerState,
+  prediction: ReturnType<CombatSimulation['predict']>): string {
+  const now = state.lastUpdatedAt
+  const petModifiers = (state.pets?.ownedIds ?? []).map((id) => {
+    const pet = petRegistry.get(id)
+    const fed = pet?.feedPolicy.kind === 'none' || state.pets?.activeId === id ||
+      (state.pets?.fedUntil[id] ?? 0) > now
+    return [id, fed, state.pets?.progress[id]?.level === PetProgression.maximumLevel]
+  })
+  const activePharmaceutical = state.combat?.activePharmaceutical
+  return JSON.stringify([
+    activity.id,
+    prediction.damagePerSecond,
+    Object.entries(state.skills).map(([id, skill]) => [id, skill.level]),
+    state.questProgress?.completedIds,
+    state.questProgress?.objectives,
+    state.equipment,
+    state.inventory,
+    state.inventoryCapacity,
+    state.weaponState,
+    state.itemCharges,
+    state.gearLeases,
+    state.activityMastery,
+    petModifiers,
+    activePharmaceutical && activePharmaceutical.expiresAt > now ? activePharmaceutical.itemId : null,
+  ])
+}
 
 function weaponImprovement(activity: CombatActivityDefinition, state: PlayerState,
   prediction: ReturnType<CombatSimulation['predict']>, combat: CombatSimulation): string | null {
@@ -60,12 +92,25 @@ function weaponImprovement(activity: CombatActivityDefinition, state: PlayerStat
   return `${article} ${stronger}${type} weapon would give you an edge here.`
 }
 
+function cachedWeaponImprovement(activity: CombatActivityDefinition, state: PlayerState,
+  prediction: ReturnType<CombatSimulation['predict']>, combat: CombatSimulation): string | null {
+  const key = recommendationCacheKey(activity, state, prediction)
+  if (recommendationCache.has(key)) return recommendationCache.get(key) ?? null
+  const recommendation = weaponImprovement(activity, state, prediction, combat)
+  if (recommendationCache.size >= 256) {
+    const oldest = recommendationCache.keys().next().value
+    if (oldest !== undefined) recommendationCache.delete(oldest)
+  }
+  recommendationCache.set(key, recommendation)
+  return recommendation
+}
+
 export function combatIntel(activity: CombatActivityDefinition, state: PlayerState,
   prediction: ReturnType<CombatSimulation['predict']>): string {
   const enemy = enemyRegistry.get(activity.enemyId)
   if (!enemy) return 'That target has gone dark.'
   const combat = new CombatSimulation()
-  const improvement = weaponImprovement(activity, state, prediction, combat)
+  const improvement = cachedWeaponImprovement(activity, state, prediction, combat)
   const withImprovement = (message: string) => improvement ? `${message} ${improvement}` : message
   if (prediction.maximumDamage === 0) {
     const warning = prediction.criticalMaximumDamage > 0

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createInitialState } from '../../engine/progression'
 import { encounterActivities } from '../../content/combat'
 import { questRegistry } from '../../content/quests'
@@ -8,6 +8,7 @@ import { items } from '../../content/items'
 import { CombatSimulation } from '../../domain/CombatSimulation'
 import { EquipmentItem } from '../../domain/EquipmentItem'
 import { EncounterList } from './EncounterList'
+import { combatIntel } from './combatIntel'
 
 afterEach(cleanup)
 
@@ -113,6 +114,29 @@ describe('EncounterList', () => {
     state.combat!.healingThresholdPercent = 1
     rerender(<EncounterList {...props} />)
     expect(screen.getByText(/injector may kick in too late/)).toBeDefined()
+  })
+
+  it('caches weapon predictions while recalculating live readiness warnings', () => {
+    const state = combatState()
+    state.skills.close_quarters.level = 99
+    state.equipment = { weapon: 'weapon_melee_t0' }
+    state.combat!.activePharmaceutical = { itemId: 'overclock_t0', expiresAt: 100000 }
+    const activity = encounterActivities.find((entry) => entry.enemyId === 'enemy_ballistic_t0')!
+    const combat = new CombatSimulation()
+    const predict = vi.spyOn(CombatSimulation.prototype, 'predict')
+    try {
+      const firstIntel = combatIntel(activity, state, combat.predict(activity, state))
+      const callsAfterFirst = predict.mock.calls.length
+      expect(callsAfterFirst).toBeGreaterThan(1)
+      expect(firstIntel).not.toContain('flatline')
+
+      state.combat!.health = 4
+      const secondIntel = combatIntel(activity, state, combat.predict(activity, state))
+      expect(predict).toHaveBeenCalledTimes(callsAfterFirst + 1)
+      expect(secondIntel).toContain('flatline')
+    } finally {
+      predict.mockRestore()
+    }
   })
 
   it('calls out resistant targets and preserves blocking requirements', () => {

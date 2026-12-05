@@ -22,7 +22,7 @@ export class PharmaceuticalItem extends Item {
   get effectDescriptions(): string[] {
     const labels: Record<keyof PharmaceuticalEffects, string> = {
       damagePercent: 'damage',
-      accuracyPercent: 'hit chance',
+      accuracyPercent: 'base accuracy',
       evasionPercent: 'evasion',
       damageReductionPercent: 'damage reduction',
     }

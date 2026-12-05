@@ -80,7 +80,7 @@ export function CombatPanel({ state, activity, onRest, onMedicine, onThreshold, 
               const value = event.currentTarget.value
               const percent = value.trim() === '' ? NaN : Number(value)
               setThresholdDraft(null)
-              if (percent !== threshold) onThreshold(percent)
+              onThreshold(percent)
             }}
             onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
           <small id="healing-threshold-help">Enter a whole number from 1 to 95; apply with Enter or by leaving the field.</small>
