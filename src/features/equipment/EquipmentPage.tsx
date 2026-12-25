@@ -67,7 +67,7 @@ export function EquipmentPage({ state, onEquip, onUnequip, onRent, onSelectPet }
         <article className="equipment-slot equipment-pet-module" aria-label="Pet Module">
           <small>PET MODULE</small>
           <h2 className="icon-heading">{activePet && <PixelIcon kind="pet" id={activePet.id} size={48} palette={pets.palette(activePet.id)} />}
-            {activePet?.name ?? 'Empty socket'}</h2>
+            <span>{activePet?.name ?? 'Empty socket'}</span></h2>
           <p>Select a pet in the Menagerie to make it your active companion: feed-free with twice its bonus.</p>
           {pets.ownedIds.length === 0 && <p>No companions owned yet. Earn a pet to use this module.</p>}
           <button onClick={onSelectPet}>Manage Pet</button>
