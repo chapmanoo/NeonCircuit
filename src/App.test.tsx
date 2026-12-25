@@ -16,6 +16,7 @@ import { FactionNetwork } from './domain/FactionNetwork'
 import type { PlayerState } from './engine/types'
 import { currentVersion } from './content/patchNotes'
 import { questRegistry } from './content/quests'
+import { publishClock } from './app/clock'
 
 vi.mock('./engine/persistence', () => ({
   loadGame: vi.fn(async () => null),
@@ -239,6 +240,17 @@ describe('progression interface', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guide Me' }))
     await waitFor(() => expect(contract.open).toBe(true))
     expect(document.activeElement).toBe(lead)
+    const openSetter = vi.spyOn(HTMLDetailsElement.prototype, 'open', 'set')
+    const frames = vi.spyOn(window, 'requestAnimationFrame')
+    try {
+      fireEvent.scroll(window)
+      expect(frames).toHaveBeenCalled()
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+      expect(openSetter).not.toHaveBeenCalled()
+    } finally {
+      openSetter.mockRestore()
+      frames.mockRestore()
+    }
   })
 
   it('replays every completed introductory milestone without resetting the save or repeating contract rewards', async () => {
@@ -579,6 +591,7 @@ describe('progression interface', () => {
       bounds.mockReturnValue({
         top: 180, left: 200, width: 120, height: 40, bottom: 220, right: 320, x: 200, y: 180, toJSON: () => ({}),
       })
+      fireEvent.scroll(window)
       await waitFor(() => expect(document.querySelector<HTMLElement>('.tutorial-spotlight')?.style.top).toBe('172px'))
       const panel = screen.getByRole('region', { name: 'Tutorial drone' })
       expect(panel.style.top).toBe('')
@@ -588,7 +601,7 @@ describe('progression interface', () => {
           top, left: 200, width: 120, height: 40, bottom: top + 40, right: 320, x: 200, y: top, toJSON: () => ({}),
         })
         fireEvent.scroll(window)
-        expect(document.querySelector<HTMLElement>('.tutorial-spotlight')?.style.top).toBe(`${top - 8}px`)
+        await waitFor(() => expect(document.querySelector<HTMLElement>('.tutorial-spotlight')?.style.top).toBe(`${top - 8}px`))
         expect(panel.style.top).toBe('')
       }
       const active = useGameStore.getState().state.activeActivityId
@@ -1011,6 +1024,23 @@ describe('progression interface', () => {
     expect(useGameStore.getState().state.skills.hacking.level).toBe(10)
     expect(useGameStore.getState().notice?.message).toContain('Open Channel')
     expect(saveGame).toHaveBeenLastCalledWith(expect.objectContaining({ activeActivityId: null, activityProgressMs: 0 }))
+  })
+
+  it('rejects an imported save with malformed inventory without replacing the current save', async () => {
+    await openApp()
+    fireEvent.click(screen.getByRole('button', { name: 'settings' }))
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => undefined)
+    const before = useGameStore.getState().state
+    const saved = createInitialState()
+    saved.inventory = { not_an_item: 5 }
+    const backup = new File(['backup'], 'backup.json', { type: 'application/json' })
+    Object.defineProperty(backup, 'text', { value: async () => JSON.stringify(saved) })
+    vi.mocked(saveGame).mockClear()
+    fireEvent.change(screen.getByLabelText('Import save'), { target: { files: [backup] } })
+    await waitFor(() => expect(alert).toHaveBeenCalledWith(expect.stringContaining('could not be decoded')))
+    expect(saveGame).not.toHaveBeenCalled()
+    expect(useGameStore.getState().state).toBe(before)
+    alert.mockRestore()
   })
 
   it('blocks gameplay when a save belongs to a newer game version', async () => {
@@ -1569,7 +1599,7 @@ describe('progression interface', () => {
       targetAtBottom = false
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 801 })
       act(() => window.dispatchEvent(new Event('resize')))
-      expect(coach.classList.contains('tutorial-coach-on-top')).toBe(false)
+      await waitFor(() => expect(coach.classList.contains('tutorial-coach-on-top')).toBe(false))
       expect(document.querySelector('.tutorial-tracker-stack:has(~ .tutorial-coach-on-top)')).toBeNull()
     } finally {
       bounds.mockRestore()
@@ -1619,6 +1649,53 @@ describe('progression interface', () => {
     expect(screen.getByRole('heading', { name: 'Wire the Bench' })).toBeDefined()
     expect(screen.queryByRole('heading', { name: 'Dead Drop: Salvage Sweep' })).toBeNull()
     expect(useGameStore.getState().state.credits).toBe(55)
+  })
+
+  it('does not poll tutorial geometry with a permanent animation-frame loop', async () => {
+    const frames = vi.spyOn(window, 'requestAnimationFrame')
+    try {
+      await openApp(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Begin first shift' }))
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)) })
+      frames.mockClear()
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 700)) })
+      expect(frames.mock.calls.length).toBeLessThan(3)
+    } finally {
+      frames.mockRestore()
+    }
+  })
+
+  it('updates idle rest and gear lease countdowns without publishing game state', async () => {
+    await openApp()
+    vi.useFakeTimers()
+    try {
+      const now = Date.now()
+      act(() => {
+        const state = structuredClone(useGameStore.getState().state)
+        state.activeActivityId = null
+        state.questProgress!.completedIds.push('industrial_backbone')
+        state.combat!.health = 50
+        state.combat!.restReadyAt = now + 120_000
+        state.equipment = { utility: 'salvage_tool' }
+        state.gearLeases = { utility: { itemId: 'salvage_tool', expiresAt: now + 120_000 } }
+        useGameStore.setState({ state })
+        publishClock(now)
+      })
+      const state = useGameStore.getState().state
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'RECOVERING 2:00' }).disabled).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+      expect(screen.getByText('2m LEFT')).toBeDefined()
+      act(() => publishClock(now + 61_000))
+      expect(screen.getByText('1m LEFT')).toBeDefined()
+      expect(useGameStore.getState().state).toBe(state)
+      fireEvent.click(screen.getByRole('button', { name: 'overview' }))
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'RECOVERING 0:59' }).disabled).toBe(true)
+      act(() => publishClock(now + 120_000))
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'REST WHILE IDLE' }).disabled).toBe(false)
+      expect(useGameStore.getState().state).toBe(state)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('guides a new operator to the first quest and first gig', async () => {

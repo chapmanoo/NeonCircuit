@@ -264,7 +264,9 @@ main { min-width: 0; }
 .equipment-empty-icon { color: var(--theme-muted, #71858d); font-size: calc(28px * var(--text-scale, 1)); }
 .equipment-slot.inventory-card > button:last-child { width: 100%; padding: calc(7px * var(--panel-scale, 1)) calc(4px * var(--panel-scale, 1)); font-size: calc(9px * var(--text-scale, 1)); }
 .equipment-pet-module { padding: calc(12px * var(--panel-scale, 1)); }
-.equipment-pet-module h2 { font-size: calc(16px * var(--text-scale, 1)); }
+.equipment-pet-module h2 { font-size: calc(16px * var(--text-scale, 1)); min-width: 0; }
+.equipment-pet-module h2 > span { min-width: 0; overflow-wrap: anywhere; }
+.equipment-pet-module h2 > .pixel-icon { flex: none; }
 .equipment-pet-module p { color: var(--theme-muted, #9fb3ba); font-size: calc(11px * var(--text-scale, 1)); line-height: 1.5; }
 .equipment-alternatives { border: 1px solid var(--cyan-dim); padding: calc(16px * var(--panel-scale, 1)); background: var(--theme-surface, #10161a); }
 .equipment-alternatives .equipment-grid { margin-bottom: 0; }

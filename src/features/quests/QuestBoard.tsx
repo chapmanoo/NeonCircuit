@@ -112,7 +112,7 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
       const target = [...document.querySelectorAll<HTMLElement>(`[data-tutorial-target="${targetId}"]`)]
         .find((element) => !element.closest('[hidden]') && (!recovering || !element.closest('.quest-board')))
       const contract = target?.closest<HTMLDetailsElement>('.contract-card')
-      if (guiding && contract) contract.open = true
+      if (guiding && contract && !contract.open) contract.open = true
       if (target) return visibleTarget(target)
       if (guidedActivity && (tutorial.stage > 1 || recovering)) {
         return visibleTarget(document.querySelector<HTMLElement>(skillsMenuOpen
@@ -162,19 +162,26 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
     }
     update()
     updatePosition.current = update
-    window.addEventListener('resize', update)
-    window.addEventListener('scroll', update, true)
-    let frame: number
-    const followTarget = () => {
-      update()
-      frame = window.requestAnimationFrame(followTarget)
+    // Coalesce layout-affecting events into a single frame; no work runs while nothing changes.
+    let frame = 0
+    const scheduleUpdate = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        update()
+      })
     }
-    frame = window.requestAnimationFrame(followTarget)
+    window.addEventListener('resize', scheduleUpdate)
+    window.addEventListener('scroll', scheduleUpdate, true)
+    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(scheduleUpdate)
+    observer?.observe(document.body, { childList: true, subtree: true, attributes: true,
+      attributeFilter: ['hidden', 'open', 'class', 'disabled'] })
     return () => {
       updatePosition.current = null
-      window.cancelAnimationFrame(frame)
-      window.removeEventListener('resize', update)
-      window.removeEventListener('scroll', update, true)
+      if (frame) window.cancelAnimationFrame(frame)
+      observer?.disconnect()
+      window.removeEventListener('resize', scheduleUpdate)
+      window.removeEventListener('scroll', scheduleUpdate, true)
     }
   }, [intro, targetId, activeTab, questId, objectiveKind, paused, guiding,
     selectedSkillId, skillsMenuOpen, mobileMenuClosed, guidedActivity, recovering, tutorial.stage, isReplaying])

@@ -14,6 +14,7 @@ import { experienceRequired } from '../../engine/progression'
 
 interface CombatPanelProps {
   state: PlayerState
+  now: number
   activity?: CombatActivityDefinition
   onRest: () => void
   onMedicine: (id: string | null) => void
@@ -42,13 +43,13 @@ export function CombatSkillProgress({ state, id, hidden }: { state: PlayerState;
   </section>
 }
 
-export function CombatPanel({ state, activity, onRest, onMedicine, onThreshold, onPharmaceutical }: CombatPanelProps) {
+export function CombatPanel({ state, now, activity, onRest, onMedicine, onThreshold, onPharmaceutical }: CombatPanelProps) {
   const [thresholdDraft, setThresholdDraft] = useState<string | null>(null)
   const threshold = state.combat?.healingThresholdPercent ?? 50
   const simulation = new CombatSimulation()
   const maximum = simulation.maximumHealth(state)
   const health = Math.min(state.combat?.health ?? 100, maximum)
-  const restCooldown = simulation.restCooldownRemaining(state, state.lastUpdatedAt)
+  const restCooldown = simulation.restCooldownRemaining(state, now)
   const enemy = state.combat?.enemyId ? enemyRegistry.get(state.combat.enemyId) : undefined
   const prediction = activity ? simulation.predict(activity, state) : null
   const loadout = new WeaponLoadout(state)
@@ -107,7 +108,7 @@ export function CombatPanel({ state, activity, onRest, onMedicine, onThreshold, 
         {' '}{state.equipment?.implant && <PixelIcon kind="item" id={state.equipment.implant} />}Implant: {items[state.equipment?.implant ?? '']?.name ?? 'Unaugmented'}.</p>
       {selectedBuff instanceof PharmaceuticalItem && <p><PixelIcon kind="item" id={selectedBuff.id} />Queued stim: {selectedBuff.name} · {selectedBuff.effectDescriptions.join(', ')}.
         {' '}Hits your bloodstream when the current dose wears off, or the next time you fight clean.</p>}
-      {buffItem instanceof PharmaceuticalItem && activeBuff && <p><PixelIcon kind="item" id={buffItem.id} />In your veins: {buffItem.name} · {Math.max(0, Math.ceil((activeBuff.expiresAt - state.lastUpdatedAt) / 1000))}s left.
+      {buffItem instanceof PharmaceuticalItem && activeBuff && <p><PixelIcon kind="item" id={buffItem.id} />In your veins: {buffItem.name} · {Math.max(0, Math.ceil((activeBuff.expiresAt - now) / 1000))}s left.
         {' '}{buffItem.effectDescriptions.join(', ')}</p>}
       {state.combat?.pharmaceuticalId && !activeBuff && !(state.inventory[state.combat.pharmaceuticalId] ?? 0) &&
         <p className="combat-danger">Selected pharmaceutical is out of stock. You'll keep fighting, just without the edge.</p>}

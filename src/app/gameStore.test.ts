@@ -238,7 +238,7 @@ describe('production commands', () => {
     expect(equipped.skills.ballistics.experience).toBe(0)
     expect(equipped.inventory.ammo_t0).toBe(20)
     expect(useGameStore.getState().state.activeActivityId).toBeNull()
-    expect(equipped.combat).toMatchObject({ activityId: null, enemyId: null })
+    expect(useGameStore.getState().state.combat).toMatchObject({ activityId: null, enemyId: null })
     expect(useGameStore.getState().notice).toMatchObject({ success: false, message: expect.stringContaining('Ballistics') })
     expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({ activeActivityId: null }))
   })
@@ -288,10 +288,10 @@ describe('production commands', () => {
       useGameStore.getState().setTrackedFactionOffer('missing')
       expect(useGameStore.getState().notice).toMatchObject({ success: false })
       expect(saveGame).toHaveBeenCalledOnce()
-      expect(state.factionState!.trackedOfferId).toBe(offer.offerId)
+      expect(useGameStore.getState().state.factionState!.trackedOfferId).toBe(offer.offerId)
       useGameStore.getState().setTrackedFactionOffer(null)
-      expect(state.factionState!.trackedOfferId).toBeUndefined()
-      expect(state.trackedContractId).toBe('salvage_sweep')
+      expect(useGameStore.getState().state.factionState!.trackedOfferId).toBeUndefined()
+      expect(useGameStore.getState().state.trackedContractId).toBe('salvage_sweep')
       expect(saveGame).toHaveBeenCalledTimes(2)
     } finally {
       clock.mockRestore()
@@ -311,10 +311,11 @@ describe('production commands', () => {
       const credits = state.credits
       useGameStore.getState().acceptAndCompleteFactionContract(offer.offerId)
       expect(saveGame).toHaveBeenCalledOnce()
-      expect(state.credits).toBe(credits + offer.currencyReward)
-      expect(state.factionState!.acceptedContracts).toHaveLength(0)
-      expect(state.factionState!.completedOfferIds).toContain(offer.offerId)
-      expect(state.factionState!.completionTimestamps?.[offer.factionId]).toEqual([now])
+      const completed = useGameStore.getState().state
+      expect(completed.credits).toBe(credits + offer.currencyReward)
+      expect(completed.factionState!.acceptedContracts).toHaveLength(0)
+      expect(completed.factionState!.completedOfferIds).toContain(offer.offerId)
+      expect(completed.factionState!.completionTimestamps?.[offer.factionId]).toEqual([now])
       useGameStore.getState().acceptAndCompleteFactionContract(offer.offerId)
       expect(useGameStore.getState().notice).toMatchObject({ success: false })
       expect(saveGame).toHaveBeenCalledOnce()
@@ -335,13 +336,14 @@ describe('production commands', () => {
       const offer = state.factionState!.availableOffers[0]
       useGameStore.getState().mulliganFactionOffer(offer.offerId)
       expect(saveGame).toHaveBeenCalledTimes(1)
-      expect(state.factionState!.mulliganReadyAt).toEqual([now + 6 * 60 * 60 * 1000])
-      const next = state.factionState!.availableOffers[0]
+      expect(useGameStore.getState().state.factionState!.mulliganReadyAt).toEqual([now + 6 * 60 * 60 * 1000])
+      const next = useGameStore.getState().state.factionState!.availableOffers[0]
       useGameStore.getState().acceptFactionContract(next.offerId)
       useGameStore.getState().cancelFactionContract(next.offerId)
       expect(saveGame).toHaveBeenCalledTimes(3)
-      expect(state.factionState!.acceptedContracts).toHaveLength(0)
-      expect(state.factionState!.reputation.scrap_syndicate).toBe(100 - next.reputationReward / 2)
+      const cancelled = useGameStore.getState().state
+      expect(cancelled.factionState!.acceptedContracts).toHaveLength(0)
+      expect(cancelled.factionState!.reputation.scrap_syndicate).toBe(100 - next.reputationReward / 2)
     } finally {
       clock.mockRestore()
     }
@@ -364,15 +366,17 @@ describe('production commands', () => {
       useGameStore.getState().submitFactionContract(offer.offerId)
       expect(saveGame).toHaveBeenCalledOnce()
       expect(vi.mocked(saveGame).mock.calls[0][0].factionState?.completionTimestamps?.scrap_syndicate).toHaveLength(8)
-      expect(state.credits).toBe(credits + offer.currencyReward)
+      expect(useGameStore.getState().state.credits).toBe(credits + offer.currencyReward)
 
-      const next = state.factionState!.availableOffers[0]
-      network.accept(next.offerId, now)
-      state.inventory[next.requirements[0].itemId] = next.requirements[0].quantity
+      const afterSubmit = useGameStore.getState().state
+      const next = afterSubmit.factionState!.availableOffers[0]
+      new FactionNetwork(afterSubmit).accept(next.offerId, now)
+      afterSubmit.inventory[next.requirements[0].itemId] = next.requirements[0].quantity
+      useGameStore.setState({ state: afterSubmit })
       useGameStore.getState().submitFactionContract(next.offerId)
       expect(useGameStore.getState().notice).toMatchObject({ success: false, message: expect.stringContaining('delivery limit') })
       expect(saveGame).toHaveBeenCalledOnce()
-      expect(state.inventory[next.requirements[0].itemId]).toBe(next.requirements[0].quantity)
+      expect(useGameStore.getState().state.inventory[next.requirements[0].itemId]).toBe(next.requirements[0].quantity)
     } finally {
       clock.mockRestore()
     }
@@ -423,26 +427,27 @@ describe('production commands', () => {
       expect(useGameStore.getState().activateBoost()).toBe('combat')
       const defence = Math.floor(SkillProgression.experienceRequired(50) / 100)
       const vitality = Math.floor(SkillProgression.experienceRequired(10) / 100)
-      expect(state.skills.defence.experience).toBe(defence)
-      expect(state.skills.vitality.experience).toBe(vitality)
-      expect(state.combat!.experienceBySkill).toMatchObject({ defence, vitality })
-      expect(state.pets!.progress.green_slime).toEqual({ level: 1,
+      const boosted = useGameStore.getState().state
+      expect(boosted.skills.defence.experience).toBe(defence)
+      expect(boosted.skills.vitality.experience).toBe(vitality)
+      expect(boosted.combat!.experienceBySkill).toMatchObject({ defence, vitality })
+      expect(boosted.pets!.progress.green_slime).toEqual({ level: 1,
         experience: Math.floor(defence * PetProgression.activeExperiencePercent / 100) +
           Math.floor(vitality * PetProgression.activeExperiencePercent / 100) })
-      expect(state.boost!.activeUntil).toBe(0)
-      expect(state.boost!.readyAt - now).toBeGreaterThanOrEqual(60000)
-      expect(state.boost!.readyAt - now).toBeLessThanOrEqual(90000)
+      expect(boosted.boost!.activeUntil).toBe(0)
+      expect(boosted.boost!.readyAt - now).toBeGreaterThanOrEqual(60000)
+      expect(boosted.boost!.readyAt - now).toBeLessThanOrEqual(90000)
       expect(useGameStore.getState().notice?.message).toContain(`+${defence} Defence XP, +${vitality} Vitality XP`)
       expect(saveGame).toHaveBeenCalledTimes(1)
-      expect(saveGame).toHaveBeenCalledWith(state)
-      const restored = upgradePlayerState(structuredClone(state))
-      expect(restored.boost).toEqual(state.boost)
+      expect(saveGame).toHaveBeenCalledWith(boosted)
+      const restored = upgradePlayerState(structuredClone(boosted))
+      expect(restored.boost).toEqual(boosted.boost)
       expect(restored.boostGuidanceSeen).toEqual({ activity: false, combat: true })
-      expect(restored.skills.defence).toEqual(state.skills.defence)
-      expect(restored.combat!.experienceBySkill).toEqual(state.combat!.experienceBySkill)
+      expect(restored.skills.defence).toEqual(boosted.skills.defence)
+      expect(restored.combat!.experienceBySkill).toEqual(boosted.combat!.experienceBySkill)
       expect(useGameStore.getState().activateBoost()).toBeNull()
-      expect(state.skills.defence.experience).toBe(defence)
-      expect(state.skills.vitality.experience).toBe(vitality)
+      expect(useGameStore.getState().state.skills.defence.experience).toBe(defence)
+      expect(useGameStore.getState().state.skills.vitality.experience).toBe(vitality)
       expect(saveGame).toHaveBeenCalledTimes(1)
       expect(useGameStore.getState().notice?.success).toBe(false)
     } finally {
@@ -465,10 +470,11 @@ describe('production commands', () => {
       expect(saveGame).not.toHaveBeenCalled()
       state.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
       useGameStore.getState().activateBoost()
-      expect(state.skills.defence).toMatchObject({ level: 2, experience: 0 })
-      expect(state.skills.vitality).toMatchObject({ level: 99, experience: 0 })
-      expect(state.combat!.experienceBySkill).toMatchObject({ defence: 1 })
-      expect(state.combat!.experienceBySkill?.vitality).toBeUndefined()
+      const afterBoost = useGameStore.getState().state
+      expect(afterBoost.skills.defence).toMatchObject({ level: 2, experience: 0 })
+      expect(afterBoost.skills.vitality).toMatchObject({ level: 99, experience: 0 })
+      expect(afterBoost.combat!.experienceBySkill).toMatchObject({ defence: 1 })
+      expect(afterBoost.combat!.experienceBySkill?.vitality).toBeUndefined()
       const capped = useGameStore.getState().state
       capped.skills.defence = { level: 99, experience: 0, mastery: 0 }
       capped.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
@@ -489,11 +495,12 @@ describe('production commands', () => {
       state.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
       useGameStore.setState({ state })
       expect(useGameStore.getState().activateBoost()).toBe('activity')
-      expect(state.boost!.activeFrom).toBe(now)
-      expect(state.boost!.activeUntil).toBe(now + 15000)
-      expect(state.combat!.experienceBySkill).toEqual({})
-      expect(state.skills.defence.experience).toBe(0)
-      expect(state.skills.vitality.experience).toBe(0)
+      const boosted = useGameStore.getState().state
+      expect(boosted.boost!.activeFrom).toBe(now)
+      expect(boosted.boost!.activeUntil).toBe(now + 15000)
+      expect(boosted.combat!.experienceBySkill).toEqual({})
+      expect(boosted.skills.defence.experience).toBe(0)
+      expect(boosted.skills.vitality.experience).toBe(0)
       const current = useGameStore.getState().state
       current.boost = { readyAt: now - 1, expiresAt: now + 1000, activeUntil: 0 }
       useGameStore.setState({ state: { ...current } })
@@ -514,8 +521,9 @@ describe('production commands', () => {
       useGameStore.setState({ state })
       const summary = useGameStore.getState().tick(100000)
       expect(summary?.actionsCompleted).toBe(3)
-      expect(state.activityProgressMs).toBe(25000)
-      expect(state.boost!.readyAt).toBeGreaterThan(100000)
+      const ticked = useGameStore.getState().state
+      expect(ticked.activityProgressMs).toBe(25000)
+      expect(ticked.boost!.readyAt).toBeGreaterThan(100000)
     } finally {
       clock.mockRestore()
     }
@@ -592,15 +600,15 @@ describe('production commands', () => {
   })
 
   it('persists a completed contract and its payout together without paying it again', () => {
-    const state = useGameStore.getState().state
     useGameStore.getState().tick(60000)
-    expect(state.questProgress!.completedIds).toContain('salvage_sweep')
-    expect(state.credits).toBe(55)
-    expect(saveGame).toHaveBeenCalledWith(state)
+    const completed = useGameStore.getState().state
+    expect(completed.questProgress!.completedIds).toContain('salvage_sweep')
+    expect(completed.credits).toBe(55)
+    expect(saveGame).toHaveBeenCalledWith(completed)
     expect(useGameStore.getState().notice?.message).toContain('Contract complete')
     useGameStore.getState().stopActivity()
     useGameStore.getState().tick(60000)
-    expect(state.credits).toBe(55)
+    expect(useGameStore.getState().state.credits).toBe(55)
   })
   it('charges for storage expansion only when it can be purchased', () => {
     useGameStore.getState().expandInventory()
@@ -662,9 +670,10 @@ describe('production commands', () => {
     store.equipItem('salvage_tool')
     store.sellItem('salvage_tool', 1)
     store.sellItem('scrap_metal', 0.5)
-    expect(state.equipment?.utility).toBe('salvage_tool')
-    expect(state.inventory.scrap_metal).toBe(2)
-    expect(state.credits).toBe(50)
+    const unchanged = useGameStore.getState().state
+    expect(unchanged.equipment?.utility).toBe('salvage_tool')
+    expect(unchanged.inventory.scrap_metal).toBe(2)
+    expect(unchanged.credits).toBe(50)
     expect(useGameStore.getState().notice?.success).toBe(false)
   })
   it('removes sold charged-copy metadata so remaining copies cannot gain free charges', () => {
@@ -672,9 +681,110 @@ describe('production commands', () => {
     state.inventory.weapon_energy_sword_t0 = 3
     state.itemCharges = { weapon_energy_sword_t0: [0, 4, 9] }
     useGameStore.getState().sellItem('weapon_energy_sword_t0', 2)
-    expect(state.inventory.weapon_energy_sword_t0).toBe(1)
-    expect(state.itemCharges.weapon_energy_sword_t0).toEqual([9])
+    expect(useGameStore.getState().state.inventory.weapon_energy_sword_t0).toBe(1)
+    expect(useGameStore.getState().state.itemCharges?.weapon_energy_sword_t0).toEqual([9])
     useGameStore.getState().equipItem('weapon_energy_sword_t0')
     expect(useGameStore.getState().state.weaponState!.charges).toBe(9)
+  })
+})
+
+describe('autosave', () => {
+  it('starts a new gig at the current time after quiet idle ticks', async () => {
+    const now = 600_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const idle = createInitialState(0)
+      idle.activeActivityId = null
+      idle.boost = { readyAt: now + 60_000, expiresAt: now + 80_000, activeUntil: 0 }
+      useGameStore.setState({ state: idle, hydrated: true })
+      useGameStore.getState().tick(250)
+      expect(useGameStore.getState().state.lastUpdatedAt).toBe(0)
+
+      useGameStore.getState().startActivity('abandoned_alleyways')
+      const saved = structuredClone(vi.mocked(saveGame).mock.lastCall![0])
+      expect(saved.lastUpdatedAt).toBe(now)
+      expect(saved.activeActivityId).toBe('abandoned_alleyways')
+      vi.mocked(loadGame).mockResolvedValueOnce(saved)
+      clock.mockReturnValue(now + 1000)
+      useGameStore.setState({ hydrated: false })
+      await useGameStore.getState().hydrate()
+      expect(useGameStore.getState().state.activityProgressMs).toBe(1000)
+      expect(useGameStore.getState().state.inventory).toEqual(saved.inventory)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('publishes and autosaves a pharmaceutical expiring during idle', () => {
+    const now = 100_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const idle = createInitialState(now - 250)
+      idle.activeActivityId = null
+      idle.boost = { readyAt: now + 60_000, expiresAt: now + 80_000, activeUntil: 0 }
+      idle.combat!.activePharmaceutical = { itemId: 'overclock_t0', expiresAt: now }
+      useGameStore.setState({ state: idle, hydrated: true })
+      vi.mocked(saveGame).mockClear()
+      useGameStore.getState().tick(250)
+      const updated = useGameStore.getState().state
+      expect(updated).not.toBe(idle)
+      expect(updated.combat!.activePharmaceutical).toBeNull()
+      expect(idle.combat!.activePharmaceutical).not.toBeNull()
+      useGameStore.getState().autosave()
+      expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({
+        combat: expect.objectContaining({ activePharmaceutical: null }),
+      }))
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('skips unchanged idle sessions and writes after meaningful changes', () => {
+    useGameStore.getState().stopActivity()
+    useGameStore.getState().tick(250)
+    useGameStore.getState().autosave()
+    vi.mocked(saveGame).mockClear()
+    useGameStore.getState().tick(250)
+    useGameStore.getState().tick(250)
+    useGameStore.getState().autosave()
+    expect(saveGame).not.toHaveBeenCalled()
+
+    useGameStore.getState().startActivity('abandoned_alleyways')
+    vi.mocked(saveGame).mockClear()
+    useGameStore.getState().tick(250)
+    useGameStore.getState().autosave()
+    expect(saveGame).toHaveBeenCalledTimes(1)
+    useGameStore.getState().autosave()
+    expect(saveGame).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a failed autosave and reports the failure', async () => {
+    useGameStore.getState().tick(250)
+    vi.mocked(saveGame).mockClear()
+    vi.mocked(saveGame).mockRejectedValueOnce(new Error('disk full'))
+    useGameStore.getState().autosave()
+    await vi.waitFor(() => expect(useGameStore.getState().notice?.message).toContain('Autosave glitched: disk full'))
+    useGameStore.getState().autosave()
+    expect(saveGame).toHaveBeenCalledTimes(2)
+  })
+
+  it('publishes successful commands on new state snapshots and leaves failed commands unchanged', () => {
+    const live = useGameStore.getState().state
+    const liveInventory = live.inventory
+    useGameStore.getState().sellItem('missing_item', 1)
+    expect(useGameStore.getState().state).toBe(live)
+    expect(useGameStore.getState().state.inventory).toBe(liveInventory)
+    expect(saveGame).not.toHaveBeenCalled()
+
+    live.inventory = { scrap_metal: 2 }
+    useGameStore.setState({ state: live })
+    vi.mocked(saveGame).mockClear()
+    useGameStore.getState().sellItem('scrap_metal', 1)
+    const published = useGameStore.getState().state
+    expect(published).not.toBe(live)
+    expect(published.inventory).not.toBe(liveInventory)
+    expect(published.inventory.scrap_metal).toBe(1)
+    expect(live.inventory.scrap_metal).toBe(2)
+    expect(saveGame).toHaveBeenCalledTimes(1)
   })
 })

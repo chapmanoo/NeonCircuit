@@ -1,4 +1,4 @@
-export const currentVersion = '0.1.7'
+export const currentVersion = '0.1.8'
 export const legacyVersion = '0.0.1'
 
 export interface PatchNote {
@@ -9,6 +9,14 @@ export interface PatchNote {
 
 // Keep releases newest first and add an entry whenever currentVersion changes.
 export const patchNotes: PatchNote[] = [
+  {
+    version: '0.1.8',
+    title: 'A steadier signal',
+    changes: [
+      'A little maintenance under the hood keeps the circuit running more smoothly.',
+      'Memory shards get a closer check on import, and a recovery screen offers a way back if the interface glitches.',
+    ],
+  },
   {
     version: '0.1.7',
     title: 'A clearer circuit',

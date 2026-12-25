@@ -18,6 +18,21 @@ export class Inventory {
     this.state = state
   }
 
+  /** Rejects inventory data that would break slot arithmetic or reference unknown items. */
+  static validate(state: Pick<PlayerState, 'inventory' | 'inventoryCapacity' | 'inventoryModel'>, hasItem: (id: string) => boolean): void {
+    const { inventory, inventoryCapacity } = state
+    if (typeof inventory !== 'object' || inventory === null || Array.isArray(inventory)) throw new Error('Invalid saved inventory')
+    for (const [id, quantity] of Object.entries(inventory)) {
+      if (!hasItem(id)) throw new Error(`Invalid saved inventory: unknown item ${id}`)
+      if (!Number.isSafeInteger(quantity) || quantity < 0) throw new Error(`Invalid saved inventory quantity for ${id}`)
+    }
+    if (!Number.isSafeInteger(inventoryCapacity) || inventoryCapacity < 0) throw new Error('Invalid saved inventory capacity')
+    if (state.inventoryModel !== undefined && state.inventoryModel !== 'slots') throw new Error('Invalid saved inventory model')
+    if (state.inventoryModel === 'slots' && Inventory.slotsUsed(inventory) > inventoryCapacity) {
+      throw new Error('Invalid saved inventory capacity')
+    }
+  }
+
   static slotsFor(quantity: number): number {
     return quantity > 0 ? Math.ceil(quantity / Inventory.stackLimit) : 0
   }

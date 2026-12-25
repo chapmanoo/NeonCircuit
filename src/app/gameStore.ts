@@ -38,7 +38,7 @@ import { SkillUnlocks, stopLockedActivity } from '../domain/SkillUnlocks'
 import { PerformanceTracker } from '../domain/PerformanceTracker'
 import { resumeProgressedIdleOperator } from '../domain/ActivityRecovery'
 
-interface GameStore {
+export interface GameStore {
   state: PlayerState
   offlineSummary: SimulationSummary | null
   hydrated: boolean
@@ -57,6 +57,7 @@ interface GameStore {
   setPanelSize: (panelSize: DisplaySize) => void
   hydrate: () => Promise<void>
   tick: (elapsedMs: number) => SimulationSummary | null
+  autosave: () => void
   startActivity: (activityId: string, actions?: number) => void
   stopActivity: () => void
   sellItem: (itemId: string, quantity: number) => void
@@ -92,26 +93,57 @@ interface GameStore {
 
 const bays = (state: PlayerState) => new InstallationBays(state, installationRegistry, itemRegistry)
 
+export type GameActions = {
+  [K in keyof GameStore as GameStore[K] extends (...args: never[]) => unknown ? K : never]: GameStore[K]
+}
+
+/** Selects only the store's commands; they are stable, so subscribers never re-render for data changes. */
+export const selectActions = (store: GameStore): GameActions =>
+  Object.fromEntries(Object.entries(store).filter(([, value]) => typeof value === 'function')) as unknown as GameActions
+
+/** True when a simulated span produced anything worth saving or showing the player. */
+function hasSimulatedChanges(summary: SimulationSummary): boolean {
+  const populated = (record?: Record<string, number>) => !!record && Object.keys(record).length > 0
+  return summary.actionsCompleted > 0 || summary.experienceGained > 0 || summary.currencyGained > 0 || summary.currencySpent > 0 ||
+    populated(summary.itemsAcquired) || populated(summary.itemsConsumed) || populated(summary.skillExperienceGained) ||
+    populated(summary.petExperienceGained) || populated(summary.petLevelsGained) ||
+    !!summary.questsCompleted?.length || !!summary.petsAcquired?.length || !!summary.gearReturned?.length ||
+    summary.interruption !== 'none' || !!summary.interruptionMessage || !!summary.completionMessage
+}
+
 const contentErrors = validateContent()
 if (contentErrors.length) throw new Error(`Invalid game content:\n${contentErrors.join('\n')}`)
 
-export const useGameStore = create<GameStore>((set, get) => {
+export const useGameStore = create<GameStore>((set, get, api) => {
   let hydration: Promise<void> | null = null
+  // Tracks whether the in-memory state differs from the last snapshot handed to persistence.
+  let unsaved = false
+  api.subscribe((current, previous) => {
+    if (current.state !== previous.state) unsaved = true
+  })
   const snapshot = (state: PlayerState): PlayerState => {
     new QuestJournal(state).update()
     new FactionNetwork(state).refresh(Date.now())
     return { ...state }
   }
+  const cloneState = (state: PlayerState): PlayerState => structuredClone(state)
   const persist = (state: PlayerState) => {
-    void saveGame(state).catch((error: unknown) => set({
-      notice: { success: false, message: `Memory sync failed: ${error instanceof Error ? error.message : String(error)}` },
-    }))
+    unsaved = false
+    void saveGame(state).catch((error: unknown) => {
+      unsaved = true
+      set({ notice: { success: false, message: `Memory sync failed: ${error instanceof Error ? error.message : String(error)}` } })
+    })
   }
   const command = (run: (state: PlayerState) => CommandResult) => {
-    const state = get().state
+    const state = cloneState(get().state)
     const notice = run(state)
-    set({ state: notice.success ? snapshot(state) : { ...state }, notice })
-    if (notice.success) persist(state)
+    if (notice.success) {
+      const next = snapshot(state)
+      set({ state: next, notice })
+      persist(next)
+    } else {
+      set({ notice })
+    }
   }
   return ({
   state: createInitialState(),
@@ -121,7 +153,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   notice: null,
   dismissNotice: () => set({ notice: null }),
   resetPerformanceLog: () => {
-    const previous = get().state
+    const previous = cloneState(get().state)
     const state = {
       ...previous,
       performance: PerformanceTracker.empty(),
@@ -131,7 +163,8 @@ export const useGameStore = create<GameStore>((set, get) => {
     persist(state)
   },
   dismissPatchNotes: () => {
-    const state = { ...get().state, lastSeenVersion: currentVersion }
+    const state = cloneState(get().state)
+    state.lastSeenVersion = currentVersion
     set({ state })
     persist(state)
   },
@@ -158,7 +191,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   },
   setTutorialStage: (stage) => {
     if (!Number.isSafeInteger(stage) || stage < 0 || stage > 5) return
-    const current = { ...get().state }
+    const current = cloneState(get().state)
     if (stage === 1) new TutorialReplay(current).begin()
     const { replay, ...tutorial } = current.tutorial ?? { stage: 5, fieldGuideUnlocked: true }
     const state = { ...current, tutorial: {
@@ -169,13 +202,13 @@ export const useGameStore = create<GameStore>((set, get) => {
     persist(state)
   },
   startTutorialReplay: () => {
-    const state = { ...get().state }
+    const state = cloneState(get().state)
     new TutorialReplay(state).start()
     set({ state })
     persist(state)
   },
   advanceTutorialReplay: () => {
-    const state = { ...get().state }
+    const state = cloneState(get().state)
     if (!new TutorialReplay(state).advance()) return
     set({ state })
     persist(state)
@@ -188,22 +221,32 @@ export const useGameStore = create<GameStore>((set, get) => {
   },
   setTrackedFactionOffer: (offerId) => command((state) => new FactionNetwork(state).track(offerId)),
   acceptFactionContract: (offerId) => {
-    const state = get().state
+    const state = cloneState(get().state)
     const notice = new FactionNetwork(state).accept(offerId)
-    set({ state: notice.success ? snapshot(state) : { ...state }, notice })
-    if (notice.success) persist(state)
+    if (notice.success) {
+      const next = snapshot(state)
+      set({ state: next, notice })
+      persist(next)
+    } else {
+      set({ notice })
+    }
   },
   acceptAndCompleteFactionContract: (offerId) => command((state) => new FactionNetwork(state).acceptAndComplete(offerId)),
   submitFactionContract: (offerId) => {
-    const state = get().state
+    const state = cloneState(get().state)
     const notice = new FactionNetwork(state).submit(offerId)
-    set({ state: notice.success ? snapshot(state) : { ...state }, notice })
-    if (notice.success) persist(state)
+    if (notice.success) {
+      const next = snapshot(state)
+      set({ state: next, notice })
+      persist(next)
+    } else {
+      set({ notice })
+    }
   },
   mulliganFactionOffer: (offerId) => command((state) => new FactionNetwork(state).mulligan(offerId)),
   cancelFactionContract: (offerId) => command((state) => new FactionNetwork(state).cancel(offerId)),
   dismissFactionOnboarding: () => {
-    const state = { ...get().state }
+    const state = cloneState(get().state)
     new FactionNetwork(state).dismissOnboarding()
     set({ state })
     persist(state)
@@ -229,7 +272,8 @@ export const useGameStore = create<GameStore>((set, get) => {
           const ready = bays(saved).readyCount(Date.now())
           const readyNotice = ready && new SkillUnlocks(saved).isUnlocked('automation')
             ? { success: true, message: `Rig grid ping: ${ready} installation${ready === 1 ? ' has a haul' : 's have hauls'} ready to collect in Automation.` } : null
-          set({ state: saved, offlineSummary: elapsed > 1000 ? summary : null, hydrated: true,
+          const quietIdle = wasIdle && !resumed && !hasSimulatedChanges(summary)
+          set({ state: saved, offlineSummary: elapsed > 1000 && !quietIdle ? summary : null, hydrated: true,
             notice: stopped ? { success: false, message: stopped } :
               summary.interruptionMessage ? { success: false, message: summary.interruptionMessage } :
               summary.completionMessage ? { success: true, message: summary.completionMessage } :
@@ -255,9 +299,11 @@ export const useGameStore = create<GameStore>((set, get) => {
 
   tick: (elapsedMs) => {
     if (!get().hydrated) return null
-    const state = get().state
+    const state = cloneState(get().state)
     const now = Date.now()
     const hadActionLimit = state.activityActionsRemaining !== undefined
+    const wasActive = !!state.activeActivityId
+    const hadActivePharmaceutical = !!state.combat?.activePharmaceutical
     const factionBefore = JSON.stringify(state.factionState)
     const stopped = stopLockedActivity(state)
     const summary = processElapsed(state, elapsedMs, undefined, now)
@@ -265,9 +311,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       summary.interruption = 'activity-invalid'
       summary.interruptionMessage = stopped
     }
-    if (state.boost && state.boost.activeUntil <= now && state.boost.expiresAt <= now) {
-      state.boost = createBoostState(now)
-    }
+    const boostRenewed = !!state.boost && state.boost.activeUntil <= now && state.boost.expiresAt <= now
+    if (boostRenewed) state.boost = createBoostState(now)
     const returned = summary.gearReturned?.length ? ` Lease up: ${summary.gearReturned.map((id) => items[id]?.name ?? id).join(', ')} went back to the rental desk.` : ''
     const acquiredPets = (summary.petsAcquired ?? []).map((id) => petRegistry.get(id)?.name ?? id)
     const levelledPets = Object.entries(summary.petLevelsGained ?? {}).map(([id, level]) =>
@@ -283,11 +328,25 @@ export const useGameStore = create<GameStore>((set, get) => {
       summary.questsCompleted?.length ? { success: true,
         message: `Contract complete: ${summary.questsCompleted.map((id) => questRegistry.get(id)!.name).join(', ')}. Your fixer wired the PLS and the skill XP is in your head.${petNotice}` } :
       acquiredPets.length || levelledPets.length ? { success: true, message: petNotice.trim() } : null
-    set({ state: { ...state }, ...(notice ? { notice } : {}) })
+    const factionChanged = factionBefore !== JSON.stringify(state.factionState)
+    const pharmaceuticalExpired = hadActivePharmaceutical && !state.combat?.activePharmaceutical
+    // An idle tick that changes nothing meaningful leaves the persisted snapshot valid, since offline processing re-derives it.
+    const quietIdle = !wasActive && !state.activeActivityId && !stopped && !boostRenewed && !factionChanged && !pharmaceuticalExpired &&
+      !notice && !hasSimulatedChanges(summary)
+    if (!quietIdle) set({ state: { ...state }, ...(notice ? { notice } : {}) })
     if (stopped || (hadActionLimit && (summary.actionsCompleted > 0 || state.activityActionsRemaining === undefined)) ||
-      summary.questsCompleted?.length || summary.petsAcquired?.length ||
-      factionBefore !== JSON.stringify(state.factionState)) persist(state)
+      summary.questsCompleted?.length || summary.petsAcquired?.length || factionChanged) persist(state)
     return summary
+  },
+
+  autosave: () => {
+    const { hydrated, state } = get()
+    if (!hydrated || !unsaved) return
+    unsaved = false
+    void saveGame(state).catch((error: unknown) => {
+      unsaved = true
+      set({ notice: { success: false, message: `Autosave glitched: ${error instanceof Error ? error.message : String(error)}` } })
+    })
   },
 
   startActivity: (activityId, actions) => {
@@ -295,7 +354,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({ notice: { success: false, message: 'That gig is off the grid.' } })
       return
     }
-    const state = get().state
+    const state = cloneState(get().state)
     const activity = activities[activityId]
     if (actions !== undefined && (!Number.isSafeInteger(actions) || actions < 1 ||
       activity instanceof CombatActivityDefinition || (!activity.inputs.length && !activity.currencyCost))) {
@@ -313,6 +372,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({ notice: { success: false, message: check.message ?? 'You do not have what this gig needs yet.' } })
       return
     }
+    if (!state.activeActivityId) state.lastUpdatedAt = Date.now()
     state.activeActivityId = activityId
     delete state.activityStopReason
     if (actions === undefined) delete state.activityActionsRemaining
@@ -328,7 +388,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   },
 
   stopActivity: () => {
-    const state = get().state
+    const state = cloneState(get().state)
     state.activeActivityId = null
     state.activityStopReason = 'manual'
     delete state.activityActionsRemaining
@@ -339,7 +399,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   },
 
   activateBoost: () => {
-    const state = get().state
+    const state = cloneState(get().state)
     const now = Date.now()
     const activity = state.activeActivityId ? activities[state.activeActivityId] : undefined
     if (!get().hydrated || !activity || !state.boost ||
@@ -374,7 +434,7 @@ export const useGameStore = create<GameStore>((set, get) => {
   },
 
   sellItem: (itemId, quantity) => {
-    const state = get().state
+    const state = cloneState(get().state)
     const item = items[itemId]
     const available = state.inventory[itemId] ?? 0
     if (!item || !Number.isSafeInteger(quantity) || quantity < 1 || available === 0) {
@@ -387,37 +447,57 @@ export const useGameStore = create<GameStore>((set, get) => {
   },
 
   equipItem: (itemId) => {
-    const state = get().state
+    const state = cloneState(get().state)
     const notice = new Equipment(state).equip(itemId)
-    if (notice.success) new TutorialReplay(state).confirmEquipment(itemId)
-    set({ state: notice.success ? snapshot(state) : { ...state }, notice })
-    if (notice.success) persist(state)
+    if (notice.success) {
+      new TutorialReplay(state).confirmEquipment(itemId)
+      const next = snapshot(state)
+      set({ state: next, notice })
+      persist(next)
+    } else {
+      set({ notice })
+    }
   },
   unequipItem: (slot) => {
-    const state = get().state
+    const state = cloneState(get().state)
     const notice = new Equipment(state).unequip(slot)
-    set({ state: notice.success ? snapshot(state) : { ...state }, notice })
-    if (notice.success) persist(state)
+    if (notice.success) {
+      const next = snapshot(state)
+      set({ state: next, notice })
+      persist(next)
+    } else {
+      set({ notice })
+    }
   },
   rentGear: (itemId, hours) => command((state) => new GearRental(state).rent(itemId, hours, Date.now())),
   expandInventory: () => {
-    const state = get().state
+    const state = cloneState(get().state)
     const notice = new InventoryExpansion(state).purchase()
-    set({ state: notice.success ? snapshot(state) : { ...state }, notice })
-    if (notice.success) persist(state)
+    if (notice.success) {
+      const next = snapshot(state)
+      set({ state: next, notice })
+      persist(next)
+    } else {
+      set({ notice })
+    }
   },
   rest: () => {
-    const state = get().state
+    const state = cloneState(get().state)
     const notice = new CombatSimulation().rest(state)
-    set({ state: notice.success ? snapshot(state) : { ...state }, notice })
-    if (notice.success) persist(state)
+    if (notice.success) {
+      const next = snapshot(state)
+      set({ state: next, notice })
+      persist(next)
+    } else {
+      set({ notice })
+    }
   },
   selectMedicine: (id) => {
     if (id !== null && !(items[id] instanceof HealingItem)) {
       set({ notice: { success: false, message: 'That is not a medical supply your auto-injector can use.' } })
       return
     }
-    const state = get().state
+    const state = cloneState(get().state)
     state.combat ??= initialCombatState()
     state.combat.healingItemId = id
     set({ state: snapshot(state), notice: null })
@@ -428,7 +508,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({ notice: { success: false, message: 'Auto-injector threshold must be a whole percentage from 1 to 95.' } })
       return
     }
-    const state = get().state
+    const state = cloneState(get().state)
     state.combat ??= initialCombatState()
     state.combat.healingThresholdPercent = percent
     set({ state: snapshot(state), notice: null })
@@ -439,7 +519,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({ notice: { success: false, message: 'That is not a combat stim your auto-injector can dose.' } })
       return
     }
-    const state = get().state
+    const state = cloneState(get().state)
     state.combat ??= initialCombatState()
     state.combat.pharmaceuticalId = id
     set({ state: snapshot(state), notice: null })
