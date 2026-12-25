@@ -4,6 +4,7 @@ import { items } from '../../content/items'
 import { skills } from '../../content/skills'
 import { currency } from '../../content/currency'
 import { petRegistry } from '../../content/pets'
+import { districtPool, districts } from '../../content/procurement'
 import type { FactionState, PetCollectionState, PetPalette, PlayerState, SecretDiscoveryId, SkillState } from '../../engine/types'
 import { EquipmentItem } from '../../domain/EquipmentItem'
 import { GearRental } from '../../domain/GearRental'
@@ -172,6 +173,9 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
     ? indexedActivities.filter((activity) =>
         [...activity.guaranteedDrops, ...activity.rareDrops].some((drop) => drop.itemId === selectedItem.id),
       )
+    : []
+  const marketSources = selectedItem
+    ? districts.flatMap((district) => districtPool(district).filter((entry) => entry.itemId === selectedItem.id).map((entry) => ({ district, entry })))
     : []
   const itemUses = selectedItem
     ? indexedActivities.filter((activity) =>
@@ -409,6 +413,8 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
                   {' '}{selectedPet.procurementOffer.price.toLocaleString()} {currency.symbol} (one-time purchase).</li>}
                 {selectedPet.activityDropChance !== undefined && <li>Any completed activity or combat victory:
                   {' '}{selectedPet.activityDropChance * 100}% chance. Drops stop after acquisition.</li>}
+                {selectedPet.marketSource && <li>{selectedPet.acquisitionDescription}
+                  {selectedPet.marketSource.kind === 'district-offer' && ` Offer price: ${districts.find((district) => district.petId === selectedPet.id)?.petPrice.toLocaleString()} ${currency.symbol}, one-time purchase.`}</li>}
                 {selectedPet.mergeFrom.length > 0 && <li>{selectedPet.acquisitionDescription} The merged companion starts at level 1, needs no upkeep, and has a +{PetProgression.maximumLevelBonusPercent}% action-speed bonus per effect at level 99.</li>}
               </ul>
               <h3>Experience & Levels</h3>
@@ -584,7 +590,18 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
                     </button>
                   ))}
                 </div>
-              ) : <p className="lumen-field-guide-note">No activities currently grant this item.</p>}
+              ) : marketSources.length ? null : <p className="lumen-field-guide-note">No activities currently grant this item.</p>}
+              {marketSources.length > 0 && <>
+                <h3>Market visits</h3>
+                <div className="lumen-field-guide-rewards">
+                  {marketSources.map(({ district, entry }) => (
+                    <button key={district.id} className="lumen-field-guide-reward" onClick={() => { setCategory('activities'); setSelectedId(district.activityId) }}>
+                      <PixelIcon kind="activity" id={district.activityId} />
+                      <span><strong>{district.name} market</strong><small>Level {district.level} Procurement · {entry.band}, about one per {Math.round(entry.checksPerFind).toLocaleString()} paid checks</small></span>
+                    </button>
+                  ))}
+                </div>
+              </>}
               <h3>Used in</h3>
               {itemUses.length ? (
                 <div className="lumen-field-guide-rewards">{itemUses.map((activity) => (
@@ -721,7 +738,7 @@ export function LumenFieldGuide({ playerState, playerSkills, inventory, activity
               </>}
               {selectedMechanicTopic === 'Progression Loop' && <>
                 <h3>Progression Loop</h3>
-                <p>All 22 active skills have activities through level 99. Gather salvage, ores, data and cultures; refine them into alloys, circuits, software and medicine; build equipment and implants; then tackle stronger enemies, networks and contracts. Procurement exchanges currency for supplies at a premium (double resale value plus a handling fee), so buying, crafting and selling never loops into profit. Streetwise monetises intelligence, and Operations uses drones to run businesses in the single primary activity slot. Level-99 activities remain useful for endgame gear and muscle memory.</p>
+                <p>All 22 active skills have activities through level 99. Gather salvage, ores, data and cultures; refine them into alloys, circuits, software and medicine; build equipment and implants; then tackle stronger enemies, networks and contracts. Procurement sends you into city districts: pay a fixed fee per check and your contacts find local stock, with at least one ordinary item every check, rare valuable finds and cards on a market board for expiring offers (the board only fills while that screen is open). Fees always exceed what the goods fence for, so visiting never loops into profit. Streetwise monetises intelligence, and Operations uses drones to run businesses in the single primary activity slot. Level-99 activities remain useful for endgame gear and muscle memory.</p>
               </>}
               {selectedMechanicTopic === 'Automation' && <>
                 <h3>Automation</h3>

@@ -1,4 +1,4 @@
-export const currentVersion = '0.1.7'
+export const currentVersion = '0.2.0'
 export const legacyVersion = '0.0.1'
 
 export interface PatchNote {
@@ -9,6 +9,26 @@ export interface PatchNote {
 
 // Keep releases newest first and add an entry whenever currentVersion changes.
 export const patchNotes: PatchNote[] = [
+  {
+    version: '0.2.0',
+    title: 'The city is your supply chain',
+    changes: [
+      'Procurement is now a city market: pay a fixed fee per check in a district and your contacts find local stock, with at least one ordinary item every check and rare valuable finds that grow likelier after a dry spell.',
+      'Eight districts open from Undercity to the Citadel. Each has its own contacts, stock and prices, and any ordinary item you could otherwise craft can turn up there.',
+      'Keep the market screen open during a visit to see the market board: expiring flash sales, bulk consignments, dealer offers and introductions. Expiry continues while you are away, and offers never appear while the screen is closed.',
+      'Passive visits are a complete route to level 99, online and offline, with a 24-hour offline cap. Active shopping earns more XP for a visible extra cost.',
+      'Nine new companions join the Menagerie: eight rare district offers that stay until bought or dismissed, and one rare find from any paid visit. Each has its own boosts and upkeep.',
+      'The three old delivery gigs are retired. A running delivery is stopped on load, your muscle memory carries over to the matching visit, and nothing is lost or rewarded.',
+    ],
+  },
+  {
+    version: '0.1.8',
+    title: 'A steadier signal',
+    changes: [
+      'A little maintenance under the hood keeps the circuit running more smoothly.',
+      'Memory shards get a closer check on import, and a recovery screen offers a way back if the interface glitches.',
+    ],
+  },
   {
     version: '0.1.7',
     title: 'A clearer circuit',

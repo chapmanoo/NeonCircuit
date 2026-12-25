@@ -5,6 +5,7 @@ import type { ActivityDefinition } from './Activity'
 import { itemRegistry } from '../content/items'
 import { EquipmentItem } from './EquipmentItem'
 import { CombatActivityDefinition } from './CombatActivity'
+import { MarketVisitActivity } from './MarketVisitActivity'
 import { PetCollection } from './PetCollection'
 import { petRegistry } from '../content/pets'
 import type { PetCatalogue } from './PetCollection'
@@ -23,6 +24,11 @@ export class ActivityModifiers {
 
   constructor(petCatalogue: PetCatalogue = petRegistry) {
     this.petCatalogue = petCatalogue
+  }
+
+  /** Procurement visits turn every duration reduction into the same percentage of extra XP per paid check. */
+  experienceMultiplier(activity: ActivityDefinition, state: PlayerState, now = Date.now()): number {
+    return activity instanceof MarketVisitActivity ? 1 + this.resolveDuration(activity, state, now).reductionPercent / 100 : 1
   }
 
   resolveDuration(activity: ActivityDefinition, state: PlayerState, now = Date.now()) {
@@ -54,6 +60,10 @@ export class ActivityModifiers {
       sources.push({ petId: modifier.petId, name: modifier.name, percent: modifier.durationReductionPercent })
     }
     const reductionPercent = Math.min(ActivityModifiers.maximumReductionPercent, sources.reduce((total, source) => total + source.percent, 0))
+    if (activity instanceof MarketVisitActivity) {
+      // Paid visits keep their posted cadence and fee; speed bonuses become XP efficiency instead.
+      return { durationMs: activity.durationMs, reductionPercent, sources }
+    }
     const weapon = itemRegistry.get(state.equipment?.weapon ?? '')
     const baseDuration = activity instanceof CombatActivityDefinition && weapon instanceof EquipmentItem && weapon.slot === 'weapon'
       ? weapon.weapon?.attackIntervalMs ?? activity.durationMs : activity.durationMs

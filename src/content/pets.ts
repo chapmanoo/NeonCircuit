@@ -1,5 +1,46 @@
 import { ContentRegistry } from '../domain/ContentRegistry'
 import { PetDefinition } from '../domain/Pet'
+import type { PetMarketSource } from '../domain/Pet'
+
+const hour = 60 * 60 * 1000
+const districtOffer = (home: string, next: string, nextLevel: number): string =>
+  `A rare offer that can appear on the ${home} market board while you visit, once ${next} opens at Procurement level ${nextLevel}. It stays until you buy or dismiss it.`
+const marketPet = (
+  id: string, name: string, description: string, feedItemId: string, feedHours: number,
+  skillIds: [string, string], marketSource: PetMarketSource, acquisition: string,
+) => new PetDefinition(id, name, description, { kind: 'fixed', itemId: feedItemId }, 1, feedHours * hour,
+  skillIds.map((skillId) => ({ skillId, durationReductionPercent: 3 })), undefined, acquisition, { marketSource })
+
+/** Companions found only through the Procurement market. */
+const marketPets: PetDefinition[] = [
+  marketPet('gutter_rat', 'Gutter Rat', 'A friendly charcoal rat with oversized ears, a patched harness and cyan whisker lights.',
+    'culture_t0', 2, ['scavenging', 'procurement'], { kind: 'district-offer', districtId: 'undercity' },
+    districtOffer('Undercity', 'Rust District', 10)),
+  marketPet('rivet_beetle', 'Rivet Beetle', 'A chunky rust-red mechanical beetle with a bolted shell and amber status eyes.',
+    'ore_t1', 3, ['extraction', 'refining'], { kind: 'district-offer', districtId: 'rust_district' },
+    districtOffer('Rust District', 'Neon Quarter', 25)),
+  marketPet('glimmer_gecko', 'Glimmer Gecko', 'A small violet gecko with a curled tail and mint neon toe pads.',
+    'culture_t2', 2, ['data_mining', 'streetwise'], { kind: 'district-offer', districtId: 'neon_quarter' },
+    districtOffer('Neon Quarter', 'Sprawl', 40)),
+  marketPet('courier_raccoon', 'Courier Raccoon', 'A masked grey raccoon carrying a tiny utility satchel with a teal clasp.',
+    'culture_t3', 3, ['fabrication', 'operations'], { kind: 'district-offer', districtId: 'sprawl' },
+    districtOffer('Sprawl', 'Corporate Sector', 55)),
+  marketPet('proxy_owl', 'Proxy Owl', 'A compact midnight-blue cyber-owl with round cyan lenses and tidy wing plating.',
+    'energy_t4', 4, ['programming', 'hacking'], { kind: 'district-offer', districtId: 'corporate_sector' },
+    districtOffer('Corporate Sector', 'Biotech District', 70)),
+  marketPet('bloom_axolotl', 'Bloom Axolotl', 'A peach-pink axolotl with soft green bioluminescent gills and a little nutrient collar.',
+    'culture_t5', 2, ['biocultivation', 'pharmacology'], { kind: 'district-offer', districtId: 'biotech_district' },
+    districtOffer('Biotech District', 'Dead Grid', 85)),
+  marketPet('static_moth', 'Static Moth', 'A small soot-black techno-moth with folded circuit-pattern wings and violet antenna lights.',
+    'energy_t6', 4, ['electronics', 'cybernetics'], { kind: 'district-offer', districtId: 'dead_grid' },
+    districtOffer('Dead Grid', 'Citadel', 99)),
+  marketPet('crown_fox', 'Crown Fox', 'A cream-and-indigo fox with large ears, a sweeping tail and a restrained cyan forehead crest.',
+    'culture_t7', 4, ['robotics', 'infiltration'], { kind: 'district-offer', districtId: 'citadel' },
+    'A rare offer that can appear on the Citadel market board while you visit, as soon as Citadel opens at Procurement level 99. It stays until you buy or dismiss it.'),
+  marketPet('pocket_pangolin', 'Pocket Pangolin', 'A round little bronze pangolin with overlapping plates and a tiny cyan-lit supply pouch.',
+    'culture_t0', 2, ['procurement', 'data_mining'], { kind: 'passive' },
+    'A very rare find on any completed paid Procurement visit check in any district, including while you are away.'),
+]
 
 const coloredSlimes = [
   new PetDefinition(
@@ -45,6 +86,7 @@ export const petRegistry = new ContentRegistry<PetDefinition>([
     { kind: 'fixed', itemId: 'wire_bundle' }, 1, 4 * 60 * 60 * 1000,
     [{ skillId: 'electronics', durationReductionPercent: 3 }, { skillId: 'robotics', durationReductionPercent: 3 }],
     { requiredLevel: 40, price: 35_000 }),
+  ...marketPets,
   new PetDefinition('prismatic_slime', 'Prismatic Slime', 'Six companions united into one shimmering, self-sustaining megaslime.',
     { kind: 'none' }, 1, 2 * 60 * 60 * 1000,
     coloredSlimes.flatMap((pet) => pet.modifiers), undefined,

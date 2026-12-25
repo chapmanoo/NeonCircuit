@@ -97,6 +97,8 @@ export interface PlayerState {
   gearLeases?: Partial<Record<EquipmentSlot, { itemId: string; expiresAt: number }>>
   /** Pet ownership and feed deadlines; absent for saves created before the menagerie. */
   pets?: PetCollectionState
+  /** Procurement market state; absent for saves created before the city market. */
+  procurement?: ProcurementState
   /** Timed activity boost schedule and active acceleration window. */
   boost?: BoostState
   /** Whether LUMEN-8 has explained each BOOST type. */
@@ -164,6 +166,60 @@ export interface FactionState {
   pendingFirstFactionId?: string
 }
 
+export type MarketOfferKind = 'flash' | 'bulk' | 'dealer' | 'introduction' | 'pet'
+
+export type MarketOfferReward =
+  | { type: 'item'; itemId: string; quantity: number }
+  | { type: 'pet'; petId: string }
+
+export interface MarketOffer {
+  id: string
+  districtId: string
+  contactId: string
+  kind: MarketOfferKind
+  reward: MarketOfferReward
+  price: number
+  experience: number
+  createdAt: number
+  /** Absolute expiry timestamp; absent for pet offers, which stay until bought or dismissed. */
+  expiresAt?: number
+}
+
+export interface MarketDistrictProgress {
+  /** Completed paid checks. */
+  checks: number
+  /** Successful flash-sale purchases. */
+  purchases: number
+  /** Consecutive paid checks without a valuable find. */
+  drought: number
+}
+
+export interface MarketFind {
+  districtId: string
+  itemId: string
+  quantity: number
+  valuable: boolean
+  at: number
+}
+
+export interface ProcurementState {
+  districtId: string
+  districts: Record<string, MarketDistrictProgress>
+  /** Permanently established contact IDs, shared across the account. */
+  contacts: string[]
+  offers: MarketOffer[]
+  offerSequence: number
+  /** Qualifying market-screen time towards the next arrival check. */
+  arrivalProgressMs: number
+  nextArrivalMs: number
+  /** A paid result that could not be delivered because the stash was full. */
+  pending?: { districtId: string; items: ActionReward[] }
+  recentFinds: MarketFind[]
+  /** One-time explanation shown after a legacy delivery gig was retired. */
+  migrationNotice?: string
+  marketBoardExplained?: boolean
+}
+
 export interface PetCollectionState {
   ownedIds: string[]
   activeId: string | null
@@ -214,6 +270,9 @@ export interface SimulationSummary {
   skillExperienceGained?: Record<string, number>
   questsCompleted?: string[]
   petsAcquired?: string[]
+  /** Paid market checks completed and contacts established during this span. */
+  marketChecks?: number
+  contactsEstablished?: string[]
   petExperienceGained?: Record<string, number>
   petLevelsGained?: Record<string, number>
   /** Leased equipment item IDs returned to the rental desk during this span. */

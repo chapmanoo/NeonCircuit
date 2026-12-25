@@ -23,6 +23,8 @@ import { PetCollection } from '../domain/PetCollection'
 import { TutorialReplay } from '../domain/TutorialReplay'
 import { FactionNetwork } from '../domain/FactionNetwork'
 import { PerformanceTracker } from '../domain/PerformanceTracker'
+import { ProcurementMarket, initialProcurementState } from '../domain/ProcurementMarket'
+import { isLegacyDelivery, migrateLegacyDeliveries } from '../domain/ProcurementMigration'
 
 export function experienceRequired(level: number): number {
   return new SkillProgression(createInitialState(0)).experienceRequired(level)
@@ -93,7 +95,7 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
     typeof state.boostGuidanceSeen.activity !== 'boolean' || typeof state.boostGuidanceSeen.combat !== 'boolean')) {
     throw new Error('Invalid saved BOOST guidance state')
   }
-  if (state.activityActionsRemaining !== undefined) {
+  if (state.activityActionsRemaining !== undefined && !isLegacyDelivery(state.activeActivityId)) {
     const activity = state.activeActivityId ? activities[state.activeActivityId] : undefined
     if (!Number.isSafeInteger(state.activityActionsRemaining) || state.activityActionsRemaining < 1 ||
       !activity || activity instanceof CombatActivityDefinition || (!activity.inputs.length && !activity.currencyCost)) {
@@ -106,8 +108,9 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
     weaponState: state.weaponState ? { ...state.weaponState } : null,
     itemCharges: Object.fromEntries(Object.entries(state.itemCharges ?? {}).map(([id, charges]) => [id, [...charges]])),
     combat: { ...initialCombatState(), ...state.combat } }
+  const migrationNotice = migrateLegacyDeliveries(upgraded)
   if (upgraded.activeActivityId) delete upgraded.activityStopReason
-  upgraded.performance = state.performance === undefined ? undefined : PerformanceTracker.restore(state.performance, upgraded)
+  upgraded.performance = upgraded.performance === undefined ? undefined : PerformanceTracker.restore(upgraded.performance, upgraded)
   const tutorial = state.tutorial
   if (tutorial !== undefined && (!tutorial || !Number.isSafeInteger(tutorial.stage) || tutorial.stage < 0 || tutorial.stage > 5 ||
     typeof tutorial.fieldGuideUnlocked !== 'boolean' ||
@@ -123,6 +126,7 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
     !Number.isFinite(state.boost.activeUntil) ||
     (state.boost.activeFrom !== undefined && (!Number.isFinite(state.boost.activeFrom) ||
       state.boost.activeFrom > state.boost.activeUntil))) throw new Error('Invalid saved boost state')
+  Inventory.validate(upgraded, (id) => itemRegistry.has(id))
   if (upgraded.inventoryModel !== 'slots') {
     upgraded.inventoryCapacity = InventoryExpansion.fromLegacyUnits(upgraded.inventoryCapacity, Inventory.slotsUsed(upgraded.inventory))
     upgraded.inventoryModel = 'slots'
@@ -192,6 +196,11 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
   upgraded.installations = InstallationBays.restore(state.installations, installationRegistry)
   upgraded.commissionedInstallations = InstallationBays.restoreCommissioned(state.commissionedInstallations, upgraded.installations, installationRegistry)
   upgraded.pets = PetCollection.restore(state.pets)
+  upgraded.procurement = ProcurementMarket.restore(state.procurement, upgraded.pets.ownedIds)
+  if (migrationNotice) {
+    upgraded.procurement ??= initialProcurementState()
+    upgraded.procurement.migrationNotice = migrationNotice
+  }
   const savedSecretDiscoveries: unknown = state.secretDiscoveries ?? []
   const validSecretDiscoveries = new Set<string>([
     'prismatic_slime',

@@ -15,6 +15,9 @@ import type { PlayerState, Rng, SimulationSummary } from './types'
 import { boostSpeedMultiplier, boostWindow } from './boost'
 import { FactionNetwork } from '../domain/FactionNetwork'
 import { PerformanceTracker } from '../domain/PerformanceTracker'
+import { MarketVisitActivity } from '../domain/MarketVisitActivity'
+import { ProcurementMarket } from '../domain/ProcurementMarket'
+import { districtById } from '../content/procurement'
 import { bestAvailableCryptoMiningActivity } from '../domain/ActivityRecovery'
 
 export class GameSimulation {
@@ -28,6 +31,7 @@ export class GameSimulation {
 
   processElapsed(state: PlayerState, elapsedMs: number, now: number = Date.now()): SimulationSummary {
     new FactionNetwork(state).refresh(now)
+    new ProcurementMarket(state, this.petCatalogue).expire(now)
     const journal = new QuestJournal(state)
     const actualElapsed = Math.max(0, elapsedMs)
     const elapsed = Math.min(actualElapsed, 24 * 60 * 60 * 1000)
@@ -158,26 +162,43 @@ export class GameSimulation {
       }
       const normalNeeded = Math.max(0, modifiers.resolveDuration(activity, state, clock).durationMs - progress)
       const boost = boostWindow(state.boost)
+      const market = activity instanceof MarketVisitActivity ? new ProcurementMarket(state, this.petCatalogue) : null
+      if (market) market.deliverPending(summary, journal)
       const boosted = clock >= boost.start && clock < boost.end
-      const speed = boosted ? boostSpeedMultiplier : 1
+      // BOOST never makes paid checks arrive faster; it raises their XP instead.
+      const speed = boosted && !market ? boostSpeedMultiplier : 1
       const needed = normalNeeded / speed
       const untilBoostBoundary = boosted ? boost.end - clock :
         clock < boost.start ? boost.start - clock : Number.POSITIVE_INFINITY
       const untilPetFeed = pets.nextFeedAt(clock) - clock
       const untilEvent = Math.min(untilReturn, untilPetFeed, untilBoostBoundary)
+      // BOOST never makes paid checks arrive faster. Boosted time instead earns the extra XP that doubled speed would
+      // have produced, accrued as time passes so it cannot depend on whether a check happens to finish inside the window.
+      const accrueBoost = (sliceMs: number) => {
+        if (!market || !boosted || !(activity instanceof MarketVisitActivity)) return
+        const bonus = activity.experience * modifiers.experienceMultiplier(activity, state, clock) *
+          (boostSpeedMultiplier - 1) * sliceMs / activity.durationMs
+        skillProgression.addExperience(activity.skillId, bonus)
+        summary.experienceGained += bonus
+        summary.skillExperienceGained ??= {}
+        summary.skillExperienceGained[activity.skillId] = (summary.skillExperienceGained[activity.skillId] ?? 0) + bonus
+        pets.awardPlayerExperience(bonus, summary, clock + sliceMs)
+      }
       if (untilEvent < needed && untilEvent < remaining) {
+        accrueBoost(untilEvent)
         progress += untilEvent * speed
         summary.simulatedMs += untilEvent
         remaining -= untilEvent
         continue
       }
       if (remaining < needed) {
+        accrueBoost(remaining)
         progress += remaining * speed
         summary.simulatedMs += remaining
         remaining = 0
         break
       }
-
+      accrueBoost(needed)
       if (!inventory.exchange(activity.inputs, activity.guaranteedDrops)) {
         throw new Error('Inventory transaction changed after its requirements were validated.')
       }
@@ -207,20 +228,28 @@ export class GameSimulation {
         }
       }
 
-      skillProgression.addExperience(activity.skillId, activity.experience)
-      pets.awardPlayerExperience(activity.experience, summary, clock + needed)
+      const completedAt = clock + needed
+      const experience = market
+        ? Math.round(activity.experience * modifiers.experienceMultiplier(activity, state, completedAt))
+        : activity.experience
+      skillProgression.addExperience(activity.skillId, experience)
+      pets.awardPlayerExperience(experience, summary, clock + needed)
       skill.mastery += activity.masteryExperience
       state.activityMastery ??= {}
       state.activityMastery[activity.id] = (state.activityMastery[activity.id] ?? 0) + activity.masteryExperience
       state.credits += activity.currencyReward
       performance.add('currencyEarned', 'Activities', activity.currencyReward)
       summary.currencyGained += activity.currencyReward
-      summary.experienceGained += activity.experience
+      summary.experienceGained += experience
       summary.skillExperienceGained ??= {}
-      summary.skillExperienceGained[activity.skillId] = (summary.skillExperienceGained[activity.skillId] ?? 0) + activity.experience
+      summary.skillExperienceGained[activity.skillId] = (summary.skillExperienceGained[activity.skillId] ?? 0) + experience
       summary.actionsCompleted += 1
       performance.add('activitiesCompleted', activity.id, 1)
-      pets.rollActivityDrops(activity.petDrops, this.rng, clock + needed, summary)
+      if (market && activity instanceof MarketVisitActivity) {
+        market.completeCheck(districtById(activity.districtId)!, clock + needed, this.rng, summary, journal)
+      } else {
+        pets.rollActivityDrops(activity.petDrops, this.rng, clock + needed, summary)
+      }
       journal.update(summary, clock + needed)
       if (state.activityActionsRemaining !== undefined) {
         state.activityActionsRemaining -= 1

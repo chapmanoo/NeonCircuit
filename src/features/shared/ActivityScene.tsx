@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { ActivityDefinition } from '../../domain/Activity'
 import { sceneSettings } from '../../domain/ActionScene'
@@ -72,18 +72,28 @@ export function ActivityScene({ activity, state, now, onBoost }: ActivityScenePr
   const enemyHealth = state.combat?.enemyHealth ?? 0
   const key = activity?.id ?? null
   const [beat, setBeat] = useState(() => freshBeat(key, state.activityProgressMs, health, enemyHealth))
+  const committedBeat = useRef(beat)
 
-  // Derive one-shot effect triggers from state transitions between renders.
-  if (beat.key !== key) {
-    setBeat(freshBeat(key, state.activityProgressMs, health, enemyHealth))
-  } else if (beat.progressMs !== state.activityProgressMs || beat.health !== health || beat.enemyHealth !== enemyHealth) {
-    const damage = beat.enemyHealth - enemyHealth
-    const taken = beat.health - health
-    setBeat({ ...beat, progressMs: state.activityProgressMs, health, enemyHealth,
-      actions: beat.actions + (state.activityProgressMs < beat.progressMs ? 1 : 0),
-      hits: beat.hits + (damage > 0 ? 1 : 0), lastDamage: damage > 0 ? damage : beat.lastDamage,
-      hurts: beat.hurts + (taken > 0 ? 1 : 0), lastTaken: taken > 0 ? taken : beat.lastTaken })
-  }
+  const progressMs = state.activityProgressMs
+
+  // Derive one-shot effect triggers from committed state transitions, tracked in a ref so effect replays are idempotent.
+  useEffect(() => {
+    const previous = committedBeat.current
+    let next = previous
+    if (previous.key !== key) {
+      next = freshBeat(key, progressMs, health, enemyHealth)
+    } else if (previous.progressMs !== progressMs || previous.health !== health || previous.enemyHealth !== enemyHealth) {
+      const damage = previous.enemyHealth - enemyHealth
+      const taken = previous.health - health
+      next = { ...previous, progressMs, health, enemyHealth,
+        actions: previous.actions + (progressMs < previous.progressMs ? 1 : 0),
+        hits: previous.hits + (damage > 0 ? 1 : 0), lastDamage: damage > 0 ? damage : previous.lastDamage,
+        hurts: previous.hurts + (taken > 0 ? 1 : 0), lastTaken: taken > 0 ? taken : previous.lastTaken }
+    }
+    if (next === previous) return
+    committedBeat.current = next
+    setBeat(next)
+  }, [key, progressMs, health, enemyHealth])
 
   const drop = activity && !encounter ? activity.guaranteedDrops[0] : undefined
   const label = scene.describe(activity?.name)

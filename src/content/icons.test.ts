@@ -40,9 +40,17 @@ describe('pixel artwork coverage', () => {
         const variant = iconRegistry.get(`pet:${pet.id}${palette.id === 'base' ? '' : `:${palette.id}`}`)!
         expect(variant.validate()).toEqual([])
       }
-      return JSON.stringify(icon.paths)
+      return JSON.stringify([icon.paths, icon.image])
     })
     expect(new Set(baseArt).size).toBe(petRegistry.all().length)
+    for (const pet of petRegistry.all().filter((entry) => entry.marketSource)) {
+      const base = iconRegistry.get(`pet:${pet.id}`)!
+      const golden = iconRegistry.get(`pet:${pet.id}:golden`)!
+      expect(base.frameSize, pet.id).toBe(32)
+      expect(base.image?.src, pet.id).toBeTruthy()
+      expect(golden.image?.src, pet.id).toBeTruthy()
+      expect(golden.image?.src, pet.id).not.toBe(base.image?.src)
+    }
     for (const color of ['green', 'purple', 'blue', 'red', 'black', 'white']) {
       expect(iconRegistry.get(`pet:prismatic_slime:${color}`)!.paths).toEqual(iconRegistry.get(`pet:${color}_slime`)!.paths)
     }
@@ -102,7 +110,7 @@ describe('pixel artwork coverage', () => {
   it('distinguishes gathering from production and depicts enemies rather than legacy training tracks', () => {
     const ore = iconRegistry.get('item:ore_t0')!
     const extraction = iconRegistry.get('activity:extract_ore_t0')!
-    const purchase = iconRegistry.get('activity:buy_ore_t0')!
+    const purchase = iconRegistry.get('activity:visit_market_t0')!
     expect(extraction.family).toBe(ore.family)
     expect(extraction.paths).not.toEqual(ore.paths)
     expect(extraction.paths).not.toEqual(purchase.paths)

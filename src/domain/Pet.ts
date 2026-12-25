@@ -16,10 +16,16 @@ export type PetFeedPolicy =
   | { readonly kind: 'player-selected' }
   | { readonly kind: 'none' }
 
+export type PetMarketSource =
+  | { readonly kind: 'district-offer'; readonly districtId: string }
+  | { readonly kind: 'passive' }
+
 export interface PetOptions {
   readonly activityDropChance?: number
   readonly mergeFrom?: readonly string[]
   readonly palettes?: readonly { readonly id: PetPalette; readonly name: string }[]
+  /** Companions found only through the Procurement market; never drops or fixed purchases. */
+  readonly marketSource?: PetMarketSource
 }
 
 export class PetDefinition extends ContentEntity {
@@ -34,6 +40,7 @@ export class PetDefinition extends ContentEntity {
   readonly acquisitionDescription?: string
   readonly activityDropChance?: number
   readonly mergeFrom: readonly string[]
+  readonly marketSource?: PetMarketSource
   readonly palettes: readonly { readonly id: PetPalette; readonly name: string }[]
 
   constructor(
@@ -60,6 +67,7 @@ export class PetDefinition extends ContentEntity {
     this.acquisitionDescription = acquisitionDescription
     this.activityDropChance = options.activityDropChance
     this.mergeFrom = options.mergeFrom ?? []
+    this.marketSource = options.marketSource
     this.palettes = options.palettes ?? [{ id: 'base', name: 'Base' }, { id: 'golden', name: 'Golden' }]
   }
 
@@ -77,6 +85,9 @@ export class PetDefinition extends ContentEntity {
     }
     if (new Set(this.mergeFrom).size !== this.mergeFrom.length || this.mergeFrom.includes(this.id)) {
       errors.push(`${this.id}: invalid merge ingredients`)
+    }
+    if (this.marketSource && (this.procurementOffer || this.activityDropChance !== undefined || this.mergeFrom.length)) {
+      errors.push(`${this.id}: market companions cannot have other acquisition routes`)
     }
     if (this.mergeFrom.length && (this.procurementOffer || this.activityDropChance !== undefined)) {
       errors.push(`${this.id}: merged pets cannot have other acquisition offers`)

@@ -15,6 +15,7 @@ import { itemRegistry } from '../content/items'
 import { EquipmentItem } from '../domain/EquipmentItem'
 import { compareVersions, currentVersion, notesSince } from '../content/patchNotes'
 import { SkillProgression } from '../domain/SkillProgression'
+import type { PlayerState } from './types'
 
 describe('progression engine', () => {
   it('creates a playable initial state', () => {
@@ -99,14 +100,15 @@ describe('progression engine', () => {
     expect(restored.lastSeenVersion).toBe('0.0.1')
     expect(state.lastSeenVersion).toBeUndefined()
     expect(upgradePlayerState(restored).lastSeenVersion).toBe('0.0.1')
-    expect(notesSince(restored.lastSeenVersion!).map((note) => note.version)).toEqual(['0.1.7', '0.1.6', '0.1.5', '0.1.4', '0.1.3', '0.1.2', '0.1.1', '0.1.0', '0.0.2'])
-    expect(notesSince('0.0.2').map((note) => note.version)).toEqual(['0.1.7', '0.1.6', '0.1.5', '0.1.4', '0.1.3', '0.1.2', '0.1.1', '0.1.0'])
-    expect(notesSince('0.1.2').map((note) => note.version)).toEqual(['0.1.7', '0.1.6', '0.1.5', '0.1.4', '0.1.3'])
-    expect(notesSince('0.1.6').map((note) => note.version)).toEqual(['0.1.7'])
+    expect(notesSince(restored.lastSeenVersion!).map((note) => note.version)).toEqual(['0.2.0', '0.1.8', '0.1.7', '0.1.6', '0.1.5', '0.1.4', '0.1.3', '0.1.2', '0.1.1', '0.1.0', '0.0.2'])
+    expect(notesSince('0.0.2').map((note) => note.version)).toEqual(['0.2.0', '0.1.8', '0.1.7', '0.1.6', '0.1.5', '0.1.4', '0.1.3', '0.1.2', '0.1.1', '0.1.0'])
+    expect(notesSince('0.1.2').map((note) => note.version)).toEqual(['0.2.0', '0.1.8', '0.1.7', '0.1.6', '0.1.5', '0.1.4', '0.1.3'])
+    expect(notesSince('0.1.6').map((note) => note.version)).toEqual(['0.2.0', '0.1.8', '0.1.7'])
+    expect(notesSince('0.1.7').map((note) => note.version)).toEqual(['0.2.0', '0.1.8'])
     expect(upgradePlayerState({ ...state, lastSeenVersion: '0.0.2' }).lastSeenVersion).toBe('0.0.2')
     expect(notesSince(currentVersion)).toEqual([])
     expect(compareVersions('0.0.10', '0.0.2')).toBeGreaterThan(0)
-    expect(() => upgradePlayerState({ ...state, lastSeenVersion: '0.2.0' })).toThrow('Unsupported saved game version')
+    expect(() => upgradePlayerState({ ...state, lastSeenVersion: '0.3.0' })).toThrow('Unsupported saved game version')
     expect(() => upgradePlayerState({ ...state, lastSeenVersion: 'bad' })).toThrow('Invalid saved game version')
   })
 
@@ -128,6 +130,24 @@ describe('progression engine', () => {
       const invalid = JSON.parse(JSON.stringify({ ...state, [key]: 'invalid' })) as typeof state
       expect(() => upgradePlayerState(invalid)).toThrow(`Invalid saved ${message}`)
     }
+  })
+
+  it('rejects malformed inventory saves and keeps valid slot and legacy inventories', () => {
+    const base = createInitialState(0)
+    const withInventory = (changes: Partial<PlayerState>) => ({ ...structuredClone(base), ...changes })
+    expect(upgradePlayerState(withInventory({ inventory: { scrap_metal: 3 } })).inventory).toEqual({ scrap_metal: 3 })
+    const legacy = upgradePlayerState(withInventory({ inventory: { scrap_metal: 3 }, inventoryCapacity: 200, inventoryModel: undefined }))
+    expect(legacy).toMatchObject({ inventoryModel: 'slots', inventory: { scrap_metal: 3 } })
+
+    for (const inventory of [{ not_an_item: 1 }, { scrap_metal: -1 }, { scrap_metal: 1.5 }, { scrap_metal: Number.MAX_SAFE_INTEGER + 1 },
+      { scrap_metal: '4' }, [], null] as unknown as PlayerState['inventory'][]) {
+      expect(() => upgradePlayerState(withInventory({ inventory }))).toThrow('Invalid saved inventory')
+    }
+    for (const inventoryCapacity of [-1, 12.5, Number.NaN]) {
+      expect(() => upgradePlayerState(withInventory({ inventoryCapacity }))).toThrow('Invalid saved inventory capacity')
+    }
+    expect(() => upgradePlayerState(withInventory({ inventory: { scrap_metal: 99_999 * 25 } }))).toThrow('Invalid saved inventory capacity')
+    expect(() => upgradePlayerState(withInventory({ inventory: { scrap_metal: -1 }, inventoryModel: undefined }))).toThrow('Invalid saved inventory')
   })
 
   describe('Crypto-mining and cross-skill mastery', () => {

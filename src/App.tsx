@@ -9,9 +9,13 @@ import { PerformanceLog } from './features/performanceLog/PerformanceLog'
 import { currency } from './content/currency'
 import { lumen8 } from './content/npcs'
 import { currentVersion, legacyVersion, notesSince } from './content/patchNotes'
-import { useGameStore } from './app/gameStore'
+import { useGameStore, selectActions } from './app/gameStore'
 import { experienceRequired, inventorySlotsUsed, upgradePlayerState } from './engine/progression'
 import { saveGame } from './engine/persistence'
+import { useShallow } from 'zustand/react/shallow'
+import { publishClock, readClock } from './app/clock'
+import { Clocked } from './app/Clocked'
+import { downloadSave } from './engine/saveExport'
 import { LumenFieldGuide } from './features/lumenFieldGuide/LumenFieldGuide'
 import type { FieldGuideExpandedGroups } from './features/lumenFieldGuide/LumenFieldGuide'
 import { ActivityModifiers } from './domain/ActivityModifiers'
@@ -39,6 +43,8 @@ import { CityBackdrop } from './features/shared/CityBackdrop'
 import { HealthBar } from './features/shared/HealthBar'
 import { SellPanel } from './features/inventory/SellPanel'
 import { AutomationPanel } from './features/automation/AutomationPanel'
+import { ProcurementPanel } from './features/procurement/ProcurementPanel'
+import { MarketVisitActivity } from './domain/MarketVisitActivity'
 import { AutomationSummary } from './features/automation/AutomationSummary'
 import { PatchNotes } from './features/shared/PatchNotes'
 import { InstallationBays } from './domain/InstallationBays'
@@ -100,10 +106,15 @@ function CombatHeaderSkill({ definition, skill, state }: { definition: SkillDefi
 function HeaderHealth({ state }: { state: PlayerState }) {
   const maximum = combatSimulation.maximumHealth(state)
   const health = Math.max(0, Math.min(state.combat?.health ?? 100, maximum))
-  const [change, setChange] = useState({ health, delta: 0, version: 0 })
-  if (change.health !== health) {
-    setChange({ health, delta: health - change.health, version: change.version + 1 })
-  }
+  const [change, setChange] = useState({ delta: 0, version: 0 })
+  const previousHealth = useRef(health)
+
+  useEffect(() => {
+    if (previousHealth.current === health) return
+    const delta = health - previousHealth.current
+    previousHealth.current = health
+    setChange((current) => ({ delta, version: current.version + 1 }))
+  }, [health])
 
   useEffect(() => {
     if (!change.version) return
@@ -127,8 +138,13 @@ function HeaderHealth({ state }: { state: PlayerState }) {
 }
 
 function App() {
-  const store = useGameStore()
-  const state = store.state
+  const hydrated = useGameStore((current) => current.hydrated)
+  const state = useGameStore((current) => current.state)
+  const activeTab = useGameStore((current) => current.activeTab)
+  const notice = useGameStore((current) => current.notice)
+  const offlineSummary = useGameStore((current) => current.offlineSummary)
+  const actions = useGameStore(useShallow(selectActions))
+  const store = { ...actions, hydrated, state, activeTab, notice, offlineSummary }
   const skillUnlocks = new SkillUnlocks(state)
   const lastSeenVersion = state.lastSeenVersion ?? legacyVersion
   const [saleItemId, setSaleItemId] = useState<string | null>(null)
@@ -153,8 +169,8 @@ function App() {
   const patchDialog = useRef<HTMLElement>(null)
   const topbar = useRef<HTMLElement>(null)
   const showPatchNotes = store.hydrated && !store.offlineSummary && lastSeenVersion !== currentVersion
-  const lastTick = useRef(Date.now())
-  const [clock, setClock] = useState(() => Date.now())
+  const lastTick = useRef(0)
+  const { hydrate, tick } = actions
   const tutorialVisible = store.hydrated && !store.offlineSummary && !showPatchNotes && (state.tutorial?.stage ?? 5) < 5
   const tutorialIntro = tutorialVisible && (state.tutorial?.stage ?? 0) === 0
   const pendingFactionId = state.factionState?.pendingFirstFactionId
@@ -217,20 +233,21 @@ function App() {
   }, [showPatchNotes])
 
   useEffect(() => {
-    void store.hydrate()
-  }, [store.hydrate])
+    void hydrate()
+  }, [hydrate])
 
   useEffect(() => {
-    if (!store.hydrated) return
+    if (!hydrated) return
     lastTick.current = Date.now()
+    publishClock(lastTick.current)
     const timer = window.setInterval(() => {
       const now = Date.now()
-      store.tick(now - lastTick.current)
+      publishClock(now)
+      tick(now - lastTick.current)
       lastTick.current = now
-      setClock(now)
     }, 250)
     return () => window.clearInterval(timer)
-  }, [store.tick, store.hydrated])
+  }, [tick, hydrated])
 
   useEffect(() => {
     if (!boostGuidancePrompt) return
@@ -239,15 +256,12 @@ function App() {
   }, [boostGuidancePrompt])
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      const current = useGameStore.getState()
-      if (current.hydrated) void saveGame(current.state).catch((error: unknown) => {
-        useGameStore.setState({ notice: { success: false, message: `Autosave glitched: ${error instanceof Error ? error.message : String(error)}` } })
-      })
-    }, 5000)
+    const timer = window.setInterval(() => useGameStore.getState().autosave(), 5000)
     return () => window.clearInterval(timer)
   }, [])
 
+  // Components that must move while nothing else changes read the clock through <Clocked>; this value serves renders that already update.
+  const clock = readClock()
   const skill = state.skills[selectedSkillId]
   const active = state.activeActivityId ? activities[state.activeActivityId] : null
   const activeDuration = active ? activityModifiers.resolveDuration(active, state, clock) : null
@@ -257,7 +271,7 @@ function App() {
   const supplyEstimate = active ? activitySupplyEstimate.estimate(active, state, clock) : null
   const boost = boostWindow(state.boost)
   const boostActive = !!active && !(active instanceof CombatActivityDefinition) && boost.start <= clock && boost.end > clock
-  const displayedDurationMs = boostActive && active ? (activeDuration?.durationMs ?? active.durationMs) / boostSpeedMultiplier : (activeDuration?.durationMs ?? active?.durationMs)
+  const displayedDurationMs = boostActive && active && !(active instanceof MarketVisitActivity) ? (activeDuration?.durationMs ?? active.durationMs) / boostSpeedMultiplier : (activeDuration?.durationMs ?? active?.durationMs)
   const progress = activeDuration ? Math.min(100, (state.activityProgressMs / activeDuration.durationMs) * 100) : 0
   const inventoryUsed = inventorySlotsUsed(state)
   const expansion = new InventoryExpansion(state)
@@ -314,15 +328,7 @@ function App() {
     .sort((left, right) => items[left.itemId].name.localeCompare(items[right.itemId].name) || left.index - right.index)
   const inventoryCategories = Array.from(new Set(visibleInventory.map(({ itemId }) => items[itemId].category))).sort()
 
-  const exportSave = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `cyberpunk-idle-save-${new Date().toISOString().slice(0, 10)}.json`
-    anchor.click()
-    URL.revokeObjectURL(url)
-  }
+  const exportSave = () => downloadSave(state)
 
   const importSave = async (file: File) => {
     try {
@@ -464,7 +470,8 @@ function App() {
               <div className="play-layout">
               <aside className="play-rail" aria-label="Operator status">
               {store.activeTab === 'overview' && <NextContract state={state} onOpen={() => store.setTab('quests')} />}
-              {store.activeTab === 'overview' && skillUnlocks.isUnlocked(InstallationBays.skillId) && <AutomationSummary state={state} now={clock} onOpen={() => selectSkill(InstallationBays.skillId)} />}
+              {store.activeTab === 'overview' && skillUnlocks.isUnlocked(InstallationBays.skillId) && <Clocked>{(now) =>
+                <AutomationSummary state={state} now={now} onOpen={() => selectSkill(InstallationBays.skillId)} />}</Clocked>}
 
               {active ? (
                 <section className="action-panel">
@@ -492,7 +499,7 @@ function App() {
                     SUPPLY CLOCK // Combat use varies with the fight; ammo, patches and stims have no reliable countdown.
                   </p>}
                   {activeDuration && activeDuration.sources.length > 0 && (
-                    <p className="reward-line">Rig bonuses: {activeDuration.reductionPercent}% shorter actions
+                    <p className="reward-line">Rig bonuses: {activeDuration.reductionPercent}% {active instanceof MarketVisitActivity ? 'extra XP per check' : 'shorter actions'}
                       {' ('}{activeDuration.sources.map((source) => source.name).join(', ')}{')'}
                     </p>
                   )}
@@ -530,9 +537,13 @@ function App() {
                 {skills[selectedSkillId].category === 'combat' ?
                   <EncounterList state={state} showLocked={showLocked} search={activitySearch} onStart={store.startActivity}
                     onSource={(id, name) => { if (selectSkill(id)) { setShowLocked(true); setActivitySearch(name) } }} /> :
+                  selectedSkillId === 'procurement' ?
+                  <ProcurementPanel state={state} onTravel={store.travelToDistrict} onStart={store.startActivity} onStop={store.stopActivity}
+                    onBuy={store.buyMarketOffer} onDismiss={store.dismissMarketOffer} onItemClick={openItem}
+                    onExplainBoard={store.explainMarketBoard} onDismissNotice={store.dismissMarketNotice} onScreenOpen={store.setMarketScreenOpen} /> :
                   skills[selectedSkillId].category === 'passive' ?
-                  <AutomationPanel state={state} now={clock} onBuild={store.buildInstallation} onStart={store.startInstallation}
-                    onCollect={store.collectInstallation} onCollectAll={store.collectAllInstallations} onDecommission={store.decommissionInstallation} onItemClick={openItem} /> :
+                  <Clocked>{(now) => <AutomationPanel state={state} now={now} onBuild={store.buildInstallation} onStart={store.startInstallation}
+                                      onCollect={store.collectInstallation} onCollectAll={store.collectAllInstallations} onDecommission={store.decommissionInstallation} onItemClick={openItem} />}</Clocked> :
                   <>
                 <SkillProgressionPanel state={state} skillId={selectedSkillId} />
                 <div className="section-heading"><h2>{skills[selectedSkillId].name} Activities</h2><span>LEVEL {skill.level}</span></div>
@@ -734,15 +745,15 @@ function App() {
             }} />}
 
           {store.activeTab === 'factions' && state.factionState?.unlockedFactionIds.length && (
-            <FactionPage state={state} now={clock}
+            <Clocked>{(now) => <FactionPage state={state} now={now}
               onAccept={store.acceptFactionContract} onSubmit={store.submitFactionContract}
               onAcceptAndComplete={store.acceptAndCompleteFactionContract}
               onMulligan={store.mulliganFactionOffer} onCancel={store.cancelFactionContract}
-              onTrack={store.setTrackedFactionOffer} />
+              onTrack={store.setTrackedFactionOffer} />}</Clocked>
           )}
 
-          {store.activeTab === 'pets' && <PetPage state={state} now={clock} onSetActive={store.setActivePet}
-            onPurchase={store.purchasePet} onSetFeedItem={store.setPetFeedItem} onSetPalette={store.setPetPalette} onMerge={store.mergePets} />}
+          {store.activeTab === 'pets' && <Clocked>{(now) => <PetPage state={state} now={now} onSetActive={store.setActivePet}
+            onPurchase={store.purchasePet} onSetFeedItem={store.setPetFeedItem} onSetPalette={store.setPetPalette} onMerge={store.mergePets} />}</Clocked>}
 
           {store.activeTab === 'lumen-field-guide' && (
             <LumenFieldGuide key={lumenFieldGuideItemId ?? 'home'} initialItemId={lumenFieldGuideItemId} expandedGroups={fieldGuideExpandedGroups} onExpandedGroupsChange={setFieldGuideExpandedGroups} playerState={state} playerSkills={state.skills} inventory={state.inventory} activityMastery={state.activityMastery ?? {}} balance={state.credits} equipment={state.equipment ?? {}} pets={state.pets} factions={state.factionState} onOpenActivity={openActivity} onOpenSkill={(id) => { if (selectSkill(id)) store.setTab('overview') }}
@@ -822,7 +833,7 @@ function App() {
       {!store.offlineSummary && !showPatchNotes && !factionOnboardingVisible &&
         (!tutorialVisible || (!tutorialIntro && !!state.trackedContractId)) && <div className={`contract-tracker-stack${tutorialVisible ? ' tutorial-tracker-stack' : ''}`}>
         <ContractTracker state={state} onClose={() => store.setTrackedContract(null)} />
-        {!tutorialVisible && <FactionTracker state={state} now={clock} onClose={() => store.setTrackedFactionOffer(null)} />}
+        {!tutorialVisible && state.factionState?.trackedOfferId && <Clocked>{(now) => <FactionTracker state={state} now={now} onClose={() => store.setTrackedFactionOffer(null)} />}</Clocked>}
       </div>}
 
       {store.offlineSummary && (
@@ -831,6 +842,8 @@ function App() {
             <small>UPLINK RESTORED</small>
             <h2>While You Were Offline</h2>
             <p>{Math.floor(store.offlineSummary.elapsedMs / 3600000)}h off-grid · {store.offlineSummary.actionsCompleted} actions completed</p>
+            {store.offlineSummary.marketChecks ? <p>Paid market checks: {store.offlineSummary.marketChecks.toLocaleString()}</p> : null}
+            {store.offlineSummary.contactsEstablished?.length ? <p>New market contacts: {store.offlineSummary.contactsEstablished.join(', ')}</p> : null}
             <p>+{store.offlineSummary.currencyGained} {currency.symbol} / +{store.offlineSummary.experienceGained} XP</p>
             {store.offlineSummary.questsCompleted?.length ? <><h3>Contracts paid out</h3><ul>
               {store.offlineSummary.questsCompleted.map((id) => <li key={id}>{questRegistry.get(id)!.name}</li>)}

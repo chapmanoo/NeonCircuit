@@ -25,6 +25,63 @@ function summary(): SimulationSummary {
   }
 }
 
+describe('market companions', () => {
+  const roster = [
+    { id: 'gutter_rat', food: 'culture_t0', hours: 2, skills: ['scavenging', 'procurement'], source: { kind: 'district-offer', districtId: 'undercity' } },
+    { id: 'rivet_beetle', food: 'ore_t1', hours: 3, skills: ['extraction', 'refining'], source: { kind: 'district-offer', districtId: 'rust_district' } },
+    { id: 'glimmer_gecko', food: 'culture_t2', hours: 2, skills: ['data_mining', 'streetwise'], source: { kind: 'district-offer', districtId: 'neon_quarter' } },
+    { id: 'courier_raccoon', food: 'culture_t3', hours: 3, skills: ['fabrication', 'operations'], source: { kind: 'district-offer', districtId: 'sprawl' } },
+    { id: 'proxy_owl', food: 'energy_t4', hours: 4, skills: ['programming', 'hacking'], source: { kind: 'district-offer', districtId: 'corporate_sector' } },
+    { id: 'bloom_axolotl', food: 'culture_t5', hours: 2, skills: ['biocultivation', 'pharmacology'], source: { kind: 'district-offer', districtId: 'biotech_district' } },
+    { id: 'static_moth', food: 'energy_t6', hours: 4, skills: ['electronics', 'cybernetics'], source: { kind: 'district-offer', districtId: 'dead_grid' } },
+    { id: 'crown_fox', food: 'culture_t7', hours: 4, skills: ['robotics', 'infiltration'], source: { kind: 'district-offer', districtId: 'citadel' } },
+    { id: 'pocket_pangolin', food: 'culture_t0', hours: 2, skills: ['procurement', 'data_mining'], source: { kind: 'passive' } },
+  ]
+
+  it('adds exactly nine market-only companions with distinct boost pairs', () => {
+    const market = petRegistry.all().filter((pet) => pet.marketSource)
+    expect(market.map((pet) => pet.id)).toEqual(roster.map((entry) => entry.id))
+    expect(new Set(market.map((pet) => pet.modifiers.map((modifier) => modifier.skillId).sort().join())).size).toBe(9)
+    for (const pet of market) {
+      expect(pet.procurementOffer, pet.id).toBeUndefined()
+      expect(pet.activityDropChance, pet.id).toBeUndefined()
+      expect(pet.mergeFrom, pet.id).toEqual([])
+      expect(petRegistry.get('prismatic_slime')!.mergeFrom).not.toContain(pet.id)
+    }
+  })
+
+  it.each(roster)('feeds, boosts and gilds $id like the existing companions', ({ id, food, hours, skills, source }) => {
+    const pet = petRegistry.get(id)!
+    expect(pet.marketSource).toEqual(source)
+    expect(pet.feedPolicy).toEqual({ kind: 'fixed', itemId: food })
+    expect(pet.feedIntervalMs).toBe(hours * 3_600_000)
+    expect(pet.modifiers.map((modifier) => [modifier.skillId, modifier.durationReductionPercent])).toEqual(skills.map((skill) => [skill, 3]))
+    const state = createInitialState(0)
+    const collection = new PetCollection(state)
+    expect(collection.purchase(id, 0).success).toBe(false)
+    expect(collection.acquire(id, 0)).toBe(true)
+    expect(collection.acquire(id, 0)).toBe(false)
+    expect(collection.modifiers(skills[0], 1)[0].durationReductionPercent).toBe(3)
+    collection.activate(id, 1)
+    expect(collection.modifiers(skills[0], 1)[0].durationReductionPercent).toBe(6)
+    collection.activate(null, 2)
+    state.pets!.progress[id].level = PetProgression.maximumLevel
+    expect(collection.setPalette(id, 'golden').success).toBe(true)
+    expect(state.secretDiscoveries).toContain(`golden_palette:${id}`)
+    const restored = upgradePlayerState(JSON.parse(JSON.stringify(state)) as typeof state)
+    expect(restored.pets!.palettes[id]).toBe('golden')
+    expect(restored.secretDiscoveries).toContain(`golden_palette:${id}`)
+  })
+
+  it('never awards market companions from ordinary activity drops', () => {
+    const state = createInitialState(0)
+    const collection = new PetCollection(state)
+    const result = summary()
+    collection.rollActivityDrops([], () => 0, 0, result)
+    expect(state.pets!.ownedIds.filter((id) => petRegistry.get(id)?.marketSource)).toEqual([])
+  })
+})
+
 describe('PetCollection', () => {
   it.each([
     { id: 'nova_ferret', level: 10, price: 5_000, food: 'culture_t0', hours: 1, skills: ['scavenging', 'infiltration'] },
