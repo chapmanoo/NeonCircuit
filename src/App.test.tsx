@@ -16,6 +16,7 @@ import { FactionNetwork } from './domain/FactionNetwork'
 import type { PlayerState } from './engine/types'
 import { currentVersion } from './content/patchNotes'
 import { questRegistry } from './content/quests'
+import { publishClock } from './app/clock'
 
 vi.mock('./engine/persistence', () => ({
   loadGame: vi.fn(async () => null),
@@ -239,6 +240,17 @@ describe('progression interface', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guide Me' }))
     await waitFor(() => expect(contract.open).toBe(true))
     expect(document.activeElement).toBe(lead)
+    const openSetter = vi.spyOn(HTMLDetailsElement.prototype, 'open', 'set')
+    const frames = vi.spyOn(window, 'requestAnimationFrame')
+    try {
+      fireEvent.scroll(window)
+      expect(frames).toHaveBeenCalled()
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+      expect(openSetter).not.toHaveBeenCalled()
+    } finally {
+      openSetter.mockRestore()
+      frames.mockRestore()
+    }
   })
 
   it('replays every completed introductory milestone without resetting the save or repeating contract rewards', async () => {
@@ -1650,6 +1662,39 @@ describe('progression interface', () => {
       expect(frames.mock.calls.length).toBeLessThan(3)
     } finally {
       frames.mockRestore()
+    }
+  })
+
+  it('updates idle rest and gear lease countdowns without publishing game state', async () => {
+    await openApp()
+    vi.useFakeTimers()
+    try {
+      const now = Date.now()
+      act(() => {
+        const state = structuredClone(useGameStore.getState().state)
+        state.activeActivityId = null
+        state.questProgress!.completedIds.push('industrial_backbone')
+        state.combat!.health = 50
+        state.combat!.restReadyAt = now + 120_000
+        state.equipment = { utility: 'salvage_tool' }
+        state.gearLeases = { utility: { itemId: 'salvage_tool', expiresAt: now + 120_000 } }
+        useGameStore.setState({ state })
+        publishClock(now)
+      })
+      const state = useGameStore.getState().state
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'RECOVERING 2:00' }).disabled).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'equipment' }))
+      expect(screen.getByText('2m LEFT')).toBeDefined()
+      act(() => publishClock(now + 61_000))
+      expect(screen.getByText('1m LEFT')).toBeDefined()
+      expect(useGameStore.getState().state).toBe(state)
+      fireEvent.click(screen.getByRole('button', { name: 'overview' }))
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'RECOVERING 0:59' }).disabled).toBe(true)
+      act(() => publishClock(now + 120_000))
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'REST WHILE IDLE' }).disabled).toBe(false)
+      expect(useGameStore.getState().state).toBe(state)
+    } finally {
+      vi.useRealTimers()
     }
   })
 

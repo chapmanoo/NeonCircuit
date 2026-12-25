@@ -27,6 +27,7 @@ export class Inventory {
       if (!Number.isSafeInteger(quantity) || quantity < 0) throw new Error(`Invalid saved inventory quantity for ${id}`)
     }
     if (!Number.isSafeInteger(inventoryCapacity) || inventoryCapacity < 0) throw new Error('Invalid saved inventory capacity')
+    if (state.inventoryModel !== undefined && state.inventoryModel !== 'slots') throw new Error('Invalid saved inventory model')
     if (state.inventoryModel === 'slots' && Inventory.slotsUsed(inventory) > inventoryCapacity) {
       throw new Error('Invalid saved inventory capacity')
     }

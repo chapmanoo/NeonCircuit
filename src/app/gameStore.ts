@@ -303,6 +303,7 @@ export const useGameStore = create<GameStore>((set, get, api) => {
     const now = Date.now()
     const hadActionLimit = state.activityActionsRemaining !== undefined
     const wasActive = !!state.activeActivityId
+    const hadActivePharmaceutical = !!state.combat?.activePharmaceutical
     const factionBefore = JSON.stringify(state.factionState)
     const stopped = stopLockedActivity(state)
     const summary = processElapsed(state, elapsedMs, undefined, now)
@@ -328,8 +329,9 @@ export const useGameStore = create<GameStore>((set, get, api) => {
         message: `Contract complete: ${summary.questsCompleted.map((id) => questRegistry.get(id)!.name).join(', ')}. Your fixer wired the PLS and the skill XP is in your head.${petNotice}` } :
       acquiredPets.length || levelledPets.length ? { success: true, message: petNotice.trim() } : null
     const factionChanged = factionBefore !== JSON.stringify(state.factionState)
+    const pharmaceuticalExpired = hadActivePharmaceutical && !state.combat?.activePharmaceutical
     // An idle tick that changes nothing meaningful leaves the persisted snapshot valid, since offline processing re-derives it.
-    const quietIdle = !wasActive && !state.activeActivityId && !stopped && !boostRenewed && !factionChanged &&
+    const quietIdle = !wasActive && !state.activeActivityId && !stopped && !boostRenewed && !factionChanged && !pharmaceuticalExpired &&
       !notice && !hasSimulatedChanges(summary)
     if (!quietIdle) set({ state: { ...state }, ...(notice ? { notice } : {}) })
     if (stopped || (hadActionLimit && (summary.actionsCompleted > 0 || state.activityActionsRemaining === undefined)) ||
@@ -370,6 +372,7 @@ export const useGameStore = create<GameStore>((set, get, api) => {
       set({ notice: { success: false, message: check.message ?? 'You do not have what this gig needs yet.' } })
       return
     }
+    if (!state.activeActivityId) state.lastUpdatedAt = Date.now()
     state.activeActivityId = activityId
     delete state.activityStopReason
     if (actions === undefined) delete state.activityActionsRemaining

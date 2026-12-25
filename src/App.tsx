@@ -511,8 +511,8 @@ function App() {
                 </section>
               )}
 
-                {combatNavigationSkill && <CombatPanel state={state} activity={combatPreview} onRest={store.rest} onMedicine={store.selectMedicine}
-                  onThreshold={store.setHealingThreshold} onPharmaceutical={store.selectPharmaceutical} />}
+                {combatNavigationSkill && <Clocked>{(now) => <CombatPanel state={state} now={now} activity={combatPreview} onRest={store.rest} onMedicine={store.selectMedicine}
+                  onThreshold={store.setHealingThreshold} onPharmaceutical={store.selectPharmaceutical} />}</Clocked>}
               </aside>
 
               <section className="play-main">
@@ -732,11 +732,11 @@ function App() {
             </section>
           )}
 
-          {store.activeTab === 'equipment' && <EquipmentPage state={state} onEquip={store.equipItem} onUnequip={store.unequipItem}
+          {store.activeTab === 'equipment' && <Clocked>{(now) => <EquipmentPage state={state} now={now} onEquip={store.equipItem} onUnequip={store.unequipItem}
             onRent={store.rentGear} onSelectPet={() => {
               if (canNavigate('pets')) store.setTab('pets')
               else useGameStore.setState({ notice: { success: false, message: 'Continue the opening contracts to access companions.' } })
-            }} />}
+            }} />}</Clocked>}
 
           {store.activeTab === 'factions' && state.factionState?.unlockedFactionIds.length && (
             <Clocked>{(now) => <FactionPage state={state} now={now}

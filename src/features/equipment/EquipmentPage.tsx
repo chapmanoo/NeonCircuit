@@ -14,17 +14,17 @@ import { PetCollection } from '../../domain/PetCollection'
 
 interface EquipmentPageProps {
   state: PlayerState
+  now: number
   onEquip: (id: string) => void
   onUnequip: (slot: EquipmentSlot) => void
   onRent: (id: string, hours: number) => void
   onSelectPet: () => void
 }
 
-export function EquipmentPage({ state, onEquip, onUnequip, onRent, onSelectPet }: EquipmentPageProps) {
+export function EquipmentPage({ state, now, onEquip, onUnequip, onRent, onSelectPet }: EquipmentPageProps) {
   const [showLocked, setShowLocked] = useState(false)
   const [slotFilter, setSlotFilter] = useState('all')
   const [expandedSlot, setExpandedSlot] = useState<EquipmentSlot | null>(null)
-  const now = state.lastUpdatedAt
   const equipment = new Equipment(state)
   const pets = new PetCollection(state)
   const activePet = pets.activeId ? petRegistry.get(pets.activeId) : undefined

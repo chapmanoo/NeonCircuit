@@ -112,7 +112,7 @@ export function TutorialDrone({ state, onAdvance, onReplayAdvance, activeTab, se
       const target = [...document.querySelectorAll<HTMLElement>(`[data-tutorial-target="${targetId}"]`)]
         .find((element) => !element.closest('[hidden]') && (!recovering || !element.closest('.quest-board')))
       const contract = target?.closest<HTMLDetailsElement>('.contract-card')
-      if (guiding && contract) contract.open = true
+      if (guiding && contract && !contract.open) contract.open = true
       if (target) return visibleTarget(target)
       if (guidedActivity && (tutorial.stage > 1 || recovering)) {
         return visibleTarget(document.querySelector<HTMLElement>(skillsMenuOpen

@@ -148,6 +148,10 @@ describe('progression engine', () => {
     }
     expect(() => upgradePlayerState(withInventory({ inventory: { scrap_metal: 99_999 * 25 } }))).toThrow('Invalid saved inventory capacity')
     expect(() => upgradePlayerState(withInventory({ inventory: { scrap_metal: -1 }, inventoryModel: undefined }))).toThrow('Invalid saved inventory')
+    for (const inventoryModel of ['invalid', null, 0]) {
+      const imported = JSON.parse(JSON.stringify({ ...base, inventoryModel, inventory: { scrap_metal: 99_999 * 25 } })) as PlayerState
+      expect(() => upgradePlayerState(imported)).toThrow('Invalid saved inventory model')
+    }
   })
 
   describe('Crypto-mining and cross-skill mastery', () => {

@@ -9,7 +9,7 @@ describe('CombatPanel', () => {
     const state = createInitialState(0)
     state.combat!.healingThresholdPercent = 80
     const onThreshold = vi.fn()
-    render(<CombatPanel state={state} onRest={() => {}} onMedicine={() => {}} onThreshold={onThreshold}
+    render(<CombatPanel state={state} now={0} onRest={() => {}} onMedicine={() => {}} onThreshold={onThreshold}
       onPharmaceutical={() => {}} />)
 
     const input = screen.getByRole('spinbutton', { name: 'Healing threshold percent' })

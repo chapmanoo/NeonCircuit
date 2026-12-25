@@ -689,6 +689,56 @@ describe('production commands', () => {
 })
 
 describe('autosave', () => {
+  it('starts a new gig at the current time after quiet idle ticks', async () => {
+    const now = 600_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const idle = createInitialState(0)
+      idle.activeActivityId = null
+      idle.boost = { readyAt: now + 60_000, expiresAt: now + 80_000, activeUntil: 0 }
+      useGameStore.setState({ state: idle, hydrated: true })
+      useGameStore.getState().tick(250)
+      expect(useGameStore.getState().state.lastUpdatedAt).toBe(0)
+
+      useGameStore.getState().startActivity('abandoned_alleyways')
+      const saved = structuredClone(vi.mocked(saveGame).mock.lastCall![0])
+      expect(saved.lastUpdatedAt).toBe(now)
+      expect(saved.activeActivityId).toBe('abandoned_alleyways')
+      vi.mocked(loadGame).mockResolvedValueOnce(saved)
+      clock.mockReturnValue(now + 1000)
+      useGameStore.setState({ hydrated: false })
+      await useGameStore.getState().hydrate()
+      expect(useGameStore.getState().state.activityProgressMs).toBe(1000)
+      expect(useGameStore.getState().state.inventory).toEqual(saved.inventory)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('publishes and autosaves a pharmaceutical expiring during idle', () => {
+    const now = 100_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const idle = createInitialState(now - 250)
+      idle.activeActivityId = null
+      idle.boost = { readyAt: now + 60_000, expiresAt: now + 80_000, activeUntil: 0 }
+      idle.combat!.activePharmaceutical = { itemId: 'overclock_t0', expiresAt: now }
+      useGameStore.setState({ state: idle, hydrated: true })
+      vi.mocked(saveGame).mockClear()
+      useGameStore.getState().tick(250)
+      const updated = useGameStore.getState().state
+      expect(updated).not.toBe(idle)
+      expect(updated.combat!.activePharmaceutical).toBeNull()
+      expect(idle.combat!.activePharmaceutical).not.toBeNull()
+      useGameStore.getState().autosave()
+      expect(saveGame).toHaveBeenCalledWith(expect.objectContaining({
+        combat: expect.objectContaining({ activePharmaceutical: null }),
+      }))
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('skips unchanged idle sessions and writes after meaningful changes', () => {
     useGameStore.getState().stopActivity()
     useGameStore.getState().tick(250)
