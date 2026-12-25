@@ -123,6 +123,7 @@ export function upgradePlayerState(state: PlayerState): PlayerState {
     !Number.isFinite(state.boost.activeUntil) ||
     (state.boost.activeFrom !== undefined && (!Number.isFinite(state.boost.activeFrom) ||
       state.boost.activeFrom > state.boost.activeUntil))) throw new Error('Invalid saved boost state')
+  Inventory.validate(upgraded, (id) => itemRegistry.has(id))
   if (upgraded.inventoryModel !== 'slots') {
     upgraded.inventoryCapacity = InventoryExpansion.fromLegacyUnits(upgraded.inventoryCapacity, Inventory.slotsUsed(upgraded.inventory))
     upgraded.inventoryModel = 'slots'
