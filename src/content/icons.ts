@@ -12,6 +12,24 @@ import cockatielWing from '../assets/cockatiel_wing.png'
 import cockatielGoldenImage from '../assets/cockatiel_golden.png'
 import cockatielGoldenFront from '../assets/cockatiel_golden_front.png'
 import cockatielGoldenWing from '../assets/cockatiel_golden_wing.png'
+import gutterRatImage from '../assets/gutter_rat.png'
+import gutterRatGolden from '../assets/gutter_rat_golden.png'
+import rivetBeetleImage from '../assets/rivet_beetle.png'
+import rivetBeetleGolden from '../assets/rivet_beetle_golden.png'
+import glimmerGeckoImage from '../assets/glimmer_gecko.png'
+import glimmerGeckoGolden from '../assets/glimmer_gecko_golden.png'
+import courierRaccoonImage from '../assets/courier_raccoon.png'
+import courierRaccoonGolden from '../assets/courier_raccoon_golden.png'
+import proxyOwlImage from '../assets/proxy_owl.png'
+import proxyOwlGolden from '../assets/proxy_owl_golden.png'
+import bloomAxolotlImage from '../assets/bloom_axolotl.png'
+import bloomAxolotlGolden from '../assets/bloom_axolotl_golden.png'
+import staticMothImage from '../assets/static_moth.png'
+import staticMothGolden from '../assets/static_moth_golden.png'
+import crownFoxImage from '../assets/crown_fox.png'
+import crownFoxGolden from '../assets/crown_fox_golden.png'
+import pocketPangolinImage from '../assets/pocket_pangolin.png'
+import pocketPangolinGolden from '../assets/pocket_pangolin_golden.png'
 import { CombatActivityDefinition } from '../domain/CombatActivity'
 import { itemRegistry } from './items'
 import { activityRegistry } from './activities'
@@ -76,6 +94,12 @@ const installationArtwork: Record<string, Artwork> = {
   server_rack: { family: 'serverRack', palette: { a: '#88deba' } },
   leach_rig: { family: 'leachRig', palette: { a: '#a0acbb' } },
 }
+/** Market companions use full illustrations; the 32px sprite only satisfies the shared icon contract. */
+const marketArtwork = (src: string, goldenSrc: string): Artwork => ({
+  family: 'ferret', frameSize: 32, image: { src }, goldenImage: { src: goldenSrc },
+  palette: { o: '#292431', s: '#694a4f', m: '#b78c6b', l: '#ffe3bd', a: '#65e4dc', e: '#fff9e7', p: '#f5a5a7' },
+})
+
 const petArtwork: Record<string, Artwork> = {
   neko_01: { family: 'cyberCat', frameSize: 32, image: { src: nekoImage, idleOverlay: nekoBlinkImage },
     goldenImage: { src: nekoGoldenImage, idleOverlay: nekoBlinkImage },
@@ -86,6 +110,15 @@ const petArtwork: Record<string, Artwork> = {
     image: { src: cockatielImage, idleLayers: { back: cockatielWing, front: cockatielFront } },
     goldenImage: { src: cockatielGoldenImage, idleLayers: { back: cockatielGoldenWing, front: cockatielGoldenFront } },
     palette: { s: '#4a6277', m: '#8fa2b3', l: '#ffe695', a: '#ff8d89', b: '#fff1d2', e: '#fffaf0', k: '#d49a62', p: '#ec9b9f' } },
+  gutter_rat: marketArtwork(gutterRatImage, gutterRatGolden),
+  rivet_beetle: marketArtwork(rivetBeetleImage, rivetBeetleGolden),
+  glimmer_gecko: marketArtwork(glimmerGeckoImage, glimmerGeckoGolden),
+  courier_raccoon: marketArtwork(courierRaccoonImage, courierRaccoonGolden),
+  proxy_owl: marketArtwork(proxyOwlImage, proxyOwlGolden),
+  bloom_axolotl: marketArtwork(bloomAxolotlImage, bloomAxolotlGolden),
+  static_moth: marketArtwork(staticMothImage, staticMothGolden),
+  crown_fox: marketArtwork(crownFoxImage, crownFoxGolden),
+  pocket_pangolin: marketArtwork(pocketPangolinImage, pocketPangolinGolden),
   green_slime: { family: 'slime', palette: { s: '#347c45', m: '#58d65e', l: '#a5f58a', a: '#efffc4' } },
   purple_slime: { family: 'slime', palette: { s: '#67428d', m: '#ab72e1', l: '#d6a5ff', a: '#f5e8ff' } },
   blue_slime: { family: 'slime', palette: { s: '#28598d', m: '#519ee8', l: '#99d7ff', a: '#e0f5ff' } },

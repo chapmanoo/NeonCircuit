@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGameStore } from './gameStore'
 import { createInitialState, upgradePlayerState } from '../engine/progression'
 import { loadGame, saveGame } from '../engine/persistence'
@@ -562,7 +562,7 @@ describe('production commands', () => {
   })
 
   it('reports a newer-version save without overwriting it', async () => {
-    vi.mocked(loadGame).mockResolvedValueOnce({ ...createInitialState(), lastSeenVersion: '0.2.0' })
+    vi.mocked(loadGame).mockResolvedValueOnce({ ...createInitialState(), lastSeenVersion: '0.3.0' })
     useGameStore.setState({ hydrated: false })
     await useGameStore.getState().hydrate()
     expect(useGameStore.getState().hydrated).toBe(false)
@@ -736,5 +736,96 @@ describe('autosave', () => {
     expect(published.inventory.scrap_metal).toBe(1)
     expect(live.inventory.scrap_metal).toBe(2)
     expect(saveGame).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('procurement market', () => {
+  const visitingState = () => {
+    const state = createInitialState(0)
+    state.skills.procurement.level = 25
+    state.credits = 1_000_000
+    state.questProgress!.completedIds.push('specialist_procurement')
+    useGameStore.setState({ state, hydrated: true, notice: null })
+    return state
+  }
+  const setVisibility = (value: 'visible' | 'hidden') => vi.stubGlobal('document', { visibilityState: value })
+  const advance = (ticks: number) => { for (let index = 0; index < ticks; index++) useGameStore.getState().tick(5000) }
+
+  beforeEach(() => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    setVisibility('visible')
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    useGameStore.getState().setMarketScreenOpen(false)
+  })
+
+  it('starts a visit in the selected district, travels explicitly and ends the visit when travelling', () => {
+    visitingState()
+    useGameStore.getState().startActivity('visit_market_t1')
+    expect(useGameStore.getState().state.activeActivityId).toBe('visit_market_t1')
+    expect(useGameStore.getState().state.procurement?.districtId).toBe('rust_district')
+    useGameStore.getState().travelToDistrict('undercity')
+    expect(useGameStore.getState().state.activeActivityId).toBeNull()
+    expect(useGameStore.getState().state.procurement?.districtId).toBe('undercity')
+    useGameStore.getState().travelToDistrict('citadel')
+    expect(useGameStore.getState().notice?.success).toBe(false)
+    expect(useGameStore.getState().state.procurement?.districtId).toBe('undercity')
+    useGameStore.getState().startActivity('visit_market_t7')
+    expect(useGameStore.getState().state.activeActivityId).toBeNull()
+  })
+
+  it('only creates offers while the market screen is open, visible and a visit is running', () => {
+    visitingState()
+    useGameStore.getState().startActivity('visit_market_t0')
+    advance(60)
+    expect(useGameStore.getState().state.procurement?.offers ?? []).toEqual([])
+
+    useGameStore.getState().setMarketScreenOpen(true)
+    setVisibility('hidden')
+    advance(60)
+    expect(useGameStore.getState().state.procurement?.offers ?? []).toEqual([])
+    expect(useGameStore.getState().state.procurement?.arrivalProgressMs).toBe(0)
+
+    setVisibility('visible')
+    advance(60)
+    expect(useGameStore.getState().state.procurement!.offers.length).toBeGreaterThan(0)
+    const before = useGameStore.getState().state.procurement!.offers.length
+    useGameStore.getState().setMarketScreenOpen(false)
+    advance(120)
+    expect(useGameStore.getState().state.procurement!.offers.length).toBeLessThanOrEqual(before)
+  })
+
+  it('persists a purchase once and leaves failed purchases unchanged and unsaved', () => {
+    const state = visitingState()
+    state.procurement = {
+      districtId: 'undercity', districts: {}, contacts: [], offerSequence: 1, arrivalProgressMs: 0, nextArrivalMs: 240_000, recentFinds: [],
+      offers: [{ id: 'offer_1', districtId: 'undercity', contactId: 'undercity:supplier', kind: 'flash',
+        reward: { type: 'item', itemId: 'ore_t0', quantity: 4 }, price: 30, experience: 20, createdAt: 0, expiresAt: Date.now() + 600_000 }],
+    }
+    useGameStore.getState().buyMarketOffer('missing')
+    expect(saveGame).not.toHaveBeenCalled()
+    expect(useGameStore.getState().state).toBe(state)
+    useGameStore.getState().buyMarketOffer('offer_1')
+    const bought = useGameStore.getState().state
+    expect(bought).not.toBe(state)
+    expect(bought.inventory.ore_t0).toBe(4)
+    expect(bought.credits).toBe(1_000_000 - 30)
+    expect(bought.procurement!.offers).toEqual([])
+    expect(saveGame).toHaveBeenCalledTimes(1)
+    useGameStore.getState().buyMarketOffer('offer_1')
+    expect(useGameStore.getState().state.credits).toBe(1_000_000 - 30)
+    expect(saveGame).toHaveBeenCalledTimes(1)
+  })
+
+  it('announces a newly established contact from running checks', () => {
+    visitingState()
+    useGameStore.getState().startActivity('visit_market_t0')
+    const state = useGameStore.getState().state
+    state.procurement!.districts.undercity = { checks: 24, purchases: 0, drought: 0 }
+    advance(7)
+    expect(useGameStore.getState().notice?.message).toContain('New market contact: Sister Valve')
   })
 })

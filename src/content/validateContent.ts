@@ -15,6 +15,9 @@ import { petRegistry } from './pets'
 import { npcRegistry } from './npcs'
 import { factionContractRegistry, factionRegistry } from './factions'
 import { SkillUnlocks } from '../domain/SkillUnlocks'
+import {
+  districtById, districtExpectation, districts, excludedMarketItems, passivePetId, valuableChance,
+} from './procurement'
 
 export function validateContent(): string[] {
   const errors: string[] = []
@@ -137,5 +140,49 @@ export function validateContent(): string[] {
       if (contract.currencyReward <= fenceValue) errors.push(`${contract.id}: faction reward must exceed fence value`)
     }
   }
-  return [...errors, ...validateQuests(), ...SkillUnlocks.validate()]
+  return [...errors, ...validateProcurement(), ...validateQuests(), ...SkillUnlocks.validate()]
+}
+
+function validateProcurement(): string[] {
+  const errors: string[] = []
+  const covered = new Set<string>(excludedMarketItems)
+  const contactIds = new Set<string>()
+  for (const district of districts) {
+    const pools = [...district.ordinary, ...district.valuable]
+    if (!district.fee || !Number.isSafeInteger(district.fee) || district.fee < 1) errors.push(`${district.id}: invalid market fee`)
+    if (!Number.isFinite(district.experiencePerCheck) || district.experiencePerCheck < 1) errors.push(`${district.id}: invalid market XP`)
+    if (!activityRegistry.has(district.activityId)) errors.push(`${district.id}: missing visit activity`)
+    if (!district.ordinary.length || !district.valuable.length) errors.push(`${district.id}: market needs ordinary and valuable stock`)
+    for (const entry of pools) {
+      covered.add(entry.itemId)
+      if (!itemRegistry.has(entry.itemId)) errors.push(`${district.id}: unknown market item ${entry.itemId}`)
+      if (excludedMarketItems.includes(entry.itemId)) errors.push(`${district.id}: excluded item ${entry.itemId} is stocked`)
+      if (!Number.isFinite(entry.weight) || entry.weight <= 0) errors.push(`${district.id}: invalid weight for ${entry.itemId}`)
+      if (!Number.isSafeInteger(entry.quantity) || entry.quantity < 1) errors.push(`${district.id}: invalid quantity for ${entry.itemId}`)
+    }
+    if (new Set(pools.map((entry) => entry.itemId)).size !== pools.length) errors.push(`${district.id}: duplicate market stock`)
+    if (valuableChance(district) >= 0.5) errors.push(`${district.id}: valuable finds are too frequent`)
+    const expectation = districtExpectation(district)
+    if (Math.abs(expectation.fenceValue / district.fee - 1) > 0.001) errors.push(`${district.id}: an average check must break even when fenced`)
+    if (expectation.turnInValue > district.fee * 1.5) errors.push(`${district.id}: expected faction turn-in value is too far above the fee`)
+    for (const contact of district.contacts) {
+      if (contactIds.has(contact.id)) errors.push(`${contact.id}: duplicate contact`)
+      contactIds.add(contact.id)
+    }
+    const pet = petRegistry.get(district.petId)
+    if (pet?.marketSource?.kind !== 'district-offer' || pet.marketSource.districtId !== district.id) {
+      errors.push(`${district.id}: home pet ${district.petId} must be a district-offer companion for this district`)
+    }
+  }
+  for (const item of itemRegistry.all()) {
+    if (!covered.has(item.id)) errors.push(`${item.id}: not assigned to any market district and not explicitly excluded`)
+  }
+  const marketPets = petRegistry.all().filter((pet) => pet.marketSource)
+  if (marketPets.filter((pet) => pet.marketSource?.kind === 'passive').map((pet) => pet.id).join() !== passivePetId) {
+    errors.push('exactly one passive market companion is required')
+  }
+  for (const pet of marketPets) {
+    if (pet.marketSource?.kind === 'district-offer' && !districtById(pet.marketSource.districtId)) errors.push(`${pet.id}: unknown market district`)
+  }
+  return errors
 }

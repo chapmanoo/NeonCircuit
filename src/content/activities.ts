@@ -1,6 +1,7 @@
 import { ActivityDefinition } from '../domain/Activity'
 import { ContentRegistry } from '../domain/ContentRegistry'
 import { progressionActivities } from './progressionContent'
+import { marketVisitActivities } from './procurement'
 import { combatActivities, encounterActivities } from './combat'
 
 export const activityRegistry = new ContentRegistry<ActivityDefinition>([
@@ -99,6 +100,7 @@ export const activityRegistry = new ContentRegistry<ActivityDefinition>([
     'fabrication', 10, 16000, 32, 3, [{ itemId: 'precision_tool', quantity: 1 }], [], 0, [],
     { items: [{ itemId: 'tempered_alloy', quantity: 2 }, { itemId: 'control_module', quantity: 1 }, { itemId: 'scrap_metal', quantity: 1 }], currency: 15, equipment: ['soldering_rig'] }),
   ...progressionActivities,
+  ...marketVisitActivities,
   ...combatActivities,
   ...encounterActivities,
 ])

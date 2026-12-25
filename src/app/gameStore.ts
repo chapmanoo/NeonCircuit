@@ -36,6 +36,8 @@ import { TutorialReplay } from '../domain/TutorialReplay'
 import { FactionNetwork } from '../domain/FactionNetwork'
 import { SkillUnlocks, stopLockedActivity } from '../domain/SkillUnlocks'
 import { PerformanceTracker } from '../domain/PerformanceTracker'
+import { ProcurementMarket } from '../domain/ProcurementMarket'
+import { MarketVisitActivity } from '../domain/MarketVisitActivity'
 import { resumeProgressedIdleOperator } from '../domain/ActivityRecovery'
 
 export interface GameStore {
@@ -77,6 +79,13 @@ export interface GameStore {
   setPetPalette: (id: string, palette: PetPalette) => void
   purchasePet: (id: string) => void
   mergePets: (id: string) => void
+  travelToDistrict: (districtId: string) => void
+  buyMarketOffer: (offerId: string) => void
+  dismissMarketOffer: (offerId: string) => void
+  /** Reports whether the market screen is showing; offers only arrive while it is. */
+  setMarketScreenOpen: (open: boolean) => void
+  dismissMarketNotice: () => void
+  explainMarketBoard: () => void
   activateBoost: () => 'activity' | 'combat' | null
   setTutorialStage: (stage: number) => void
   startTutorialReplay: () => void
@@ -118,6 +127,8 @@ export const useGameStore = create<GameStore>((set, get, api) => {
   let hydration: Promise<void> | null = null
   // Tracks whether the in-memory state differs from the last snapshot handed to persistence.
   let unsaved = false
+  // Not persisted: whether the market board is on screen right now.
+  let marketScreenOpen = false
   api.subscribe((current, previous) => {
     if (current.state !== previous.state) unsaved = true
   })
@@ -272,16 +283,18 @@ export const useGameStore = create<GameStore>((set, get, api) => {
           const ready = bays(saved).readyCount(Date.now())
           const readyNotice = ready && new SkillUnlocks(saved).isUnlocked('automation')
             ? { success: true, message: `Rig grid ping: ${ready} installation${ready === 1 ? ' has a haul' : 's have hauls'} ready to collect in Automation.` } : null
+          const legacyNotice = saved.procurement?.migrationNotice && !loaded?.procurement?.migrationNotice ? saved.procurement.migrationNotice : null
           const quietIdle = wasIdle && !resumed && !hasSimulatedChanges(summary)
           set({ state: saved, offlineSummary: elapsed > 1000 && !quietIdle ? summary : null, hydrated: true,
             notice: stopped ? { success: false, message: stopped } :
               summary.interruptionMessage ? { success: false, message: summary.interruptionMessage } :
               summary.completionMessage ? { success: true, message: summary.completionMessage } :
+              legacyNotice ? { success: true, message: legacyNotice } :
               resumed ? { success: true, message: `Existing operator recovered: ${resumed.name} (Crypto-mining) is online.` } : readyNotice })
           if (!loaded?.questProgress || loaded.tutorial?.stage !== saved.tutorial?.stage ||
             loaded.tutorial?.fieldGuideUnlocked !== saved.tutorial?.fieldGuideUnlocked ||
             JSON.stringify(loaded.factionState) !== JSON.stringify(saved.factionState) ||
-            stopped || resumed || (loaded.activityActionsRemaining !== undefined && summary.actionsCompleted > 0) ||
+            stopped || resumed || legacyNotice || (loaded.activityActionsRemaining !== undefined && summary.actionsCompleted > 0) ||
             summary.questsCompleted?.length || summary.petsAcquired?.length ||
             saved.pets!.ownedIds.length > (loaded.pets?.ownedIds.length ?? 0)) persist(saved)
         } else {
@@ -310,6 +323,9 @@ export const useGameStore = create<GameStore>((set, get, api) => {
       summary.interruption = 'activity-invalid'
       summary.interruptionMessage = stopped
     }
+    // Offers only arrive while the market screen is showing, the tab is visible and a visit is running.
+    const marketArrivals = marketScreenOpen && (typeof document === 'undefined' || document.visibilityState === 'visible')
+      ? new ProcurementMarket(state).watch(elapsedMs, now, Math.random).length : 0
     const boostRenewed = !!state.boost && state.boost.activeUntil <= now && state.boost.expiresAt <= now
     if (boostRenewed) state.boost = createBoostState(now)
     const returned = summary.gearReturned?.length ? ` Lease up: ${summary.gearReturned.map((id) => items[id]?.name ?? id).join(', ')} went back to the rental desk.` : ''
@@ -319,6 +335,7 @@ export const useGameStore = create<GameStore>((set, get, api) => {
     const petMessages = [
       ...(acquiredPets.length ? [`Companion secured: ${acquiredPets.join(', ')}.`] : []),
       ...levelledPets,
+      ...(summary.contactsEstablished?.length ? [`New market contact: ${summary.contactsEstablished.join(', ')}`] : []),
     ]
     const petNotice = petMessages.length ? ` ${petMessages.join('. ')}.` : ''
     const notice = summary.interruptionMessage ? { success: false, message: summary.interruptionMessage + returned + petNotice } :
@@ -326,14 +343,15 @@ export const useGameStore = create<GameStore>((set, get, api) => {
       returned ? { success: true, message: `${returned.trim()}${petNotice}` } :
       summary.questsCompleted?.length ? { success: true,
         message: `Contract complete: ${summary.questsCompleted.map((id) => questRegistry.get(id)!.name).join(', ')}. Your fixer wired the PLS and the skill XP is in your head.${petNotice}` } :
-      acquiredPets.length || levelledPets.length ? { success: true, message: petNotice.trim() } : null
+      acquiredPets.length || levelledPets.length || summary.contactsEstablished?.length ? { success: true, message: petNotice.trim() } : null
     const factionChanged = factionBefore !== JSON.stringify(state.factionState)
     // An idle tick that changes nothing meaningful leaves the persisted snapshot valid, since offline processing re-derives it.
     const quietIdle = !wasActive && !state.activeActivityId && !stopped && !boostRenewed && !factionChanged &&
-      !notice && !hasSimulatedChanges(summary)
+      !notice && !marketArrivals && !hasSimulatedChanges(summary)
     if (!quietIdle) set({ state: { ...state }, ...(notice ? { notice } : {}) })
     if (stopped || (hadActionLimit && (summary.actionsCompleted > 0 || state.activityActionsRemaining === undefined)) ||
-      summary.questsCompleted?.length || summary.petsAcquired?.length || factionChanged) persist(state)
+      summary.questsCompleted?.length || summary.petsAcquired?.length || summary.contactsEstablished?.length ||
+      marketArrivals || factionChanged) persist(state)
     return summary
   },
 
@@ -371,6 +389,7 @@ export const useGameStore = create<GameStore>((set, get, api) => {
       return
     }
     state.activeActivityId = activityId
+    if (activity instanceof MarketVisitActivity) new ProcurementMarket(state).beginVisit(activity)
     delete state.activityStopReason
     if (actions === undefined) delete state.activityActionsRemaining
     else {
@@ -537,5 +556,22 @@ export const useGameStore = create<GameStore>((set, get, api) => {
   setPetPalette: (id, palette) => command((state) => new PetCollection(state).setPalette(id, palette)),
   purchasePet: (id) => command((state) => new PetCollection(state).purchase(id, Date.now())),
   mergePets: (id) => command((state) => new PetCollection(state).merge(id)),
+  travelToDistrict: (districtId) => command((state) => new ProcurementMarket(state).travel(districtId)),
+  buyMarketOffer: (offerId) => command((state) => new ProcurementMarket(state).buy(offerId, Date.now())),
+  dismissMarketOffer: (offerId) => command((state) => new ProcurementMarket(state).dismiss(offerId)),
+  setMarketScreenOpen: (open) => { marketScreenOpen = open },
+  dismissMarketNotice: () => {
+    const state = cloneState(get().state)
+    if (!state.procurement?.migrationNotice) return
+    delete state.procurement.migrationNotice
+    set({ state })
+    persist(state)
+  },
+  explainMarketBoard: () => {
+    const state = cloneState(get().state)
+    new ProcurementMarket(state).explainBoard()
+    set({ state })
+    persist(state)
+  },
   })
 })

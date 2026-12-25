@@ -8,6 +8,8 @@ import { CombatActivityDefinition } from './CombatActivity'
 import { CombatSimulation } from './CombatSimulation'
 import { HealingItem } from './HealingItem'
 import { WeaponLoadout } from './WeaponLoadout'
+import { MarketVisitActivity } from './MarketVisitActivity'
+import { ProcurementMarket } from './ProcurementMarket'
 
 export interface RequirementCheck {
   reason: ActivityInterruption
@@ -37,6 +39,7 @@ export class ActivityRequirements {
       }
     }
     const inventory = new Inventory(state)
+    if (activity instanceof MarketVisitActivity) return new ProcurementMarket(state).checkVisit(activity)
     if (activity instanceof CombatActivityDefinition) {
       if ((state.combat?.health ?? 100) <= 0) return { reason: 'combat-defeat', message: 'You are flatlined. Rest up while off the clock before heading back in.' }
       const combat = new CombatSimulation()

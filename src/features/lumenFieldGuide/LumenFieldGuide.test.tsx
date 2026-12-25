@@ -149,11 +149,11 @@ describe('LUMEN-8 knowledge', () => {
     const { rerender } = render(<LumenFieldGuide {...props} pets={state.pets} />)
     fireEvent.click(screen.getByRole('button', { name: /^Pets/ }))
     expect(screen.queryByRole('button', { name: /Prismatic Slime/ })).toBeNull()
-    expect(screen.getByRole('button', { name: /^Pets\s*9/ })).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Pets\s*18/ })).toBeDefined()
     state.pets!.progress.white_slime.level = 99
     collection.merge('prismatic_slime')
     rerender(<LumenFieldGuide {...props} pets={state.pets} />)
-    expect(screen.getByRole('button', { name: /^Pets\s*4/ })).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Pets\s*13/ })).toBeDefined()
     expect(screen.queryByRole('button', { name: /Green Slime/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Prismatic Slime/ }))
     expect(within(screen.getByRole('article')).getByText(/No upkeep required/)).toBeDefined()
@@ -305,6 +305,9 @@ describe('LUMEN-8 knowledge', () => {
     const state = createInitialState(0)
     render(<LumenFieldGuide playerSkills={state.skills} inventory={{}} activityMastery={{}} onOpenActivity={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /^Patch Notes/ }))
+    expect(within(screen.getByRole('article')).getByRole('heading', { name: /Version 0\.2\.0/ })).toBeDefined()
+    expect(within(screen.getByRole('article')).getByText(/Procurement is now a city market/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /Version 0\.1\.8/ }))
     expect(within(screen.getByRole('article')).getByRole('heading', { name: /Version 0\.1\.8/ })).toBeDefined()
     expect(within(screen.getByRole('article')).getByText(/maintenance under the hood/)).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: /Version 0\.1\.7/ }))
@@ -368,7 +371,7 @@ describe('LUMEN-8 knowledge', () => {
     state.secretDiscoveries = ['golden_palette:green_slime']
     view.rerender(<LumenFieldGuide {...props} />)
     fireEvent.click(screen.getByRole('button', { name: /^Discoveries/ }))
-    const total = 10
+    const total = 19
     expect(screen.getByRole('button', { name: /Green Slime — Golden Palette/ })).toBeDefined()
     expect(screen.getByText(`1 / ${total} FOUND`)).toBeDefined()
     const unknown = screen.getAllByRole('button', { name: '??? Undiscovered' })

@@ -1032,7 +1032,7 @@ describe('progression interface', () => {
   })
 
   it('blocks gameplay when a save belongs to a newer game version', async () => {
-    vi.mocked(loadGame).mockResolvedValueOnce({ ...createInitialState(), lastSeenVersion: '0.2.0' })
+    vi.mocked(loadGame).mockResolvedValueOnce({ ...createInitialState(), lastSeenVersion: '0.3.0' })
     render(<App />)
     expect((await screen.findByRole('alert')).textContent).toContain('Unsupported saved game version')
     expect(screen.queryByRole('navigation')).toBeNull()
@@ -1958,5 +1958,94 @@ describe('progression interface', () => {
     fireEvent.keyDown(threshold, { key: 'Enter' })
     expect(useGameStore.getState().state.combat!.healingThresholdPercent).toBe(95)
     expect(useGameStore.getState().notice).toBeNull()
+  })
+})
+
+describe('Procurement market interface', () => {
+  async function openMarket(configure: (state: PlayerState) => void = () => {}) {
+    await openApp()
+    unlockAllSkillsForInterface()
+    act(() => {
+      const state = useGameStore.getState().state
+      const quest = questRegistry.get('specialist_procurement')!
+      state.questProgress!.objectives[quest.id] = Object.fromEntries(quest.objectives.map((objective) => [objective.id, objective.target]))
+      state.questProgress!.completedIds.push(quest.id)
+      state.skills.procurement.level = 25
+      state.credits = 100_000
+      state.activeActivityId = null
+      configure(state)
+      useGameStore.setState({ state: { ...state } })
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Choose a skill' }), { target: { value: 'procurement' } })
+    return screen.getByRole('region', { name: 'Procurement market' })
+  }
+
+  it('shows district costs, locked districts and the plain-language visit explanation', async () => {
+    const market = await openMarket()
+    expect(within(market).getByRole('button', { name: /^Undercity/ }).getAttribute('aria-pressed')).toBe('true')
+    expect((within(market).getByRole('button', { name: /^Citadel/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(market).getByRole('button', { name: /^Neon Quarter/ }) as HTMLButtonElement).disabled).toBe(false)
+    expect(within(market).getByText(/No particular item is guaranteed/)).toBeDefined()
+    expect(within(market).getByText('Fee per check')).toBeDefined()
+    expect(within(market).getByText(/Market board offers only arrive while this screen is open/)).toBeDefined()
+  })
+
+  it('starts and stops a visit and travels explicitly between districts', async () => {
+    const market = await openMarket()
+    fireEvent.click(within(market).getByRole('button', { name: 'START VISIT' }))
+    expect(useGameStore.getState().state.activeActivityId).toBe('visit_market_t0')
+    fireEvent.click(within(market).getByRole('button', { name: /^Rust District/ }))
+    expect(useGameStore.getState().state.activeActivityId).toBeNull()
+    expect(useGameStore.getState().state.procurement?.districtId).toBe('rust_district')
+    fireEvent.click(within(market).getByRole('button', { name: 'START VISIT' }))
+    expect(useGameStore.getState().state.activeActivityId).toBe('visit_market_t1')
+    fireEvent.click(within(market).getByRole('button', { name: 'STOP VISIT' }))
+    expect(useGameStore.getState().state.activeActivityId).toBeNull()
+  })
+
+  it('labels persistent companion cards and requires travelling to buy off-district offers', async () => {
+    const market = await openMarket((state) => {
+      state.procurement = {
+        districtId: 'rust_district', districts: {}, contacts: [], offerSequence: 2, arrivalProgressMs: 0, nextArrivalMs: 240_000, recentFinds: [],
+        offers: [
+          { id: 'offer_1', districtId: 'undercity', contactId: 'undercity:supplier', kind: 'pet', reward: { type: 'pet', petId: 'gutter_rat' },
+            price: 12_000, experience: 0, createdAt: 0 },
+          { id: 'offer_2', districtId: 'rust_district', contactId: 'rust_district:supplier', kind: 'flash',
+            reward: { type: 'item', itemId: 'ore_t1', quantity: 4 }, price: 90, experience: 70, createdAt: 0, expiresAt: Date.now() + 600_000 },
+        ],
+      }
+    })
+    const board = within(within(market).getByRole('region', { name: 'Market board' }))
+    expect(board.getByText(/Stays until bought or dismissed/)).toBeDefined()
+    expect(board.getByText(/Expires in/)).toBeDefined()
+    expect((board.getByRole('button', { name: 'Buy Gutter Rat' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(board.getByText('Travel to Undercity to buy this.')).toBeDefined()
+    fireEvent.click(board.getByRole('button', { name: 'Buy Titanium Ore (Rust District)' }))
+    expect(useGameStore.getState().state.inventory.ore_t1).toBe(4)
+    expect(useGameStore.getState().state.credits).toBe(100_000 - 90)
+    fireEvent.click(board.getByRole('button', { name: 'Dismiss Gutter Rat offer' }))
+    expect(useGameStore.getState().state.procurement!.offers).toEqual([])
+  })
+
+  it('lists the local pool with frequency bands and keeps rendering under Strict Mode', async () => {
+    await openApp()
+    cleanup()
+    const { StrictMode } = await import('react')
+    render(<StrictMode><App /></StrictMode>)
+    await waitFor(() => expect(useGameStore.getState().hydrated).toBe(true))
+    unlockAllSkillsForInterface()
+    act(() => {
+      const state = useGameStore.getState().state
+      const quest = questRegistry.get('specialist_procurement')!
+      state.questProgress!.objectives[quest.id] = Object.fromEntries(quest.objectives.map((objective) => [objective.id, objective.target]))
+      state.questProgress!.completedIds.push(quest.id)
+      useGameStore.setState({ state: { ...state } })
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Choose a skill' }), { target: { value: 'procurement' } })
+    const market = screen.getByRole('region', { name: 'Procurement market' })
+    const pool = within(market).getByText(/What can Undercity turn up\?/).closest('details')!
+    expect(within(pool).getAllByRole('row').length).toBeGreaterThan(20)
+    expect(within(pool).getAllByText('Common').length).toBeGreaterThan(0)
+    expect(within(pool).getAllByText('Very rare').length).toBeGreaterThan(0)
   })
 })

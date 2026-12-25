@@ -6,7 +6,6 @@ import type { WeaponProfile } from '../domain/EquipmentItem'
 import { HealingItem } from '../domain/HealingItem'
 import { Item } from '../domain/Item'
 import { PharmaceuticalItem } from '../domain/PharmaceuticalItem'
-import { SupplierPricing } from '../domain/Market'
 
 export const progressionLevels = [1, 10, 25, 40, 55, 70, 85, 99] as const
 export const progressionItems: Item[] = []
@@ -94,12 +93,6 @@ for (const [tier, level] of progressionLevels.entries()) {
   action('extract_ore', 'Extract Ore', 'Crack a reliable seam of industrial ore.', 'extraction', [stack(id('ore'), 4)])
   action('harvest_data', 'Harvest Data', 'Skim raw network data and field intel for software and street work.', 'data_mining', [stack(id('data'), 4), stack(id('intel'))])
   action('grow_culture', 'Grow Culture', 'Tend biological cultures for medkits, stims and field supplies.', 'biocultivation', [stack(id('culture'), 4)])
-  const supplied = (key: string, quantity: number) => SupplierPricing.cost(progressionItems.find((item) => item.id === id(key))!, quantity)
-  const deliveryTime = Math.round(time * 0.45)
-  const deliveryXp = Math.round(xp * 0.45)
-  action('buy_ore', 'Procure Ore', 'Buy a quick, no-questions ore delivery from a street supplier.', 'procurement', [stack(id('ore'), 6)], { currency: supplied('ore', 6) }, 0, deliveryTime, deliveryXp)
-  action('buy_data', 'Procure Data', 'Buy a quick delivery of clean network packets from a broker.', 'procurement', [stack(id('data'), 6)], { currency: supplied('data', 6) }, 0, deliveryTime, deliveryXp)
-  action('buy_culture', 'Procure Cultures', 'Buy a quick delivery of biological stock from a back-alley lab.', 'procurement', [stack(id('culture'), 6)], { currency: supplied('culture', 6) }, 0, deliveryTime, deliveryXp)
   action('refine_alloy', 'Refine Alloy', 'Melt ore and salvage down into industrial alloy.', 'refining', [stack(id('alloy'), 2)], { items: [stack(id('ore'), 2), stack(id('salvage'))] })
   action('assemble_tier_circuit', 'Assemble Circuits', 'Solder circuits from refined alloy and salvaged parts.', 'electronics', [stack(id('circuit'), 2)], { items: [stack(id('alloy')), stack(id('salvage'), 2)] })
   action('fabricate_melee', 'Forge Melee Weapon', 'Forge a close-quarters blade from alloy and circuits.', 'fabrication', [stack(id('weapon_melee'))], { items: [stack(id('alloy'), 2), stack(id('circuit'))] })

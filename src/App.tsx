@@ -43,6 +43,8 @@ import { CityBackdrop } from './features/shared/CityBackdrop'
 import { HealthBar } from './features/shared/HealthBar'
 import { SellPanel } from './features/inventory/SellPanel'
 import { AutomationPanel } from './features/automation/AutomationPanel'
+import { ProcurementPanel } from './features/procurement/ProcurementPanel'
+import { MarketVisitActivity } from './domain/MarketVisitActivity'
 import { AutomationSummary } from './features/automation/AutomationSummary'
 import { PatchNotes } from './features/shared/PatchNotes'
 import { InstallationBays } from './domain/InstallationBays'
@@ -269,7 +271,7 @@ function App() {
   const supplyEstimate = active ? activitySupplyEstimate.estimate(active, state, clock) : null
   const boost = boostWindow(state.boost)
   const boostActive = !!active && !(active instanceof CombatActivityDefinition) && boost.start <= clock && boost.end > clock
-  const displayedDurationMs = boostActive && active ? (activeDuration?.durationMs ?? active.durationMs) / boostSpeedMultiplier : (activeDuration?.durationMs ?? active?.durationMs)
+  const displayedDurationMs = boostActive && active && !(active instanceof MarketVisitActivity) ? (activeDuration?.durationMs ?? active.durationMs) / boostSpeedMultiplier : (activeDuration?.durationMs ?? active?.durationMs)
   const progress = activeDuration ? Math.min(100, (state.activityProgressMs / activeDuration.durationMs) * 100) : 0
   const inventoryUsed = inventorySlotsUsed(state)
   const expansion = new InventoryExpansion(state)
@@ -497,7 +499,7 @@ function App() {
                     SUPPLY CLOCK // Combat use varies with the fight; ammo, patches and stims have no reliable countdown.
                   </p>}
                   {activeDuration && activeDuration.sources.length > 0 && (
-                    <p className="reward-line">Rig bonuses: {activeDuration.reductionPercent}% shorter actions
+                    <p className="reward-line">Rig bonuses: {activeDuration.reductionPercent}% {active instanceof MarketVisitActivity ? 'extra XP per check' : 'shorter actions'}
                       {' ('}{activeDuration.sources.map((source) => source.name).join(', ')}{')'}
                     </p>
                   )}
@@ -535,6 +537,10 @@ function App() {
                 {skills[selectedSkillId].category === 'combat' ?
                   <EncounterList state={state} showLocked={showLocked} search={activitySearch} onStart={store.startActivity}
                     onSource={(id, name) => { if (selectSkill(id)) { setShowLocked(true); setActivitySearch(name) } }} /> :
+                  selectedSkillId === 'procurement' ?
+                  <ProcurementPanel state={state} onTravel={store.travelToDistrict} onStart={store.startActivity} onStop={store.stopActivity}
+                    onBuy={store.buyMarketOffer} onDismiss={store.dismissMarketOffer} onItemClick={openItem}
+                    onExplainBoard={store.explainMarketBoard} onDismissNotice={store.dismissMarketNotice} onScreenOpen={store.setMarketScreenOpen} /> :
                   skills[selectedSkillId].category === 'passive' ?
                   <Clocked>{(now) => <AutomationPanel state={state} now={now} onBuild={store.buildInstallation} onStart={store.startInstallation}
                                       onCollect={store.collectInstallation} onCollectAll={store.collectAllInstallations} onDecommission={store.decommissionInstallation} onItemClick={openItem} />}</Clocked> :
@@ -836,6 +842,8 @@ function App() {
             <small>UPLINK RESTORED</small>
             <h2>While You Were Offline</h2>
             <p>{Math.floor(store.offlineSummary.elapsedMs / 3600000)}h off-grid · {store.offlineSummary.actionsCompleted} actions completed</p>
+            {store.offlineSummary.marketChecks ? <p>Paid market checks: {store.offlineSummary.marketChecks.toLocaleString()}</p> : null}
+            {store.offlineSummary.contactsEstablished?.length ? <p>New market contacts: {store.offlineSummary.contactsEstablished.join(', ')}</p> : null}
             <p>+{store.offlineSummary.currencyGained} {currency.symbol} / +{store.offlineSummary.experienceGained} XP</p>
             {store.offlineSummary.questsCompleted?.length ? <><h3>Contracts paid out</h3><ul>
               {store.offlineSummary.questsCompleted.map((id) => <li key={id}>{questRegistry.get(id)!.name}</li>)}

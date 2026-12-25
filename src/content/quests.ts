@@ -99,7 +99,7 @@ export const questRegistry = new ContentRegistry<QuestDefinition>([
         leads: [action('relay_chain')] },
     ], { currency: 5, experience: { crypto_mining: 10 } }),
   ...([
-    ['procurement', 'Broker Connections', 'buy_ore_t0', 'Arrange an ore delivery through a street supplier.'],
+    ['procurement', 'Broker Connections', 'visit_market_t0', 'Visit the Undercity market and let a street supplier find you stock.'],
     ['programming', 'Code on the Street', 'write_software_t0', 'Compile breach software from network data and circuits.'],
     ['cybernetics', 'Under the Skin', 'build_implant_t0', 'Build a field implant from circuitry and cultures.'],
     ['robotics', 'A Helping Hand', 'build_drone_t0', 'Assemble a drone for the work ahead.'],
